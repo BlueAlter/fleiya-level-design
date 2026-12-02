@@ -292,29 +292,22 @@ pub fn render_custom_data_panel(
                                 let badge = short_badge_for_type(&entry.field_type);
 
                                 body.slot(ui, 0, |ui| {
-                                    ui.horizontal(|ui| {
-                                        ui.spacing_mut().item_spacing.x = 4.0;
-                                        ui.label(icon.rich(ui.ctx(), 13.0, t.accent_ink));
-                                        ui.label(
-                                            RichText::new(badge)
-                                                .size(10.0)
-                                                .monospace()
-                                                .color(t.muted),
-                                        );
-                                        if ui
-                                            .add_sized(
-                                                [72.0, 22.0],
-                                                TextEdit::singleline(&mut entry.key)
-                                                    .hint_text("key"),
-                                            )
-                                            .changed()
-                                        {
-                                            *dirty = true;
-                                        }
-                                        if render_value_editor(ui, project, entry) {
-                                            *dirty = true;
-                                        }
-                                    });
+                                    ui.spacing_mut().item_spacing.x = 4.0;
+                                    ui.label(icon.rich(ui.ctx(), 13.0, t.accent_ink))
+                                        .on_hover_text(badge);
+                                    let key_w = (ui.available_width() * 0.42).clamp(48.0, 96.0);
+                                    if ui
+                                        .add_sized(
+                                            [key_w, 20.0],
+                                            TextEdit::singleline(&mut entry.key).hint_text("key"),
+                                        )
+                                        .changed()
+                                    {
+                                        *dirty = true;
+                                    }
+                                    if render_value_editor(ui, project, entry) {
+                                        *dirty = true;
+                                    }
                                 });
                             },
                         );
@@ -443,7 +436,7 @@ fn render_value_editor(
     entry: &mut TileCustomDataEntry,
 ) -> bool {
     let mut changed = false;
-    let avail = (ui.available_width() - 26.0).max(48.0);
+    let avail = ui.available_width().max(40.0);
 
     match &entry.field_type {
         FieldType::Bool => {
