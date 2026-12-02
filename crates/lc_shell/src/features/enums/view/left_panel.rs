@@ -34,17 +34,17 @@ pub fn render_left_panel(
     let t = Tokens::get(ui.ctx());
 
     Panel::left("enum_mode_left_panel")
-        .exact_size(LEFT_PANEL_WIDTH)
-        .resizable(false)
+        .default_size(LEFT_PANEL_WIDTH)
+        .min_size(LEFT_PANEL_WIDTH)
+        .max_size(440.0)
+        .resizable(true)
         .frame(
             Frame::new()
                 .fill(t.panel)
                 .inner_margin(Margin::same(WORKSPACE_PADDING as i8)),
         )
         .show(ui, |ui| {
-            let inner_w = LEFT_PANEL_WIDTH - 2.0 * WORKSPACE_PADDING;
-            ui.set_width(ui.available_width().min(inner_w));
-            ui.set_max_width(inner_w);
+            ui.set_width(ui.available_width());
 
             // 1. Top action row: "+ New Enum" (stretches) + square 1:1 "..." button
             let btn_h = CONTROL_HEIGHT_COMPACT;

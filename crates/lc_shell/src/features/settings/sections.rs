@@ -160,10 +160,28 @@ fn render_appearance_section(app: &mut ShellApp, ui: &mut Ui, t: &Tokens) {
         ui.add_space(8.0);
         ui.horizontal(|ui| {
             card_label(ui, "UI Scale", t);
+            const UI_SCALE_PRESETS: &[f32] = &[0.75, 0.85, 1.0, 1.15, 1.25, 1.5, 1.75, 2.0];
+            let current_scale = app.preferences.appearance.ui_scale;
+            let selected_label = format!("{current_scale:.2}x");
+            egui::ComboBox::from_id_salt("settings_ui_scale_combo")
+                .selected_text(selected_label)
+                .width(88.0)
+                .show_ui(ui, |ui| {
+                    for &preset in UI_SCALE_PRESETS {
+                        let label = format!("{preset:.2}x");
+                        let is_selected = (current_scale - preset).abs() < 0.005;
+                        if ui.selectable_label(is_selected, label).clicked() {
+                            app.preferences.appearance.ui_scale = preset;
+                            changed = true;
+                        }
+                    }
+                });
             if ui
                 .add(
-                    Slider::new(&mut app.preferences.appearance.ui_scale, 0.75..=2.0)
-                        .step_by(0.05)
+                    egui::DragValue::new(&mut app.preferences.appearance.ui_scale)
+                        .range(0.75..=2.0)
+                        .speed(0.05)
+                        .max_decimals(2)
                         .suffix("x"),
                 )
                 .changed()

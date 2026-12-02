@@ -93,19 +93,7 @@ pub fn render_enum_view(app: &mut ShellApp, ui: &mut Ui) {
 
     let sections = sections_for(state.active_sub_tab);
 
-    // A. Footer docked at bottom of detail area
-    if sections.footer {
-        render_detail_footer(
-            app,
-            ui,
-            &mut state,
-            selected_enum_info.as_ref(),
-            entity_count,
-            field_count,
-        );
-    }
-
-    // B. Central content area filling the space above the footer
+    // B. Central content area filling the space (footer removed; auto-save enabled)
     let sel_id = app.selected_enum_def;
     let selected_idx = sel_id.and_then(|id| app.enum_draft.iter().position(|e| e.id == id));
 
@@ -181,5 +169,11 @@ pub fn render_enum_view(app: &mut ShellApp, ui: &mut Ui) {
     }
 
     state.previous_selected_enum = app.selected_enum_def;
+    if app.is_dirty() {
+        if let Some(path) = app.project_path.clone() {
+            let _ = app.save_project_to_path(&path);
+        }
+    }
+
     ui.ctx().data_mut(|d| d.insert_temp(state_id, state));
 }
