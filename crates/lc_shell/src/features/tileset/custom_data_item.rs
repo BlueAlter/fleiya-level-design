@@ -105,13 +105,16 @@ pub fn render_custom_data_card(
     let mut pick_tile = None;
     let mut drag_resp_out: Option<egui::Response> = None;
 
+    let card_w = ui.available_width();
+    let inner_w = (card_w - 16.0).max(1.0);
     let frame_resp = Frame::new()
         .fill(t.panel)
         .stroke(Stroke::new(1.0, t.line))
         .corner_radius(CornerRadius::same(4))
         .inner_margin(Margin::symmetric(8, 6))
         .show(ui, |ui| {
-            ui.set_width(ui.available_width());
+            ui.set_width(inner_w);
+            ui.set_max_width(inner_w);
             ui.spacing_mut().item_spacing.y = 6.0;
 
             // Row 1: Drag handle + Type icon + Key input + Delete button
@@ -128,11 +131,13 @@ pub fn render_custom_data_card(
                 ui.label(icon.rich(ui.ctx(), 13.0, t.accent_ink))
                     .on_hover_text(badge);
 
-                let key_w = (ui.available_width() - 28.0).max(60.0);
+                let key_w = (ui.available_width() - 28.0).max(1.0);
                 if ui
                     .add_sized(
                         [key_w, CONTROL_H],
-                        TextEdit::singleline(&mut entry.key).hint_text("key"),
+                        TextEdit::singleline(&mut entry.key)
+                            .desired_width(key_w)
+                            .hint_text("key"),
                     )
                     .changed()
                 {
@@ -383,7 +388,7 @@ fn render_single_value_editor(
     let mut changed = false;
     let mut pick_tile = false;
     let reserve = if has_trailing_btn { 26.0 } else { 0.0 };
-    let avail = (ui.available_width() - reserve).max(60.0);
+    let avail = (ui.available_width() - reserve).max(1.0);
 
     match ft {
         FieldType::Bool => {
@@ -425,9 +430,14 @@ fn render_single_value_editor(
                     *val = format!("#{:02x}{:02x}{:02x}", c.r(), c.g(), c.b());
                     changed = true;
                 }
-                let text_w = (avail - 46.0).max(40.0);
+                let text_w = (avail - 46.0).max(1.0);
                 if ui
-                    .add_sized([text_w, CONTROL_H], TextEdit::singleline(val).hint_text("#rrggbb"))
+                    .add_sized(
+                        [text_w, CONTROL_H],
+                        TextEdit::singleline(val)
+                            .desired_width(text_w)
+                            .hint_text("#rrggbb"),
+                    )
                     .changed()
                 {
                     changed = true;
@@ -438,7 +448,7 @@ fn render_single_value_editor(
             let (mut x, mut y) = parse_point(val);
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
-                let half = ((avail - 28.0) / 2.0).max(36.0);
+                let half = ((avail - 28.0) / 2.0).max(1.0);
                 ui.label(RichText::new("X").size(10.5).color(t.muted));
                 if ui
                     .add_sized([half, CONTROL_H], egui::DragValue::new(&mut x))
@@ -461,7 +471,7 @@ fn render_single_value_editor(
             let id_hash = egui::Id::new(salt);
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
-                let half = ((avail - 4.0) / 2.0).max(44.0);
+                let half = ((avail - 4.0) / 2.0).max(1.0);
                 let enum_name = project
                     .defs
                     .enums
@@ -546,7 +556,9 @@ fn render_single_value_editor(
             if ui
                 .add_sized(
                     [avail, CONTROL_H],
-                    TextEdit::singleline(val).hint_text("value"),
+                    TextEdit::singleline(val)
+                        .desired_width(avail)
+                        .hint_text("value"),
                 )
                 .changed()
             {
