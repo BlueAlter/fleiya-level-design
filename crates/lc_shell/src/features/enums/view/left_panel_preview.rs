@@ -24,7 +24,7 @@ pub fn render_card_drag_preview(
     ui.ctx().set_cursor_icon(CursorIcon::Grabbing);
     Area::new(Id::new("enum_card_drag_preview"))
         .order(Order::Tooltip)
-        .fixed_pos(ghost_pos)
+        .current_pos(ghost_pos)
         .interactable(false)
         .show(ui.ctx(), |ui| {
             ui.set_min_size(vec2(card_w, ENUM_CARD_HEIGHT));
