@@ -99,11 +99,11 @@ pub fn filter_menu_items<K: Clone + PartialEq>(items: &[RowMenuItem<K>]) -> Vec<
 /// Returns `(kebab_button_response, selected_item_id)`.
 pub fn row_menu_button<K: Clone + PartialEq + 'static>(
     ui: &mut Ui,
-    id_source: impl egui::AsId,
+    id_source: impl egui::AsIdSalt,
     row_response: Option<&Response>,
     items: &[RowMenuItem<K>],
 ) -> (Response, Option<K>) {
-    let popup_id = Id::new(id_source).with("kebab_popup");
+    let popup_id = Id::unique(id_source).with("kebab_popup");
     let menu_open = is_menu_open(ui.ctx(), popup_id);
 
     let kebab_resp = icon_button(
@@ -148,7 +148,7 @@ pub fn row_menu_button<K: Clone + PartialEq + 'static>(
 /// Renders the row menu and returns the selected action ID, if triggered this frame.
 pub fn row_menu<K: Clone + PartialEq + 'static>(
     ui: &mut Ui,
-    id_source: impl egui::AsId,
+    id_source: impl egui::AsIdSalt,
     row_response: Option<&Response>,
     items: &[RowMenuItem<K>],
 ) -> Option<K> {

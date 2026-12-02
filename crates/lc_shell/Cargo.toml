@@ -23,6 +23,14 @@ egui = { workspace = true }
 egui_extras = { workspace = true }
 egui_dock = { workspace = true }
 egui_commonmark = { workspace = true }
+craft-ui-contract = { workspace = true }
+craft-ui-widgets = { workspace = true }
+craft-ui-panels = { workspace = true }
+craft-behavior = { workspace = true }
+craft-host = { workspace = true }
+craft-theme = { workspace = true }
+craft-i18n = { workspace = true }
+craft-window = { workspace = true }
 glam = { workspace = true }
 serde = { workspace = true }
 tracing = { workspace = true }

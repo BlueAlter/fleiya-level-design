@@ -76,7 +76,7 @@ pub fn button(ui: &mut Ui, text: &str, kind: ButtonKind, enabled: bool) -> Respo
     );
     paint_centred(ui, rect, galley, ink);
 
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, text));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, text));
     if enabled {
         resp.on_hover_cursor(egui::CursorIcon::PointingHand)
     } else {
@@ -103,7 +103,7 @@ pub fn icon_button(ui: &mut Ui, icon: Icon, tip: &str) -> Response {
             if hovered { t.ink_strong } else { t.muted },
         );
     }
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, tip));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
     resp.on_hover_text(tip)
         .on_hover_cursor(egui::CursorIcon::PointingHand)
 }
@@ -146,7 +146,7 @@ pub fn tool_button(ui: &mut Ui, text: &str, active: bool, tip: &str) -> Response
         ink,
     );
     paint_centred(ui, rect, galley, ink);
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, text));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, text));
     resp.on_hover_text(tip)
         .on_hover_cursor(egui::CursorIcon::PointingHand)
 }
@@ -197,7 +197,7 @@ pub fn dock_tab_sized(ui: &mut Ui, text: &str, active: bool, width: f32) -> Resp
     let galley = ui.painter().layout_job(job);
     paint_centred(ui, rect, galley, ink);
 
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, text));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, text));
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
@@ -233,7 +233,7 @@ pub fn tree_row(ui: &mut Ui, text: &str, selected: bool, depth: usize) -> Respon
         ink,
     );
 
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, text));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, text));
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
@@ -278,7 +278,7 @@ pub fn toggle_chip(ui: &mut Ui, text: &str, active: bool, accent: Color32) -> Re
         ink,
     );
     paint_centred(ui, rect, galley, ink);
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, text));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, text));
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 

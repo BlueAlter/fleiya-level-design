@@ -82,7 +82,7 @@ struct TagRowState {
 pub fn tag_row(ui: &mut Ui, tags: &[String], recall: &[String]) -> Vec<TagEvent> {
     let mut events = Vec::new();
     let t = Tokens::get(ui.ctx());
-    let state_id = ui.id().with("tag_row_state");
+    let state_id = ui.scope_id().with("tag_row_state");
     let mut state: TagRowState = ui
         .ctx()
         .data_mut(|d| d.get_temp(state_id).unwrap_or_default());
@@ -135,7 +135,7 @@ pub fn tag_row(ui: &mut Ui, tags: &[String], recall: &[String]) -> Vec<TagEvent>
                     ui.allocate_exact_size(vec2(100.0, CONTROL_HEIGHT_FORM), Sense::hover());
                 let input_res = tag_text_input(
                     ui.ctx(),
-                    ui.id().with(("tag_rename_input", tag_name)),
+                    ui.scope_id().with(("tag_rename_input", tag_name)),
                     edit_slot,
                     &mut state.editing_text,
                     tag_name,
@@ -197,7 +197,7 @@ pub fn tag_row(ui: &mut Ui, tags: &[String], recall: &[String]) -> Vec<TagEvent>
                 let close_resp = ui
                     .interact(
                         close_rect,
-                        ui.id().with(("chip_close", tag_name)),
+                        ui.scope_id().with(("chip_close", tag_name)),
                         Sense::click(),
                     )
                     .on_hover_cursor(CursorIcon::PointingHand);
@@ -229,7 +229,7 @@ pub fn tag_row(ui: &mut Ui, tags: &[String], recall: &[String]) -> Vec<TagEvent>
 
             match tag_text_input(
                 ui.ctx(),
-                ui.id().with("tag_inline_new_input"),
+                ui.scope_id().with("tag_inline_new_input"),
                 slot,
                 &mut state.inline_new_text,
                 "Tag name...",
@@ -295,7 +295,7 @@ pub fn tag_row(ui: &mut Ui, tags: &[String], recall: &[String]) -> Vec<TagEvent>
 
             if let Some(PickerChoice::Item(chosen)) = search_picker(
                 &recall_btn,
-                ui.id().with("tag_recall_popup"),
+                ui.scope_id().with("tag_recall_popup"),
                 &picker_items,
                 &mut state.recall_picker,
                 &cfg,

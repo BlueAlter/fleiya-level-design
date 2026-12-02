@@ -24,7 +24,7 @@ pub fn render_entities_window(app: &mut ShellApp, ctx: &egui::Context) {
     let t = Tokens::get(ctx);
 
     egui::Window::new("Entity Definitions")
-        .id(Id::new("floating_entity_definitions_window"))
+        .id(Id::unique("floating_entity_definitions_window"))
         .open(&mut open)
         .default_size([540.0, 560.0])
         .min_size([400.0, 360.0])

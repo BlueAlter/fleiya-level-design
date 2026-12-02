@@ -40,6 +40,8 @@ fn main() -> eframe::Result {
         Box::new(move |cc| {
             theme::install_fonts(&cc.egui_ctx);
             theme::apply(&cc.egui_ctx, theme::ThemeChoice::Dark);
+            lc_shell::shared::ui::craft_runtime::ensure_craft_ui_installed(&cc.egui_ctx);
+            lc_shell::shared::ui::craft_runtime::sync_craft_theme(&cc.egui_ctx, true);
 
             let mut shell = ShellApp::from_console(console_buffer);
 

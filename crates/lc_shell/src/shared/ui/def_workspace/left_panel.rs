@@ -210,7 +210,7 @@ pub fn def_left_panel<ID: Copy + PartialEq + std::fmt::Debug>(
                         [inner_w, DEF_SEARCH_HEIGHT],
                         TextEdit::singleline(search_query)
                             .hint_text("Search definitions...")
-                            .vertical_align(Align::Center)
+                            .align(egui::Align2::LEFT_CENTER)
                             .margin(Margin::symmetric(8, 0)),
                     );
 

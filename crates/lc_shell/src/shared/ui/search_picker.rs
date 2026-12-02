@@ -361,7 +361,7 @@ pub fn search_picker<K: Clone + PartialEq>(
                     TextEdit::singleline(&mut state.search)
                         .id(id.with("search_input"))
                         .hint_text(cfg.hint)
-                        .vertical_align(Align::Center)
+                        .align(egui::Align2::LEFT_CENTER)
                         .margin(Margin::symmetric(6, 0)),
                 );
                 if just_opened {

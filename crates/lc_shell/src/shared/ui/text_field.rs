@@ -187,7 +187,7 @@ pub fn text_field(ui: &mut Ui, text: &mut String, style: FieldStyle<'_>) -> Fiel
     let width = ui.available_width();
     let mut edit = TextEdit::singleline(text)
         .desired_width(f32::INFINITY)
-        .vertical_align(egui::Align::Center)
+        .align(egui::Align2::LEFT_CENTER)
         .frame(
             egui::Frame::new()
                 .fill(t.sunken)

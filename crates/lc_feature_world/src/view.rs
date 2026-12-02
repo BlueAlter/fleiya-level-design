@@ -182,7 +182,7 @@ fn render_toolbar(
     let t = Tokens::get(ui.ctx());
     let position = canvas_rect.min + vec2(12.0, 12.0);
 
-    egui::Area::new(ui.id().with("world_toolbar"))
+    egui::Area::new(ui.scope_id().with("world_toolbar"))
         .order(egui::Order::Foreground)
         .fixed_pos(position)
         .show(ui.ctx(), |ui| {

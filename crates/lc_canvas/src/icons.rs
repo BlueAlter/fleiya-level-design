@@ -5,8 +5,8 @@
 //! upstream codepoint constants so the icon pack can be replaced without
 //! touching feature crates.
 
+use crate::phosphor::regular;
 use egui::{Align2, Color32, FontFamily, FontId, Painter, Pos2, RichText, Ui};
-use egui_phosphor::regular;
 
 use crate::theme::{self, Tokens};
 

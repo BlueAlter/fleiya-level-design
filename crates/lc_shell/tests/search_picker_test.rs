@@ -34,7 +34,7 @@ impl Harness {
     }
 
     fn picker_id() -> Id {
-        Id::new(PICKER_ID)
+        Id::unique(PICKER_ID)
     }
 
     fn open(&self) {
@@ -52,7 +52,7 @@ impl Harness {
             },
             |ui| {
                 let (rect, _) = ui.allocate_exact_size(vec2(120.0, 32.0), Sense::hover());
-                let anchor = ui.interact(rect, Id::new("anchor"), Sense::click());
+                let anchor = ui.interact(rect, Id::unique("anchor"), Sense::click());
                 let mut cfg = SearchPickerConfig::new("Search tags...");
                 cfg.max_rows = self.max_rows;
                 out = search_picker(

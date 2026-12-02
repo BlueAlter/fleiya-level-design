@@ -1,6 +1,8 @@
 pub mod atlas_canvas;
 pub mod checkbox;
 pub mod context_menu;
+pub mod craft_runtime;
+pub mod craft_workspace;
 pub mod custom_data_dialog;
 pub mod def_workspace;
 pub mod drag_list;

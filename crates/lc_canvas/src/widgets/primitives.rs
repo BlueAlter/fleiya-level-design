@@ -65,7 +65,7 @@ pub fn hud(ui: &mut Ui, text: &str, color: Color32) -> Response {
     let galley = hud_galley(ui, text, color);
     let (rect, resp) = ui.allocate_exact_size(galley.size(), Sense::hover());
     paint_left(ui, rect, galley, color);
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, text));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
     resp
 }
 
@@ -84,7 +84,7 @@ pub fn hud_elided(ui: &mut Ui, text: &str, color: Color32, max_width: f32) -> Re
     let elided = galley.elided;
     let (rect, resp) = ui.allocate_exact_size(galley.size(), Sense::hover());
     paint_left(ui, rect, galley, color);
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, text));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
     if elided {
         resp.on_hover_text(text)
     } else {
@@ -132,7 +132,7 @@ pub fn tag(ui: &mut Ui, text: &str, fill: Color32, ink: Color32) -> Response {
     let (rect, resp) = ui.allocate_exact_size(galley.size() + vec2(12.0, 6.0), Sense::hover());
     ui.painter().rect_filled(rect, CornerRadius::ZERO, fill);
     paint_centred(ui, rect, galley, ink);
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, text));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
     resp
 }
 
@@ -154,7 +154,7 @@ pub fn chevron(ui: &mut Ui, open: bool, color: Color32) -> Response {
     icons::paint_icon(ui.painter(), rect.center(), icon, 13.0, color);
     resp.widget_info(|| {
         egui::WidgetInfo::labeled(
-            egui::WidgetType::Button,
+            egui::Role::Button,
             true,
             if open { "Collapse" } else { "Expand" },
         )
@@ -166,6 +166,6 @@ pub fn chevron(ui: &mut Ui, open: bool, color: Color32) -> Response {
 pub fn close_icon(ui: &mut Ui, color: Color32) -> Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::click());
     icons::paint_icon(ui.painter(), rect.center(), Icon::Close, 12.0, color);
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Close"));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Close"));
     resp
 }

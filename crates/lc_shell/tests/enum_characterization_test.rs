@@ -113,7 +113,7 @@ fn render_with_state(
     lc_canvas::theme::install_fonts(&ctx);
     lc_canvas::theme::apply(&ctx, lc_canvas::theme::ThemeChoice::Dark);
 
-    let state_id = Id::new("enum_mode_view_transient_state");
+    let state_id = Id::unique("enum_mode_view_transient_state");
     let mut state = EnumViewState::default();
     configure_state(&mut state);
     ctx.data_mut(|d| d.insert_temp(state_id, state));
@@ -391,7 +391,7 @@ fn test_tags_row_characterization() {
 
     // In default setup_test_app, tag is "Gameplay"
     assert!(
-        collected.texts.iter().any(|t| t.galley.text() == "Tags:"),
+        collected.texts.iter().any(|t| t.galley.text() == "Tags"),
         "Tags row label must be present"
     );
     assert!(

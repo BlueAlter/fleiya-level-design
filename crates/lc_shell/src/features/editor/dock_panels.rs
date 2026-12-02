@@ -79,7 +79,7 @@ pub fn render_bottom_dock(app: &mut ShellApp, ui: &mut Ui) -> Option<DockSlotGeo
         .bottom
         .desired_expanded_height(available_height);
 
-    let bar_id = Id::new("bottom_dock");
+    let bar_id = Id::unique("bottom_dock");
     if !is_collapsed {
         // `PanelState` is a rendering cache. It can be stale after a collapse
         // or after the window was resized, so normalise it before showing the
@@ -460,7 +460,7 @@ fn paint_drag_ghost(ui: &Ui, panel_id: &PanelId, pointer: Pos2, app: &ShellApp) 
         .map(|panel| panel.title())
         .unwrap_or_else(|| panel_id.as_str());
 
-    egui::Area::new(Id::new("dock_drag_ghost"))
+    egui::Area::new(Id::unique("dock_drag_ghost"))
         .order(Order::Tooltip)
         .fixed_pos(pointer + egui::vec2(14.0, 14.0))
         .interactable(false)
@@ -492,7 +492,7 @@ fn paint_drop_indicator(ui: &Ui, slot: &DockSlotGeometry, index: usize) {
     let t = Tokens::get(ui.ctx());
     let painter = ui.ctx().layer_painter(LayerId::new(
         Order::Foreground,
-        Id::new("dock_drop_indicator"),
+        Id::unique("dock_drop_indicator"),
     ));
 
     painter.rect(

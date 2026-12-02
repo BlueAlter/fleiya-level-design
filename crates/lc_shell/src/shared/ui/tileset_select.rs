@@ -86,7 +86,7 @@ fn tileset_select_inner<Id: Clone + PartialEq + 'static>(
     width: f32,
 ) -> bool {
     let t = Tokens::get(ui.ctx());
-    let state_id = ui.id().with("tileset_select_picker_state");
+    let state_id = ui.scope_id().with("tileset_select_picker_state");
     let mut picker_state: SearchPickerState = ui
         .ctx()
         .data_mut(|d| d.get_temp(state_id).unwrap_or_default());
@@ -153,7 +153,7 @@ fn tileset_select_inner<Id: Clone + PartialEq + 'static>(
 
     if let Some(choice) = search_picker(
         &resp,
-        ui.id().with("tileset_select_popup"),
+        ui.scope_id().with("tileset_select_popup"),
         &picker_items,
         &mut picker_state,
         &cfg,

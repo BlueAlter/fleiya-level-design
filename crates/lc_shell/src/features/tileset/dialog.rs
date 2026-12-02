@@ -229,7 +229,7 @@ pub fn show_tileset_dialog(
     let target_val_id = state.target_val_id.clone().unwrap_or_default();
 
     // Dimmed background shield to capture outside clicks and close pop-up
-    Area::new(Id::new("tileset_dialog_backdrop"))
+    Area::new(Id::unique("tileset_dialog_backdrop"))
         .order(Order::Foreground)
         .fixed_pos(Pos2::ZERO)
         .show(ctx, |ui| {
@@ -247,7 +247,7 @@ pub fn show_tileset_dialog(
     }
 
     // Center pop-up modal
-    Area::new(Id::new("tileset_dialog_window"))
+    Area::new(Id::unique("tileset_dialog_window"))
         .order(Order::Foreground)
         .anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0))
         .show(ctx, |ui| {

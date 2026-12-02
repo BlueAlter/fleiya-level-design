@@ -255,3 +255,10 @@ Headless Xvfb screenshots inspected at `/tmp/opencode/dock_reexpanded.png`,
 - [ ] `ENTITY SETTINGS` toggles all entity attribute rows (Misc options, Documentation, Tags, Size/Resizing, Editor visual, Opacities/Hollow, Alt UI icon, 3x3 Pivot point, Max count) while keeping `Entity identifier` + `Show identifier` visible above.
 - [ ] `ENTITY VALUES` toggles open/collapsed as a unified section with fixed-height 2-column LDtk layout: outline-only left card (clicking `+ SINGLE VALUE` / `+ ARRAY` opens the 11-type colored grid popup; field type badges match popup colors), and scrollable default-fill right card filtering `GENERAL SETTINGS`, `VALUE SPECIFICATIONS`, and `DISPLAY` per active `FieldType`.
 - [ ] On a Level Canvas, entity placement honors `max_count`/`limit_scope`/`limit_behavior` (`DiscardOldOnes`, `PreventAdding`, `MoveLastOne`), `allow_out_of_bounds`, 8-handle resize with `resizable_x`/`resizable_y`/`keep_aspect_ratio`, `hollow` click-through selection, field overlays (`RadiusPx`, `RadiusGrid`, `PointPath`, `RefLink*`), `Pick` mode for `Point`/`EntityRef`, and bidirectional `symmetrical_ref`.
+
+## Enum Workspace (`craft-ui` Panels & Drag-to-Reorder)
+- [ ] Left panel splitter (`SplitArea`) resizes cleanly between Enum Definitions list and Enum detail panel without clipping or jitter.
+- [ ] Left panel Enum Definitions `List` supports pointer drag-to-reorder (including 1-row downward drags), kebab menu / right-click context menu (Duplicate / Delete), and renders color-strip thumbnails + value counts.
+- [ ] `ENUM DEF` / `DOCUMENT` `TabStrip` switches views cleanly without shifting layout geometry, and `ENUM VALUES` collapsible `Section` expands/collapses smoothly.
+- [ ] Enum Values `List` supports pointer drag-to-reorder via the six-dot handle and keyboard `Alt+ArrowUp` / `Alt+ArrowDown` when a row is focused/selected.
+- [ ] Each Enum Value row aligns `[six-dot handle] [tile well] [color swatch] [identifier field with colored border] [trash button]` cleanly, opens `TilePicker` on tile-well click, clears tile on tile-well right-click, and opens the anchored `Popover` color picker on swatch click.

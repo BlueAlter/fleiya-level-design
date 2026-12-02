@@ -120,6 +120,6 @@ pub fn render_document_page(
                 };
                 render_markdown_document(ui, t, &mut cache, markdown);
             });
-        *scroll = output.state.offset.y;
+        *scroll = output.state.clamped_offset().y;
     });
 }

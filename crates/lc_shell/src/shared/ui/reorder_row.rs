@@ -128,9 +128,9 @@ pub struct ReorderRowSpec {
 
 impl ReorderRowSpec {
     /// Creates a default reorder row specification.
-    pub fn new(id: impl egui::AsId, label: impl Into<String>) -> Self {
+    pub fn new(id: impl egui::AsIdSalt, label: impl Into<String>) -> Self {
         Self {
-            id: Id::new(id),
+            id: Id::unique(id),
             height: ROW_LAYOUT_VALUES.height,
             outline: None,
             use_custom_color: true,

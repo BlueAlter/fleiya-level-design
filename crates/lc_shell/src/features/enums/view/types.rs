@@ -15,7 +15,6 @@ use crate::features::editor::shell_app::ShellApp;
 use crate::features::enums::metrics::*;
 use crate::shared::i18n::doc;
 use crate::shared::ui::context_menu::{show_context_menu, MenuAnchor, MenuItem};
-use crate::shared::ui::drag_list::DragListState;
 use crate::shared::ui::markdown_document::render_document_page;
 pub use crate::shared::ui::markdown_document::DocumentCache;
 pub use crate::shared::ui::reorder::{drop_index, reorder_item};
@@ -166,14 +165,12 @@ pub struct EnumViewState {
     pub search_query: String,
     pub active_sub_tab: usize,
     pub tile_picker: TilePicker,
-    pub enum_drag: DragListState,
-    pub value_drag: DragListState,
     pub pending_delete: Option<DeleteTarget>,
     pub conflict_modal: Option<ConflictModalState>,
     pub error_modal: Option<Vec<String>>,
     pub revert_confirm_open: bool,
     pub pending_tileset_change: Option<Option<lc_core::id::TilesetDefId>>,
-    pub color_picker_val_id: Option<String>,
+    pub color_picker_uid: Option<u64>,
     pub color_picker_dragging: bool,
     pub value_uids: std::collections::HashMap<EnumDefId, Vec<u64>>,
     pub next_uid: u64,
@@ -192,6 +189,10 @@ pub struct EnumViewState {
     pub doc_scroll: f32,
     pub card_rects: Vec<egui::Rect>,
     pub delete_btn_rects: Vec<egui::Rect>,
+    /// Whether the ENUM VALUES section is expanded.
+    pub values_open: bool,
+    /// Open row context menu `(enum_id, screen_pos)` triggered from `craft-ui` list.
+    pub list_context_menu: Option<(EnumDefId, Pos2)>,
 }
 
 impl EnumViewState {
@@ -215,14 +216,12 @@ impl Default for EnumViewState {
             search_query: String::new(),
             active_sub_tab: ENUM_DEF_SUB_TAB,
             tile_picker: TilePicker::new(),
-            enum_drag: DragListState::new(),
-            value_drag: DragListState::new(),
             pending_delete: None,
             conflict_modal: None,
             error_modal: None,
             revert_confirm_open: false,
             pending_tileset_change: None,
-            color_picker_val_id: None,
+            color_picker_uid: None,
             color_picker_dragging: false,
             value_uids: std::collections::HashMap::new(),
             next_uid: 1000,
@@ -241,6 +240,8 @@ impl Default for EnumViewState {
             doc_scroll: 0.0,
             card_rects: Vec::new(),
             delete_btn_rects: Vec::new(),
+            values_open: true,
+            list_context_menu: None,
         }
     }
 }

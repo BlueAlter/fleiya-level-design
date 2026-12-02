@@ -12,7 +12,7 @@
 //!    impossible to ever lose focus (and would hide `lost_focus()` from the caller).
 //! 3. At the end of the frame, if any tag input is open, call [`input_blocker`].
 
-use egui::{Align, Area, Context, Id, Key, Margin, Order, Rect, Sense, TextEdit};
+use egui::{Area, Context, Id, Key, Margin, Order, Rect, Sense, TextEdit};
 
 /// Outcome of one frame of an inline tag text input.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,7 +46,7 @@ pub fn tag_text_input(
                 TextEdit::singleline(text)
                     .id(id)
                     .hint_text(hint)
-                    .vertical_align(Align::Center)
+                    .align(egui::Align2::LEFT_CENTER)
                     .margin(Margin::symmetric(8, 0)),
             )
         })
@@ -79,7 +79,7 @@ pub fn tag_text_input(
 /// foreground order) remains interactive. Call it once per frame while an input is open.
 pub fn input_blocker(ctx: &Context) {
     let screen = ctx.viewport_rect();
-    Area::new(Id::new("tag_input_blocker"))
+    Area::new(Id::unique("tag_input_blocker"))
         .order(Order::Middle)
         .fixed_pos(screen.min)
         .show(ctx, |ui| {

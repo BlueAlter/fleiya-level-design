@@ -1,8 +1,9 @@
-//! Left panel showing enum definitions list, search filtering, and quick actions.
+//! Resizable left panel showing enum definitions list, search filtering, and quick actions
+//! powered by `craft-ui-widgets::list::List` and `craft-ui-panels::sections::Section`.
 
 use egui::{
-    vec2, Align, CornerRadius, CursorIcon, Frame, Id, Layout, Margin, Panel, Pos2, Rect, RichText,
-    ScrollArea, Sense, Stroke, StrokeKind, TextEdit, Ui,
+    Align2, Area, Color32, CornerRadius, Frame, IdSalt, Margin, Order, Pos2, Rect, RichText,
+    Stroke, StrokeKind, TextEdit, Ui,
 };
 
 use lc_canvas::icons::Icon;
@@ -10,21 +11,22 @@ use lc_canvas::theme::Tokens;
 use lc_core::defs::{EnumDef, EnumValueDef};
 use lc_core::id::EnumDefId;
 
-use super::left_panel_preview::render_card_drag_preview;
 use super::types::{
-    compute_enum_usage, draw_six_dot_handle, enum_card_menu_items, reorder_item, DeleteTarget,
-    EnumListAction, EnumViewState, MoreMenuAction, DRAG_HANDLE_GAP, DRAG_HANDLE_WIDTH,
-    ENUM_CARD_GAP, ENUM_CARD_HEIGHT, ENUM_CARD_PADDING_X, ENUM_CARD_PADDING_Y, KEBAB_ICON_GAP,
-    KEBAB_ICON_WIDTH,
+    compute_enum_usage, enum_card_menu_items, DeleteTarget, EnumListAction, EnumViewState,
+    MoreMenuAction,
 };
 use crate::features::editor::shell_app::ShellApp;
 use crate::features::enums::file::EnumFileDialogManager;
 use crate::features::enums::metrics::*;
-use crate::shared::ui::context_menu::{is_menu_open, show_context_menu, MenuAnchor, MenuItem};
-use crate::shared::ui::drag_list::{paint_placeholder, DragOutcome, DragTheme};
+use crate::shared::ui::context_menu::{
+    show_context_menu, show_context_menu_contents, ContextMenuTheme, MenuAnchor, MenuItem,
+};
+use crate::shared::ui::craft_workspace::{
+    move_reordered_item, workspace_list, workspace_section_fixed, WorkspaceListItem,
+};
 use crate::shared::ui::icon_button::{icon_button, IconButtonStyle};
-use crate::shared::ui::reorder::Slot;
 
+/// Renders the resizable left sidebar of enum definitions using `craft-ui` Section & List.
 pub fn render_left_panel(
     app: &mut ShellApp,
     ui: &mut Ui,
@@ -32,21 +34,18 @@ pub fn render_left_panel(
     dialog_manager: &std::sync::Arc<EnumFileDialogManager>,
 ) {
     let t = Tokens::get(ui.ctx());
+    let full_rect = ui.max_rect();
+    state.card_rects = vec![full_rect];
+    state.delete_btn_rects.clear();
 
-    Panel::left("enum_mode_left_panel")
-        .exact_size(LEFT_PANEL_WIDTH)
-        .resizable(false)
-        .frame(
-            Frame::new()
-                .fill(t.panel)
-                .inner_margin(Margin::same(WORKSPACE_PADDING as i8)),
-        )
+    Frame::new()
+        .fill(t.panel)
+        .inner_margin(Margin::same(WORKSPACE_PADDING as i8))
         .show(ui, |ui| {
-            let inner_w = LEFT_PANEL_WIDTH - 2.0 * WORKSPACE_PADDING;
-            ui.set_width(ui.available_width().min(inner_w));
-            ui.set_max_width(inner_w);
+            ui.set_width(ui.available_width());
+            ui.set_height(ui.available_height());
 
-            // 1. Top action row: "+ New Enum" (stretches) + square 1:1 "..." button
+            // 1. Top action row: "+ New Enum" (dynamic stretch) + square 1:1 "..." button
             let btn_h = CONTROL_HEIGHT_COMPACT;
             let gap = 6.0;
             let dots_btn_size = ICON_BUTTON_SIZE_COMPACT;
@@ -64,7 +63,7 @@ pub fn render_left_panel(
                             .color(t.invert_fg),
                     )
                     .fill(t.accent)
-                    .corner_radius(CornerRadius::same(3)),
+                    .corner_radius(CornerRadius::ZERO),
                 );
                 if new_btn.clicked() {
                     let next_id =
@@ -100,7 +99,6 @@ pub fn render_left_panel(
                     app.enum_draft_revision += 1;
                 }
 
-                // Standardized 1:1 square button (exact 28x28)
                 let dots_resp = icon_button(
                     ui,
                     Icon::DotsThreeVertical,
@@ -116,7 +114,10 @@ pub fn render_left_panel(
 
                 if let Some(act) = show_context_menu(
                     ui,
-                    MenuAnchor::button_with_id(&dots_resp, Id::new("enum_left_more_menu_popup")),
+                    MenuAnchor::button_with_id(
+                        &dots_resp,
+                        ui.scope_id().with("enum_left_more_menu_popup"),
+                    ),
                     &more_menu_items,
                 ) {
                     match act {
@@ -130,285 +131,147 @@ pub fn render_left_panel(
 
             ui.add_space(8.0);
 
-            // 2. Search box (Section C & Item 7: centered text, 8px margin, 28px height)
+            // 2. Full-width search box (adapts seamlessly when panel is resized)
             ui.add_sized(
                 [ui.available_width(), 28.0],
                 TextEdit::singleline(&mut state.search_query)
-                    .id(Id::new("enum_search_query"))
+                    .id_salt("enum_search_query")
                     .hint_text("Search enums...")
-                    .vertical_align(Align::Center)
+                    .align(Align2::LEFT_CENTER)
                     .margin(Margin::symmetric(8, 0)),
-            );
-
-            ui.add_space(12.0);
-
-            // 3. Header: ENUM DEFINITIONS (N)
-            let draft_enums = &app.enum_draft;
-            ui.label(
-                RichText::new(format!("ENUM DEFINITIONS ({})", draft_enums.len()))
-                    .size(11.0)
-                    .strong()
-                    .color(t.accent_ink),
             );
 
             ui.add_space(10.0);
 
-            // 4. Cards list
+            // 3. Section + craft-ui List
             let query = state.search_query.trim().to_lowercase();
-            let filtered_indices: Vec<usize> = draft_enums
+            let filtered_enums: Vec<&EnumDef> = app
+                .enum_draft
                 .iter()
-                .enumerate()
-                .filter(|(_, e)| query.is_empty() || e.name.to_lowercase().contains(&query))
-                .map(|(idx, _)| idx)
+                .filter(|e| query.is_empty() || e.name.to_lowercase().contains(&query))
                 .collect();
 
-            let mut card_rects = Vec::with_capacity(filtered_indices.len());
-            let mut delete_btn_rects = Vec::with_capacity(filtered_indices.len());
-            let drag_theme = DragTheme::from_accent(t.accent);
-            let tag_input_active = state.tag_editing_id.is_some() || state.tag_inline_new_active;
-            let mut pending_list_action: Option<EnumListAction> = None;
-            let selected_changed = state.previous_selected_enum != app.selected_enum_def;
+            let section_title = format!("ENUM DEFINITIONS ({})", app.enum_draft.len());
+            let mut list_events = None;
 
-            let mut scroll = egui::style::ScrollStyle::thin();
-            scroll.floating_allocated_width = 0.0;
-            ui.style_mut().spacing.scroll = scroll;
-
-            ScrollArea::vertical()
-                .id_salt("enum_cards_scroll")
-                .auto_shrink([false, false])
-                .show(ui, |ui| {
-                    ui.spacing_mut().item_spacing.y = 0.0;
-                    ui.set_max_width(ui.available_width());
-                    if filtered_indices.is_empty() {
-                        ui.vertical_centered(|ui| {
-                            ui.add_space(20.0);
-                            ui.label(RichText::new("No matching enums").color(t.muted));
-                        });
-                    } else {
-                        for slot in state.enum_drag.layout(filtered_indices.len()) {
-                            let order_idx = match slot {
-                                Slot::Item(i) => i,
-                                Slot::Placeholder => {
-                                    let ph_h = state
-                                        .enum_drag
-                                        .row_size()
-                                        .map_or(ENUM_CARD_HEIGHT, |size| size.y);
-                                    let (ph_rect, _) = ui.allocate_exact_size(
-                                        vec2(ui.available_width(), ph_h),
-                                        Sense::hover(),
-                                    );
-                                    paint_placeholder(ui.painter(), ph_rect, &drag_theme);
-                                    card_rects.push(ph_rect);
-                                    delete_btn_rects.push(ph_rect);
-                                    ui.add_space(ENUM_CARD_GAP);
-                                    continue;
-                                }
-                            };
-                            let Some(&real_idx) = filtered_indices.get(order_idx) else {
-                                continue;
-                            };
-                            let e = match draft_enums.get(real_idx) {
-                                Some(e) => e,
-                                None => continue,
-                            };
-                            let is_selected = app.selected_enum_def == Some(e.id);
-                            let card_w = ui.available_width();
-                            let content_h = ENUM_CARD_HEIGHT - 2.0 * ENUM_CARD_PADDING_Y - 2.0;
-
-                            let (row_rect, row_resp) = ui.allocate_exact_size(
-                                vec2(card_w, ENUM_CARD_HEIGHT),
-                                Sense::click(),
-                            );
-                            card_rects.push(row_rect);
-
-                            let del_btn_rect = Rect::from_min_size(
-                                Pos2::new(
-                                    row_rect.max.x - ENUM_CARD_PADDING_X - 1.0 - KEBAB_ICON_WIDTH,
-                                    row_rect.min.y + ENUM_CARD_PADDING_Y + 1.0,
-                                ),
-                                vec2(KEBAB_ICON_WIDTH, content_h),
-                            );
-                            delete_btn_rects.push(del_btn_rect);
-
-                            let row_id = Id::new(("enum_row", e.id));
-                            let kebab_id = row_id.with("kebab");
-                            let kebab_popup_id = row_id.with("kebab_popup");
-                            let context_popup_id = row_id.with("context_popup");
-
-                            let is_kebab_open = is_menu_open(ui.ctx(), kebab_popup_id);
-                            let is_context_open = is_menu_open(ui.ctx(), context_popup_id);
-                            let is_menu_open = is_kebab_open || is_context_open;
-
-                            let card_fill = if is_selected {
-                                t.sunken
-                            } else if is_menu_open {
-                                t.sunken.linear_multiply(0.8)
-                            } else {
-                                t.panel
-                            };
-
-                            let stroke_color = if is_selected {
-                                t.accent
-                            } else if is_menu_open {
-                                t.accent.linear_multiply(0.6)
-                            } else if row_resp.hovered() {
-                                t.muted.linear_multiply(0.5)
-                            } else {
-                                t.hairline().color
-                            };
-                            let card_stroke = Stroke::new(1.0, stroke_color);
-
-                            // 1. Draw card background & border
-                            ui.painter().rect(
-                                row_rect,
-                                CornerRadius::same(4),
-                                card_fill,
-                                card_stroke,
-                                StrokeKind::Inside,
-                            );
-
-                            // 2. Drag handle on left: Sense::drag() only on the handle!
-                            let handle_rect = Rect::from_min_size(
-                                Pos2::new(
-                                    row_rect.min.x + ENUM_CARD_PADDING_X + 1.0,
-                                    row_rect.min.y + ENUM_CARD_PADDING_Y + 1.0,
-                                ),
-                                vec2(DRAG_HANDLE_WIDTH, content_h),
-                            );
-                            let handle_resp =
-                                ui.interact(handle_rect, row_id.with("handle"), Sense::drag());
-                            if handle_resp.hovered() {
-                                ui.ctx().set_cursor_icon(CursorIcon::Grab);
-                            }
-                            if handle_resp.drag_started() && !tag_input_active {
-                                state.enum_drag.begin(ui.ctx(), order_idx, row_rect);
-                                ui.memory_mut(|m| {
-                                    if let Some(fid) = m.focused() {
-                                        m.surrender_focus(fid);
-                                    }
-                                    m.stop_text_input();
-                                });
-                            }
-                            let handle_painter = ui.painter().with_clip_rect(handle_rect);
-                            draw_six_dot_handle(
-                                &handle_painter,
-                                handle_rect,
-                                handle_resp.hovered(),
-                                &t,
-                            );
-
-                            // 3. Truncated label for enum name
-                            let text_start_x = handle_rect.max.x + DRAG_HANDLE_GAP;
-                            let text_end_x = del_btn_rect.min.x - KEBAB_ICON_GAP;
-                            let text_rect = Rect::from_min_max(
-                                Pos2::new(text_start_x, row_rect.min.y + ENUM_CARD_PADDING_Y + 1.0),
-                                Pos2::new(
-                                    text_end_x.max(text_start_x + 10.0),
-                                    row_rect.max.y - ENUM_CARD_PADDING_Y - 1.0,
-                                ),
-                            );
-                            ui.new_child(
-                                egui::UiBuilder::new()
-                                    .max_rect(text_rect)
-                                    .layout(Layout::left_to_right(Align::Center)),
-                            )
-                            .add(
-                                egui::Label::new(
-                                    RichText::new(&e.name).strong().color(if is_selected {
-                                        t.ink_strong
-                                    } else {
-                                        t.ink
-                                    }),
+            workspace_section_fixed(ui, "enum_defs_section", &section_title, None, |ui, _| {
+                let list_items: Vec<WorkspaceListItem<'_, EnumDefId>> = filtered_enums
+                    .iter()
+                    .map(|e| {
+                        let colors: Vec<Color32> = e
+                            .values
+                            .iter()
+                            .take(4)
+                            .map(|v| {
+                                Color32::from_rgba_premultiplied(
+                                    v.color[0], v.color[1], v.color[2], 255,
                                 )
-                                .truncate()
-                                .selectable(false),
-                            );
-
-                            // 4. Kebab button (⋮): separate widget allocated on top of card
-                            let kebab_btn = ui
-                                .interact(del_btn_rect, kebab_id, Sense::click())
-                                .on_hover_cursor(CursorIcon::PointingHand)
-                                .on_hover_text("Enum actions");
-
-                            let kebab_color = if kebab_btn.hovered() || is_menu_open {
-                                t.ink_strong
-                            } else {
-                                t.muted
-                            };
-                            lc_canvas::icons::paint_icon(
-                                ui.painter(),
-                                del_btn_rect.center(),
-                                Icon::DotsThreeVertical,
-                                13.0,
-                                kebab_color,
-                            );
-
-                            let card_items = enum_card_menu_items(e.id);
-
-                            if let Some(act) = show_context_menu(
-                                ui,
-                                MenuAnchor::button_with_id(&kebab_btn, kebab_popup_id),
-                                &card_items,
-                            ) {
-                                pending_list_action = Some(act);
-                            }
-
-                            if let Some(act) = show_context_menu(
-                                ui,
-                                MenuAnchor::context_menu_with_id(&row_resp, context_popup_id),
-                                &card_items,
-                            ) {
-                                pending_list_action = Some(act);
-                            }
-
-                            if row_resp.clicked() && !kebab_btn.clicked() && !handle_resp.dragged()
-                            {
-                                app.selected_enum_def = Some(e.id);
-                            }
-
-                            if selected_changed && is_selected {
-                                row_resp.scroll_to_me(Some(Align::Center));
-                            }
-
-                            ui.add_space(ENUM_CARD_GAP);
+                            })
+                            .collect();
+                        let border_color = t.line;
+                        WorkspaceListItem {
+                            key: e.id,
+                            title: e.name.clone(),
+                            trailing: Some(format!("{}", e.values.len())),
+                            thumb: Some(Box::new(move |pcx, rect| {
+                                let p = &pcx.painter;
+                                if colors.is_empty() {
+                                    p.rect_stroke(
+                                        rect,
+                                        CornerRadius::ZERO,
+                                        Stroke::new(1.0, border_color),
+                                        StrokeKind::Inside,
+                                    );
+                                } else {
+                                    let count = colors.len() as f32;
+                                    let slice_w = (rect.width() / count).max(2.0);
+                                    for (idx, color) in colors.iter().enumerate() {
+                                        let r = Rect::from_min_max(
+                                            Pos2::new(
+                                                rect.min.x + idx as f32 * slice_w,
+                                                rect.min.y,
+                                            ),
+                                            Pos2::new(
+                                                (rect.min.x + (idx + 1) as f32 * slice_w)
+                                                    .min(rect.max.x),
+                                                rect.max.y,
+                                            ),
+                                        );
+                                        p.rect_filled(r, CornerRadius::ZERO, *color);
+                                    }
+                                    p.rect_stroke(
+                                        rect,
+                                        CornerRadius::ZERO,
+                                        Stroke::new(1.0, border_color),
+                                        StrokeKind::Inside,
+                                    );
+                                }
+                            })),
                         }
+                    })
+                    .collect();
 
-                        state.card_rects = card_rects.clone();
-                        state.delete_btn_rects = delete_btn_rects.clone();
-                        state.enum_drag.update(ui, &card_rects, &drag_theme);
-                    }
-                });
+                list_events = Some(workspace_list(
+                    ui,
+                    "enum_defs_craft_list",
+                    "Enum Definitions",
+                    "No matching enums",
+                    list_items,
+                    app.selected_enum_def.as_ref(),
+                    query.is_empty(),
+                ));
+            });
 
-            // Preview for dragged enum card on Order::Tooltip at exact original size
-            if let Some(drag_idx) = state.enum_drag.dragging_index() {
-                if let Some(&real_idx) = filtered_indices.get(drag_idx) {
-                    if let Some(dragged_enum) = draft_enums.get(real_idx) {
-                        if let Some(pos) =
-                            ui.input(|i| i.pointer.hover_pos().or_else(|| i.pointer.interact_pos()))
-                        {
-                            let ghost_pos = pos - state.enum_drag.grab_offset();
-                            let card_w = if !card_rects.is_empty() {
-                                card_rects[0].width()
-                            } else {
-                                236.0
-                            };
-                            render_card_drag_preview(ui, &t, dragged_enum, ghost_pos, card_w);
+            if let Some(ev) = list_events {
+                if let Some(selected_id) = ev.selected {
+                    app.selected_enum_def = Some(selected_id);
+                }
+
+                if let Some((from_id, to_filtered_idx)) = ev.reordered {
+                    if let Some(from_real) = app.enum_draft.iter().position(|e| e.id == from_id) {
+                        let to_real = if to_filtered_idx < filtered_enums.len() {
+                            let target_id = filtered_enums[to_filtered_idx].id;
+                            app.enum_draft
+                                .iter()
+                                .position(|e| e.id == target_id)
+                                .unwrap_or(from_real)
+                        } else {
+                            app.enum_draft.len().saturating_sub(1)
+                        };
+                        if move_reordered_item(&mut app.enum_draft, from_real, to_real) {
+                            app.enum_draft_revision += 1;
                         }
                     }
                 }
+
+                if let Some((menu_id, pos)) = ev.context_menu {
+                    state.list_context_menu = Some((menu_id, pos));
+                }
             }
 
-            if let DragOutcome::Dropped { from, to } = state.enum_drag.finish(ui) {
-                if from < filtered_indices.len() && to <= filtered_indices.len() {
-                    let from_real = filtered_indices[from];
-                    let to_real = if to < filtered_indices.len() {
-                        filtered_indices[to]
-                    } else {
-                        app.enum_draft.len()
-                    };
-                    if reorder_item(&mut app.enum_draft, from_real, to_real) {
-                        app.enum_draft_revision += 1;
-                    }
+            // Floating context menu triggered from craft-ui list row menu / right-click
+            let mut pending_list_action: Option<EnumListAction> = None;
+            if let Some((menu_id, pos)) = state.list_context_menu {
+                let items = enum_card_menu_items(menu_id);
+                let theme = ContextMenuTheme::default();
+                let area_resp = Area::new(ui.scope_id().with(IdSalt::new("enum_list_ctx_menu")))
+                    .order(Order::Foreground)
+                    .fixed_pos(pos)
+                    .show(ui.ctx(), |ui| {
+                        theme
+                            .frame(&t)
+                            .show(ui, |ui| {
+                                show_context_menu_contents(ui, &theme, &t, 180.0, &items)
+                            })
+                            .inner
+                    });
+                if let Some(act) = area_resp.inner {
+                    pending_list_action = Some(act);
+                    state.list_context_menu = None;
+                } else if ui.input(|i| i.key_pressed(egui::Key::Escape))
+                    || (ui.input(|i| i.pointer.any_click()) && !area_resp.response.hovered())
+                {
+                    state.list_context_menu = None;
                 }
             }
 

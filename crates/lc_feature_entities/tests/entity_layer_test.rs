@@ -922,7 +922,7 @@ fn run_shortcut(
     let assets = NoopAssetService;
     let rect = Rect::from_min_size(Pos2::ZERO, Vec2::new(200.0, 200.0));
     let viewport = Viewport::new(rect);
-    let text_id = egui::Id::new("inspector-text");
+    let text_id = egui::Id::unique("inspector-text");
     let mut text = String::from("Player");
 
     for frame in 0..3 {

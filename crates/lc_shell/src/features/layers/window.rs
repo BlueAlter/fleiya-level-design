@@ -22,7 +22,7 @@ pub fn render_layer_window(app: &mut ShellApp, ctx: &egui::Context) {
     let t = Tokens::get(ctx);
 
     egui::Window::new("Layer Definitions")
-        .id(Id::new("floating_layer_definitions_window"))
+        .id(Id::unique("floating_layer_definitions_window"))
         .open(&mut open)
         .default_size([500.0, 520.0])
         .min_size([380.0, 340.0])
