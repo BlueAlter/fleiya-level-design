@@ -303,7 +303,7 @@ fn draw_custom_data_badge(
     t: &Tokens,
     tile_rect: Rect,
 ) {
-    let badge_size = (tile_rect.width() * 0.25).round().max(4.0);
+    let badge_size = (tile_rect.width() * 0.5).round().max(4.0);
     if tile_rect.width() < badge_size || tile_rect.height() < badge_size {
         return;
     }
@@ -315,14 +315,15 @@ fn draw_custom_data_badge(
         ),
         vec2(badge_size, badge_size),
     );
+    let badge_color = t.warn;
     painter.rect_filled(badge_rect, CornerRadius::ZERO, t.sunken);
     painter.rect_stroke(
         badge_rect,
         CornerRadius::ZERO,
-        Stroke::new(1.0, t.accent_ink),
+        Stroke::new(1.0, badge_color),
         StrokeKind::Inside,
     );
-    let icon_rect = badge_rect.shrink((badge_size * 0.15).max(1.0));
+    let icon_rect = badge_rect.shrink((badge_size * 0.12).max(1.0));
     if let Ok(egui::load::TexturePoll::Ready { texture }) =
         egui::Image::new(custom_data_badge_icon()).load_for_size(ctx, icon_rect.size())
     {
@@ -330,7 +331,7 @@ fn draw_custom_data_badge(
             texture.id,
             icon_rect,
             Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-            t.accent_ink,
+            badge_color,
         );
     }
 }
