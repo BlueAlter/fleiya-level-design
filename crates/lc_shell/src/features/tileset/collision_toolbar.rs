@@ -141,8 +141,14 @@ pub fn render_collision_toolbar(app: &mut ShellApp, ui: &mut Ui, t: &Tokens, til
         .min_size(egui::vec2(0.0, 22.0))
         .corner_radius(egui::CornerRadius::ZERO);
 
-        if ui
-            .add(snap_btn)
+        let snap_resp = ui
+            .scope(|ui| {
+                ui.spacing_mut().interact_size.y = 22.0;
+                ui.spacing_mut().button_padding.y = 2.0;
+                ui.add(snap_btn)
+            })
+            .inner;
+        if snap_resp
             .on_hover_text("Cycle Grid Snapping: Pixel (1px) -> Tile Size -> Off (Shortcut: G)")
             .clicked()
         {
