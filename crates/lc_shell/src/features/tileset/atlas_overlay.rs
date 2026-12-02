@@ -282,13 +282,28 @@ fn draw_marker_icon(
 }
 
 /// Draws a subtle custom data indicator badge in the bottom-right corner of the tile.
+fn custom_data_badge_icon() -> egui::ImageSource<'static> {
+    static BYTES: std::sync::OnceLock<std::sync::Arc<[u8]>> = std::sync::OnceLock::new();
+    let bytes = BYTES.get_or_init(|| {
+        let raw = include_str!("../../../../../assets/Icons/Custom-Data.svg")
+            .replace("#000000", "#ffffff")
+            .replace("#000;", "#fff;")
+            .replace("#000}", "#fff}");
+        std::sync::Arc::from(raw.into_bytes().into_boxed_slice())
+    });
+    egui::ImageSource::Bytes {
+        uri: std::borrow::Cow::Borrowed("bytes://tileset/atlas_badge/Custom-Data.svg"),
+        bytes: egui::load::Bytes::Shared(std::sync::Arc::clone(bytes)),
+    }
+}
+
 fn draw_custom_data_badge(
     painter: &egui::Painter,
     ctx: &egui::Context,
     t: &Tokens,
     tile_rect: Rect,
 ) {
-    let badge_size = (tile_rect.width() * 0.35).round().clamp(10.0, 18.0);
+    let badge_size = (tile_rect.width() * 0.25).round().max(4.0);
     if tile_rect.width() < badge_size || tile_rect.height() < badge_size {
         return;
     }
@@ -307,13 +322,17 @@ fn draw_custom_data_badge(
         Stroke::new(1.0, t.accent_ink),
         StrokeKind::Inside,
     );
-    painter.text(
-        badge_rect.center(),
-        Align2::CENTER_CENTER,
-        lc_canvas::icons::Icon::Code.glyph(),
-        FontId::new(badge_size * 0.65, lc_canvas::icons::family(ctx)),
-        t.accent_ink,
-    );
+    let icon_rect = badge_rect.shrink((badge_size * 0.15).max(1.0));
+    if let Ok(egui::load::TexturePoll::Ready { texture }) =
+        egui::Image::new(custom_data_badge_icon()).load_for_size(ctx, icon_rect.size())
+    {
+        painter.image(
+            texture.id,
+            icon_rect,
+            Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+            t.accent_ink,
+        );
+    }
 }
 
 /// Draws an anchor badge in the top-left corner of the tile.
