@@ -68,7 +68,7 @@ pub const fn sections_for(tab: usize) -> DetailSections {
         },
         _ => DetailSections {
             title: true,
-            footer: true,
+            footer: false,
         },
     }
 }
@@ -165,6 +165,8 @@ pub enum DeleteTarget {
 pub struct EnumViewState {
     pub search_query: String,
     pub active_sub_tab: usize,
+    pub collapse_attributes: bool,
+    pub collapse_values: bool,
     pub tile_picker: TilePicker,
     pub enum_drag: DragListState,
     pub value_drag: DragListState,
@@ -214,6 +216,8 @@ impl Default for EnumViewState {
         Self {
             search_query: String::new(),
             active_sub_tab: ENUM_DEF_SUB_TAB,
+            collapse_attributes: false,
+            collapse_values: false,
             tile_picker: TilePicker::new(),
             enum_drag: DragListState::new(),
             value_drag: DragListState::new(),
@@ -348,10 +352,13 @@ mod sections_tests {
     }
 
     #[test]
-    fn definition_tab_draws_title_and_footer() {
+    fn definition_tab_draws_title_without_footer() {
         let sections = sections_for(ENUM_DEF_SUB_TAB);
         assert!(sections.title, "ENUM DEF draws the title row");
-        assert!(sections.footer, "ENUM DEF draws the footer");
+        assert!(
+            !sections.footer,
+            "ENUM DEF does not draw footer (auto-save enabled)"
+        );
         assert_eq!(sections_for(7), sections);
     }
 }

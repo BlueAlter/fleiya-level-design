@@ -293,13 +293,16 @@ fn measure_workspace(collected: &CollectedShapes, height: f32) -> MeasuredWorksp
         })
         .expect("tags first control rect not found");
 
-    // 13. Tag "+" button and "⌄" button enclosing Icon::Add and Icon::ChevronDown glyphs
+    // 13. Tag "+" button and "⌄" button enclosing Icon::Add and Icon::ChevronDown glyphs on the Tags row
     let add_glyph = Icon::Add.glyph();
     let tag_plus_text = collected
         .texts
         .iter()
         .find(|t| {
-            t.galley.text() == add_glyph && t.pos.x > 300.0 && t.pos.y > 200.0 && t.pos.y < 280.0
+            t.galley.text() == add_glyph
+                && t.pos.x > tags_first_control_rect.max.x
+                && t.pos.y >= tags_first_control_rect.min.y
+                && t.pos.y <= tags_first_control_rect.max.y
         })
         .expect("tag add glyph not found");
     let tag_plus_button_rect = collected
@@ -316,8 +319,8 @@ fn measure_workspace(collected: &CollectedShapes, height: f32) -> MeasuredWorksp
         .find(|t| {
             t.galley.text() == chevron_glyph
                 && t.pos.x > tag_plus_button_rect.max.x
-                && t.pos.y > 200.0
-                && t.pos.y < 280.0
+                && t.pos.y >= tag_plus_button_rect.min.y
+                && t.pos.y <= tag_plus_button_rect.max.y
         })
         .expect("tag recall chevron glyph not found");
     let tag_recall_button_rect = collected
@@ -358,38 +361,38 @@ fn measure_workspace(collected: &CollectedShapes, height: f32) -> MeasuredWorksp
         }
     }
 
-    // 16. Footer text
+    // 16. Footer text (removed in favor of auto-save)
     let footer_text = collected
         .texts
         .iter()
-        .find(|t| t.galley.text().starts_with("ID: EnumDefId"))
-        .expect("footer text not found");
-    let footer_text_pos = footer_text.pos;
+        .find(|t| t.galley.text().starts_with("ID: EnumDefId"));
+    let footer_text_pos = footer_text.map(|t| t.pos).unwrap_or(Pos2::ZERO);
 
-    // 17. Save and Revert buttons
+    // 17. Save and Revert buttons (removed in favor of auto-save)
     let save_text = collected
         .texts
         .iter()
-        .find(|t| t.galley.text() == "Save Enum Def")
-        .expect("Save button text not found");
-    let save_button_rect = collected
-        .rects
-        .iter()
-        .map(|r| r.rect)
-        .find(|r| r.contains(save_text.pos) && r.width() < 200.0)
-        .expect("save button rect not found");
+        .find(|t| t.galley.text() == "Save Enum Def");
+    let save_button_rect = save_text
+        .and_then(|st| {
+            collected
+                .rects
+                .iter()
+                .map(|r| r.rect)
+                .find(|r| r.contains(st.pos) && r.width() < 200.0)
+        })
+        .unwrap_or(Rect::ZERO);
 
-    let revert_text = collected
-        .texts
-        .iter()
-        .find(|t| t.galley.text() == "Revert")
-        .expect("Revert button text not found");
-    let revert_button_rect = collected
-        .rects
-        .iter()
-        .map(|r| r.rect)
-        .find(|r| r.contains(revert_text.pos) && r.width() < 200.0)
-        .expect("revert button rect not found");
+    let revert_text = collected.texts.iter().find(|t| t.galley.text() == "Revert");
+    let revert_button_rect = revert_text
+        .and_then(|rt| {
+            collected
+                .rects
+                .iter()
+                .map(|r| r.rect)
+                .find(|r| r.contains(rt.pos) && r.width() < 200.0)
+        })
+        .unwrap_or(Rect::ZERO);
 
     MeasuredWorkspace {
         left_panel_rect,
@@ -539,29 +542,16 @@ fn assert_workspace_rects(m: &MeasuredWorkspace, screen_width: f32) {
         );
     }
 
-    // 7. "+ Add Value", Revert and Save right edge = 1366 - P; footer text left = 260 + P
+    // 7. "+ Add Value" right edge = 1366 - P (footer buttons removed in favor of auto-save)
     assert!(
         approx_eq(m.add_value_button_rect.max.x, expected_right),
         "+ Add Value button right edge must be {}, was {}",
         expected_right,
         m.add_value_button_rect.max.x
     );
-    assert!(
-        approx_eq(m.save_button_rect.max.x, expected_right),
-        "Save button right edge must be {}, was {}",
-        expected_right,
-        m.save_button_rect.max.x
-    );
-    assert!(
-        m.revert_button_rect.max.x < m.save_button_rect.min.x,
-        "Revert button must be to the left of Save button"
-    );
-    assert!(
-        approx_eq(m.footer_text_pos.x, expected_left),
-        "Footer text left must be {}, was {}",
-        expected_left,
-        m.footer_text_pos.x
-    );
+    assert_eq!(m.save_button_rect, Rect::ZERO);
+    assert_eq!(m.revert_button_rect, Rect::ZERO);
+    assert_eq!(m.footer_text_pos, Pos2::ZERO);
 }
 
 #[test]
@@ -591,12 +581,24 @@ fn test_measure_enum_def_and_document_layout() {
         .find(|r| r.min.x > 380.0 && r.min.x < 420.0 && approx_eq(r.height(), 32.0))
         .expect("ENUM DEF first control");
 
-    let def_footer_rect = collected_def
-        .rects
-        .iter()
-        .map(|r| r.rect)
-        .find(|r| approx_eq(r.min.x, 260.0) && approx_eq(r.max.y, 768.0) && r.height() > 30.0)
-        .expect("ENUM DEF footer panel rect");
+    let def_footer_rect = collected_def.rects.iter().map(|r| r.rect).find(|r| {
+        approx_eq(r.min.x, 260.0)
+            && approx_eq(r.max.y, 768.0)
+            && r.min.y > 600.0
+            && r.height() > 30.0
+            && r.height() < 120.0
+    });
+    assert!(
+        def_footer_rect.is_none(),
+        "footer must be removed in ENUM DEF"
+    );
+    assert!(
+        !collected_def
+            .texts
+            .iter()
+            .any(|t| t.galley.text() == "Save Enum Def" || t.galley.text() == "Revert"),
+        "Save/Revert buttons must be removed in ENUM DEF"
+    );
 
     println!("=== ENUM DEF MEASUREMENTS ===");
     println!(
@@ -610,11 +612,6 @@ fn test_measure_enum_def_and_document_layout() {
         def_title_text.pos.y
     );
     println!("First control x: {:.1}", def_first_ctrl.min.x);
-    println!(
-        "Footer top: {:.1}, gap above footer: {:.1}",
-        def_footer_rect.min.y,
-        def_footer_rect.min.y - 720.0
-    );
 
     // DOCUMENT tab measurements
     let mut app_doc = setup_app(3);
