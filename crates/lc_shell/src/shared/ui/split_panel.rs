@@ -80,3 +80,127 @@ impl ResizableSplitPanel {
         );
     }
 }
+
+/// Side placement for [`SidePanelShell`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PanelSide {
+    Left,
+    Right,
+}
+
+/// Shared resizable side panel shell with optional header and footer slots.
+pub struct SidePanelShell {
+    id: Id,
+    side: PanelSide,
+    default_width: f32,
+    min_width: f32,
+    max_width: f32,
+    use_header: bool,
+    use_footer: bool,
+}
+
+impl SidePanelShell {
+    /// Creates a new resizable side panel shell.
+    pub fn new(id_source: impl AsId, side: PanelSide) -> Self {
+        Self {
+            id: Id::new(id_source),
+            side,
+            default_width: 280.0,
+            min_width: 220.0,
+            max_width: 480.0,
+            use_header: false,
+            use_footer: false,
+        }
+    }
+
+    pub fn default_width(mut self, width: f32) -> Self {
+        self.default_width = width;
+        self
+    }
+
+    pub fn min_width(mut self, width: f32) -> Self {
+        self.min_width = width;
+        self
+    }
+
+    pub fn max_width(mut self, width: f32) -> Self {
+        self.max_width = width;
+        self
+    }
+
+    /// Enables or disables the top header bar.
+    pub fn use_header(mut self, use_header: bool) -> Self {
+        self.use_header = use_header;
+        self
+    }
+
+    /// Enables or disables the bottom footer bar.
+    pub fn use_footer(mut self, use_footer: bool) -> Self {
+        self.use_footer = use_footer;
+        self
+    }
+
+    /// Shows the resizable side panel with optional header and footer slots.
+    pub fn show(
+        self,
+        ui: &mut Ui,
+        fill: egui::Color32,
+        stroke_color: egui::Color32,
+        header_fn: impl FnOnce(&mut Ui),
+        body_fn: impl FnOnce(&mut Ui),
+        footer_fn: impl FnOnce(&mut Ui),
+    ) {
+        let panel = match self.side {
+            PanelSide::Left => egui::Panel::left(self.id),
+            PanelSide::Right => egui::Panel::right(self.id),
+        };
+        panel
+            .default_size(self.default_width)
+            .min_size(self.min_width)
+            .max_size(self.max_width)
+            .resizable(true)
+            .frame(egui::Frame::new().fill(fill))
+            .show(ui, |ui| {
+                if self.use_header {
+                    egui::Frame::new()
+                        .inner_margin(egui::Margin::symmetric(10, 8))
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            header_fn(ui);
+                        });
+                    ui.painter().hline(
+                        ui.available_rect_before_wrap().x_range(),
+                        ui.cursor().min.y,
+                        egui::Stroke::new(1.0, stroke_color),
+                    );
+                }
+
+                if self.use_footer {
+                    egui::Panel::bottom(self.id.with("footer"))
+                        .frame(
+                            egui::Frame::new()
+                                .fill(fill)
+                                .inner_margin(egui::Margin::symmetric(10, 8)),
+                        )
+                        .show(ui, |ui| {
+                            ui.painter().hline(
+                                ui.max_rect().x_range(),
+                                ui.max_rect().top(),
+                                egui::Stroke::new(1.0, stroke_color),
+                            );
+                            footer_fn(ui);
+                        });
+                }
+
+                egui::CentralPanel::default()
+                    .frame(
+                        egui::Frame::new()
+                            .fill(fill)
+                            .inner_margin(egui::Margin::symmetric(10, 8)),
+                    )
+                    .show(ui, |ui| {
+                        body_fn(ui);
+                    });
+            });
+    }
+}

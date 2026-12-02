@@ -147,6 +147,8 @@ pub struct TilesetViewState {
     pub page_bg: Option<egui::TextureHandle>,
     /// Modal dialog state for editing tile custom data.
     pub custom_data_dialog: CustomDataDialogState,
+    /// Drag-and-drop reorder state for custom data entries.
+    pub custom_data_drag: DragListState,
     /// Whether the enum for tile marking dropdown (or tool mode dropdown) is currently open.
     pub is_enum_dropdown_open: bool,
     /// Currently selected animation anchor tile ID in Animation tool mode.
@@ -224,6 +226,7 @@ impl Default for TilesetViewState {
             pending_outside_copy: None,
             page_bg: None,
             custom_data_dialog: CustomDataDialogState::default(),
+            custom_data_drag: DragListState::default(),
             is_enum_dropdown_open: false,
             selected_animation_anchor: None,
             is_animation_playing: true,
@@ -267,6 +270,7 @@ impl TilesetViewState {
             1 => Some("Marking"),
             2 => Some("Collision"),
             3 => Some("Animation"),
+            4 => Some("CustomData"),
             _ => None,
         }
     }

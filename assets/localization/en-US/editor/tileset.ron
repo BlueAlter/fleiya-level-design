@@ -3,6 +3,7 @@
     "tileset.tab.marking": "MARKING",
     "tileset.tab.collision": "COLLISION",
     "tileset.tab.animation": "ANIMATION",
+    "tileset.tab.custom_data": "CUSTOM DATA",
     "tileset.tab.document": "DOCUMENT",
     "tileset.description": "Configure tileset definitions, slices, and attributes.",
     "tileset.new_button": "+ New Tileset",

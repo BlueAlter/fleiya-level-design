@@ -26,6 +26,10 @@ pub struct DefLeftPanelConfig<'a> {
     pub has_menu_btn: bool,
     /// Prefix title for the items count (e.g. "ENUM DEFINITIONS").
     pub header_title: &'a str,
+    /// Whether to render the top header controls.
+    pub use_header: bool,
+    /// Whether to render a bottom footer slot.
+    pub use_footer: bool,
 }
 
 impl<'a> DefLeftPanelConfig<'a> {
@@ -35,12 +39,26 @@ impl<'a> DefLeftPanelConfig<'a> {
             new_btn_label,
             has_menu_btn: false,
             header_title,
+            use_header: true,
+            use_footer: false,
         }
     }
 
     /// Sets whether the top "⋮" menu button is displayed.
     pub fn with_menu(mut self, has_menu_btn: bool) -> Self {
         self.has_menu_btn = has_menu_btn;
+        self
+    }
+
+    /// Sets whether the header is displayed.
+    pub fn with_header(mut self, use_header: bool) -> Self {
+        self.use_header = use_header;
+        self
+    }
+
+    /// Sets whether the footer is displayed.
+    pub fn with_footer(mut self, use_footer: bool) -> Self {
+        self.use_footer = use_footer;
         self
     }
 }

@@ -37,8 +37,10 @@ pub const MARKING_SUB_TAB: usize = 1;
 pub const COLLISION_SUB_TAB: usize = 2;
 /// Sub-tab index for tile animation editing.
 pub const ANIMATION_SUB_TAB: usize = 3;
+/// Sub-tab index for tile custom data editing.
+pub const CUSTOM_DATA_SUB_TAB: usize = 4;
 /// Sub-tab index for the documentation page.
-pub const DOCUMENT_SUB_TAB: usize = 4;
+pub const DOCUMENT_SUB_TAB: usize = 5;
 
 /// Chrome sections shown in the detail panel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -304,6 +306,7 @@ fn render_detail_area(
                 tr(keys::TAB_MARKING),
                 tr(keys::TAB_COLLISION),
                 tr(keys::TAB_ANIMATION),
+                tr(keys::TAB_CUSTOM_DATA),
                 tr(keys::TAB_DOCUMENT),
             ];
             let mut active = app.tileset_view_state.active_sub_tab;
@@ -344,6 +347,7 @@ fn render_detail_area(
                 MARKING_SUB_TAB => "tileset_tab_marking",
                 COLLISION_SUB_TAB => "tileset_tab_collision",
                 ANIMATION_SUB_TAB => "tileset_tab_animation",
+                CUSTOM_DATA_SUB_TAB => "tileset_tab_custom_data",
                 _ => "tileset_tab_definition",
             };
             ui.scope_builder(egui::UiBuilder::new().id_salt(tab_salt), |ui| {
@@ -377,10 +381,33 @@ fn render_detail_area(
                     ui.add_space(10.0);
                 }
 
-                // Center area: Atlas card on left (flex width), Tools card on right (240px)
-                let mode_card_w = 240.0;
-                let gap = WORKSPACE_PADDING; // 12.0
-                let atlas_card_w = (content_rect.width() - mode_card_w - gap).max(100.0);
+                // Center area:
+                // - TILESET DEF: preview only (full width, no right panel)
+                // - CUSTOM DATA: resizable SidePanelShell on right + atlas in remaining area
+                // - MARKING / COLLISION / ANIMATION: Atlas card + 240px Tools card
+                let show_tools_panel = matches!(
+                    active_tab,
+                    MARKING_SUB_TAB | COLLISION_SUB_TAB | ANIMATION_SUB_TAB
+                );
+                let mode_card_w = if show_tools_panel { 240.0 } else { 0.0 };
+                let gap = if show_tools_panel { WORKSPACE_PADDING } else { 0.0 };
+
+                if active_tab == CUSTOM_DATA_SUB_TAB {
+                    let mut commands = Vec::new();
+                    super::custom_data_tab::render_custom_data_panel(
+                        ui,
+                        t,
+                        tileset,
+                        &app.project,
+                        &mut app.tileset_view_state,
+                        &mut commands,
+                    );
+                    for cmd in commands {
+                        app.execute_command(cmd);
+                    }
+                }
+
+                let atlas_card_w = (ui.available_width() - mode_card_w - gap).max(100.0);
 
                 let (img_w, img_h) = if let Some(ref tex_handle) = tex {
                     let sz = tex_handle.size();
@@ -468,44 +495,46 @@ fn render_detail_area(
                         });
                     });
 
-                    ui.add_space(gap);
+                    if show_tools_panel {
+                        ui.add_space(gap);
 
-                    ui.allocate_ui(vec2(mode_card_w, header_h + header_gap + card_h), |ui| {
-                        ui.vertical(|ui| {
-                            ui.spacing_mut().item_spacing.y = 0.0;
-                            let tools_resp = SectionContainer::new("TOOL ATTRIBUTES")
-                                .use_outline(true)
-                                .use_toggle_collapse(false)
-                                .selected(tools_selected)
-                                .fill(t.panel)
-                                .margin(Margin::ZERO)
-                                .header_height(header_h)
-                                .header_gap(header_gap)
-                                .size(vec2(mode_card_w, card_h))
-                                .show(
-                                    ui,
-                                    t,
-                                    &mut dummy_collapsed,
-                                    |_| {},
-                                    |ui| {
-                                        let mut commands = Vec::new();
-                                        render_right_panel(
-                                            ui,
-                                            t,
-                                            tileset,
-                                            &app.project,
-                                            app.assets.as_ref(),
-                                            &mut app.tileset_view_state,
-                                            &mut commands,
-                                        );
-                                        for cmd in commands {
-                                            app.execute_command(cmd);
-                                        }
-                                    },
-                                );
-                            tools_clicked = tools_resp.clicked_inside;
+                        ui.allocate_ui(vec2(mode_card_w, header_h + header_gap + card_h), |ui| {
+                            ui.vertical(|ui| {
+                                ui.spacing_mut().item_spacing.y = 0.0;
+                                let tools_resp = SectionContainer::new("TOOL ATTRIBUTES")
+                                    .use_outline(true)
+                                    .use_toggle_collapse(false)
+                                    .selected(tools_selected)
+                                    .fill(t.panel)
+                                    .margin(Margin::ZERO)
+                                    .header_height(header_h)
+                                    .header_gap(header_gap)
+                                    .size(vec2(mode_card_w, card_h))
+                                    .show(
+                                        ui,
+                                        t,
+                                        &mut dummy_collapsed,
+                                        |_| {},
+                                        |ui| {
+                                            let mut commands = Vec::new();
+                                            render_right_panel(
+                                                ui,
+                                                t,
+                                                tileset,
+                                                &app.project,
+                                                app.assets.as_ref(),
+                                                &mut app.tileset_view_state,
+                                                &mut commands,
+                                            );
+                                            for cmd in commands {
+                                                app.execute_command(cmd);
+                                            }
+                                        },
+                                    );
+                                tools_clicked = tools_resp.clicked_inside;
+                            });
                         });
-                    });
+                    }
                 });
 
                 if atlas_clicked {
