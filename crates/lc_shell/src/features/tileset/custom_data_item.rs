@@ -12,7 +12,9 @@ use lc_core::fields::FieldType;
 use lc_core::id::EnumDefId;
 use lc_core::project::Project;
 
+use crate::shared::ui::drag_list::{paint_placeholder, DragListState, DragOutcome, DragTheme};
 use crate::shared::ui::icon_button::{icon_button, IconButtonStyle};
+use crate::shared::ui::reorder::{reorder_item, Slot as DragSlot};
 
 const CONTROL_H: f32 = 22.0;
 const ARRAY_SEP: char = '\x1f';
@@ -166,41 +168,110 @@ pub fn render_custom_data_card(
                     });
 
                     if !elems.is_empty() {
+                        let arr_drag_id = egui::Id::new(("ts_cd_arr_drag", idx, &entry.key));
+                        let mut arr_drag = ui.ctx().data_mut(|d| {
+                            d.get_temp::<DragListState>(arr_drag_id).unwrap_or_default()
+                        });
+                        let drag_theme = DragTheme::from_accent(t.accent);
+                        let mut elem_rects = Vec::with_capacity(elems.len());
+
                         ui.indent(("ts_cd_arr", idx), |ui| {
                             ui.spacing_mut().item_spacing.y = 4.0;
-                            for (e_idx, elem_val) in elems.iter_mut().enumerate() {
-                                ui.horizontal(|ui| {
-                                    ui.spacing_mut().item_spacing.x = 4.0;
-                                    ui.label(
-                                        RichText::new(format!("[{e_idx}]"))
-                                            .size(10.5)
-                                            .monospace()
-                                            .color(t.muted),
-                                    );
-                                    let (ev_changed, ev_pick) = render_single_value_editor(
-                                        ui,
-                                        t,
-                                        project,
-                                        inner,
-                                        elem_val,
-                                        ("ts_cd_arr_elem", idx, e_idx),
-                                        true,
-                                    );
-                                    if ev_changed {
-                                        changed = true;
+                            let avail_w = ui.available_width();
+                            let display_slots = arr_drag.layout(elems.len());
+
+                            for slot in display_slots {
+                                match slot {
+                                    DragSlot::Placeholder => {
+                                        let ph_h = arr_drag.row_size().map_or(CONTROL_H, |s| s.y);
+                                        let (ph_rect, _) = ui.allocate_exact_size(
+                                            vec2(avail_w, ph_h),
+                                            Sense::hover(),
+                                        );
+                                        paint_placeholder(ui.painter(), ph_rect, &drag_theme);
+                                        if let Some(d_idx) = arr_drag.dragging_index() {
+                                            if let Some(d_val) = elems.get(d_idx) {
+                                                ui.painter().text(
+                                                    egui::pos2(
+                                                        ph_rect.min.x + 8.0,
+                                                        ph_rect.center().y,
+                                                    ),
+                                                    egui::Align2::LEFT_CENTER,
+                                                    format!("[{d_idx}] {d_val}"),
+                                                    egui::FontId::proportional(11.5),
+                                                    t.ink_strong.gamma_multiply(0.45),
+                                                );
+                                            }
+                                        }
+                                        elem_rects.push(ph_rect);
                                     }
-                                    if ev_pick {
-                                        pick_tile = Some(Some(e_idx));
+                                    DragSlot::Item(e_idx) => {
+                                        let Some(elem_val) = elems.get_mut(e_idx) else {
+                                            continue;
+                                        };
+                                        let row_resp = ui.horizontal(|ui| {
+                                            ui.spacing_mut().item_spacing.x = 4.0;
+                                            let handle_resp = ui
+                                                .add(
+                                                    egui::Label::new(
+                                                        Icon::Drag.rich(ui.ctx(), 12.0, t.muted),
+                                                    )
+                                                    .sense(Sense::drag()),
+                                                )
+                                                .on_hover_cursor(CursorIcon::Grab)
+                                                .on_hover_text("Drag to reorder");
+                                            ui.label(
+                                                RichText::new(format!("[{e_idx}]"))
+                                                    .size(10.5)
+                                                    .monospace()
+                                                    .color(t.muted),
+                                            );
+                                            let (ev_changed, ev_pick) = render_single_value_editor(
+                                                ui,
+                                                t,
+                                                project,
+                                                inner,
+                                                elem_val,
+                                                ("ts_cd_arr_elem", idx, e_idx),
+                                                true,
+                                            );
+                                            if ev_changed {
+                                                changed = true;
+                                            }
+                                            if ev_pick {
+                                                pick_tile = Some(Some(e_idx));
+                                            }
+                                            if icon_button(
+                                                ui,
+                                                Icon::Delete,
+                                                12.0,
+                                                IconButtonStyle::ghost(),
+                                            )
+                                            .on_hover_text("Remove element")
+                                            .clicked()
+                                            {
+                                                remove_elem = Some(e_idx);
+                                            }
+                                            handle_resp
+                                        });
+                                        let row_rect = row_resp.response.rect;
+                                        if row_resp.inner.drag_started() {
+                                            arr_drag.begin(ui.ctx(), e_idx, row_rect);
+                                        }
+                                        elem_rects.push(row_rect);
                                     }
-                                    if icon_button(ui, Icon::Delete, 12.0, IconButtonStyle::ghost())
-                                        .on_hover_text("Remove element")
-                                        .clicked()
-                                    {
-                                        remove_elem = Some(e_idx);
-                                    }
-                                });
+                                }
+                            }
+
+                            arr_drag.update(ui, &elem_rects, &drag_theme);
+                            if let DragOutcome::Dropped { from, to } = arr_drag.finish(ui) {
+                                if reorder_item(&mut elems, from, to) {
+                                    changed = true;
+                                }
                             }
                         });
+
+                        ui.ctx().data_mut(|d| d.insert_temp(arr_drag_id, arr_drag));
                     }
 
                     if let Some(rm) = remove_elem {
