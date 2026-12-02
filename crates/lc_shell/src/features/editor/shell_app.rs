@@ -602,6 +602,9 @@ impl ShellApp {
         self.apply_preferences(ctx);
         self.active_mode = match self.preferences.general.default_workspace {
             lc_io::WorkspaceStartupMode::Enums => crate::features::editor::app_mode::AppMode::Enums,
+            lc_io::WorkspaceStartupMode::Layers => {
+                crate::features::editor::app_mode::AppMode::Layers
+            }
             lc_io::WorkspaceStartupMode::Entities => {
                 crate::features::editor::app_mode::AppMode::Entities
             }

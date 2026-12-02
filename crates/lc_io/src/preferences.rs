@@ -56,6 +56,8 @@ pub enum WorkspaceStartupMode {
     /// Open directly into the Enum Definitions workspace.
     #[default]
     Enums,
+    /// Open directly into the Layer Definitions workspace.
+    Layers,
     /// Open directly into the Entity Definitions workspace.
     Entities,
     /// Open directly into the Tilesets workspace.
@@ -66,12 +68,19 @@ pub enum WorkspaceStartupMode {
 
 impl WorkspaceStartupMode {
     /// All selectable startup workspace modes.
-    pub const ALL: [Self; 4] = [Self::Enums, Self::Entities, Self::Tilesets, Self::Settings];
+    pub const ALL: [Self; 5] = [
+        Self::Enums,
+        Self::Layers,
+        Self::Entities,
+        Self::Tilesets,
+        Self::Settings,
+    ];
 
     /// Display label for UI dropdowns.
     pub const fn label(self) -> &'static str {
         match self {
             Self::Enums => "Enums Workspace",
+            Self::Layers => "Layers Workspace",
             Self::Entities => "Entities Workspace",
             Self::Tilesets => "Tilesets Workspace",
             Self::Settings => "Settings Workspace",

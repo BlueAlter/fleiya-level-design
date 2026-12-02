@@ -7,9 +7,9 @@ use lc_io::ShortcutAction;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum SettingsCategory {
     /// Startup, language, and workflow defaults.
+    #[default]
     General,
     /// Theme palette, UI scale, and top/status bar chrome.
-    #[default]
     Appearance,
     /// Viewport grid, snapping, zoom, and pan interaction.
     Canvas,
