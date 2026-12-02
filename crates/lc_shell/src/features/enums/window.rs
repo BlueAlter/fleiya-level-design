@@ -561,7 +561,7 @@ fn render_enum_window_contents(app: &mut ShellApp, ui: &mut Ui, t: &Tokens) {
                             let ghost_pos = pos - state.grab_enum_offset;
                             egui::Area::new(Id::new("enum_card_drag_ghost"))
                                 .order(egui::Order::Tooltip)
-                                .fixed_pos(ghost_pos)
+                                .current_pos(ghost_pos)
                                 .interactable(false)
                                 .show(ui.ctx(), |ui| {
                                     Frame::new()
@@ -617,24 +617,8 @@ fn render_enum_window_contents(app: &mut ShellApp, ui: &mut Ui, t: &Tokens) {
         // RIGHT PANE: ENUM DETAILS (matching picture-3)
         // ==========================================
         let right_rect = ui.available_rect_before_wrap();
-        const FOOTER_HEIGHT: f32 = 48.0;
         let sections = sections_for(state.active_sub_tab);
-
-        // The DOCUMENT tab draws no footer, so its scroll area takes the whole pane.
-        let footer_top = if sections.footer {
-            (right_rect.max.y - FOOTER_HEIGHT).max(right_rect.min.y)
-        } else {
-            right_rect.max.y
-        };
-
-        let content_rect = egui::Rect::from_min_max(
-            right_rect.min,
-            egui::pos2(right_rect.max.x, footer_top),
-        );
-        let footer_rect = egui::Rect::from_min_max(
-            egui::pos2(right_rect.min.x, footer_top),
-            right_rect.max,
-        );
+        let content_rect = right_rect;
 
         if let Some(selected_id) = app.selected_enum_def {
             if let Some(enum_def) = enums.iter().find(|e| e.id == selected_id).cloned() {
@@ -1201,7 +1185,7 @@ fn render_enum_window_contents(app: &mut ShellApp, ui: &mut Ui, t: &Tokens) {
                                 let ghost_pos = pos - state.grab_val_offset;
                                 egui::Area::new(Id::new("val_row_drag_ghost"))
                                     .order(egui::Order::Tooltip)
-                                    .fixed_pos(ghost_pos)
+                                    .current_pos(ghost_pos)
                                     .interactable(false)
                                     .show(ui.ctx(), |ui| {
                                         Frame::new()
@@ -1246,70 +1230,6 @@ fn render_enum_window_contents(app: &mut ShellApp, ui: &mut Ui, t: &Tokens) {
                     }
                 });
 
-                // ------------------------------------------
-                // FOOTER BAR (fixed at bottom of right panel). The footer
-                // describes the definition, so it belongs to ENUM DEF only.
-                // ------------------------------------------
-                if sections.footer {
-                ui.painter().rect_filled(footer_rect, CornerRadius::ZERO, t.panel);
-                ui.painter().hline(footer_rect.x_range(), footer_rect.top(), t.hairline());
-
-                ui.scope_builder(egui::UiBuilder::new().max_rect(footer_rect), |ui| {
-                    ui.horizontal_centered(|ui| {
-                        ui.add_space(8.0);
-                        ui.label(
-                            RichText::new(format!(
-                                "ID: EnumDefId({}) • Used by {} Entity Def(s) & {} Field(s)",
-                                selected_id.0, entity_count, field_count
-                            ))
-                            .size(11.5)
-                            .color(t.muted),
-                        );
-
-                        ui.with_layout(
-                            egui::Layout::right_to_left(egui::Align::Center),
-                            |ui| {
-                                ui.add_space(8.0);
-                                let save_btn = ui.add(
-                                    egui::Button::new(
-                                        RichText::new("Save Enum Def")
-                                            .size(12.0)
-                                            .strong()
-                                            .color(t.invert_fg),
-                                    )
-                                    .fill(t.accent)
-                                    .corner_radius(CornerRadius::same(3))
-                                    .min_size(egui::vec2(100.0, 26.0)),
-                                );
-                                if save_btn.clicked() {
-                                    app.status_message =
-                                        format!("Saved enum '{}'", enum_def.name);
-                                }
-
-                                ui.add_space(6.0);
-
-                                let revert_btn = ui.add(
-                                    egui::Button::new(
-                                        RichText::new("Revert")
-                                            .size(12.0)
-                                            .color(t.ink),
-                                    )
-                                    .fill(Color32::TRANSPARENT)
-                                    .stroke(Stroke::new(1.0, t.line_strong))
-                                    .corner_radius(CornerRadius::same(3))
-                                    .min_size(egui::vec2(60.0, 26.0)),
-                                );
-                                if revert_btn.clicked() {
-                                    app.status_message = format!(
-                                        "Reverted changes for '{}'",
-                                        enum_def.name
-                                    );
-                                }
-                            },
-                        );
-                    });
-                });
-                }
             }
         } else {
             ui.scope_builder(egui::UiBuilder::new().max_rect(content_rect), |ui| {
@@ -1369,6 +1289,12 @@ fn render_enum_window_contents(app: &mut ShellApp, ui: &mut Ui, t: &Tokens) {
                 val.tile = tile_ref;
                 app.execute_command(Box::new(UpdateEnumValueCommand::new(selected_id, val)));
             }
+        }
+    }
+
+    if app.is_dirty() {
+        if let Some(path) = app.project_path.clone() {
+            let _ = app.save_project_to_path(&path);
         }
     }
 
