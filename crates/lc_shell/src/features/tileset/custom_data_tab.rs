@@ -114,12 +114,11 @@ fn parse_entries(raw: Option<&String>) -> Vec<TileCustomDataEntry> {
     let Some(raw) = raw else {
         return Vec::new();
     };
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
+    if raw.is_empty() {
         return Vec::new();
     }
     let mut out = Vec::new();
-    for line in trimmed.lines() {
+    for line in raw.lines() {
         let parts: Vec<&str> = line.splitn(3, '\t').collect();
         if parts.len() == 3 {
             out.push(TileCustomDataEntry {
