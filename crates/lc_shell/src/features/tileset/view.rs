@@ -191,13 +191,24 @@ pub fn render_tileset_view(app: &mut ShellApp, ui: &mut Ui) {
             .unwrap_or_default()
     });
 
-    let left_w = def_panel_width();
+    let split = crate::shared::ui::split_panel::ResizableSplitPanel::new("def_left_panel_split")
+        .min_left_width(def_panel_width());
+    let (measured_w, _, measured_max, total_height) = split.measure(ui);
+    let max_left = measured_max.min(440.0);
+    let left_w = measured_w.clamp(def_panel_width(), max_left);
     let left_rect = Rect::from_min_max(
         full_rect.min,
         Pos2::new(full_rect.min.x + left_w, full_rect.max.y),
     );
     ui.scope_builder(egui::UiBuilder::new().max_rect(left_rect), |ui| {
         render_left_panel(app, ui, &t, dialog_mgr.as_ref(), &mut drag_state);
+    });
+    let splitter_rect = Rect::from_min_size(
+        Pos2::new(left_rect.max.x, full_rect.min.y),
+        egui::vec2(6.0, total_height),
+    );
+    ui.scope_builder(egui::UiBuilder::new().max_rect(splitter_rect), |ui| {
+        split.splitter(ui, left_w, max_left, total_height);
     });
 
     ui.ctx()
