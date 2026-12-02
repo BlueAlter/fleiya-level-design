@@ -1,8 +1,12 @@
 //! Symmetric `+ SINGLE VALUE` & `+ ARRAY` buttons with LDtk's 11-type colored grid popup.
 
+use std::borrow::Cow;
+use std::sync::{Arc, OnceLock};
+
+use egui::load::Bytes;
 use egui::{
-    vec2, Color32, CornerRadius, CursorIcon, Layout, Popup, PopupCloseBehavior, Rect, RichText,
-    Sense, Stroke, StrokeKind, Ui,
+    vec2, Color32, CornerRadius, CursorIcon, Image, ImageSource, Layout, Popup, PopupCloseBehavior,
+    Rect, RichText, Sense, Stroke, StrokeKind, Ui,
 };
 use lc_canvas::theme::{self, Tokens};
 use lc_core::fields::FieldType;
@@ -175,6 +179,36 @@ pub fn render_add_field_buttons(
     picked
 }
 
+fn single_value_svg_icon() -> ImageSource<'static> {
+    static BYTES: OnceLock<Arc<[u8]>> = OnceLock::new();
+    let bytes = BYTES.get_or_init(|| {
+        let raw = include_str!("../../../../../assets/Icons/Single-Value.svg")
+            .replace("#000000", "#ffffff")
+            .replace("#000;", "#fff;")
+            .replace("#000}", "#fff}");
+        Arc::from(raw.into_bytes().into_boxed_slice())
+    });
+    ImageSource::Bytes {
+        uri: Cow::Borrowed("bytes://entities/Single-Value.svg"),
+        bytes: Bytes::Shared(Arc::clone(bytes)),
+    }
+}
+
+fn array_value_svg_icon() -> ImageSource<'static> {
+    static BYTES: OnceLock<Arc<[u8]>> = OnceLock::new();
+    let bytes = BYTES.get_or_init(|| {
+        let raw = include_str!("../../../../../assets/Icons/Array-Value.svg")
+            .replace("#000000", "#ffffff")
+            .replace("#000;", "#fff;")
+            .replace("#000}", "#fff}");
+        Arc::from(raw.into_bytes().into_boxed_slice())
+    });
+    ImageSource::Bytes {
+        uri: Cow::Borrowed("bytes://entities/Array-Value.svg"),
+        bytes: Bytes::Shared(Arc::clone(bytes)),
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn render_grid_trigger(
     ui: &mut Ui,
@@ -210,14 +244,27 @@ fn render_grid_trigger(
         let p = ui.painter();
         p.rect_filled(rect, CornerRadius::ZERO, fill);
         p.rect_stroke(rect, CornerRadius::ZERO, border, StrokeKind::Inside);
+        let icon_src = if wrap_array {
+            array_value_svg_icon()
+        } else {
+            single_value_svg_icon()
+        };
         let mut child = ui.new_child(
             egui::UiBuilder::new()
                 .max_rect(rect)
-                .layout(Layout::centered_and_justified(egui::Direction::LeftToRight)),
+                .layout(Layout::left_to_right(egui::Align::Center)),
         );
+        child.add_space(8.0);
+        child.add(
+            Image::new(icon_src)
+                .tint(t.invert_fg)
+                .fit_to_exact_size(vec2(13.0, 13.0)),
+        );
+        child.add_space(4.0);
         child.add(
             egui::Label::new(RichText::new(label).size(11.0).strong().color(t.invert_fg))
-                .selectable(false),
+                .selectable(false)
+                .truncate(),
         );
     }
 

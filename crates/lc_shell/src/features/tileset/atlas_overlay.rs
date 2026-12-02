@@ -405,12 +405,12 @@ fn draw_frame_badge(
     tile_rect: Rect,
     frame_num: usize,
 ) {
-    let badge_h = (tile_rect.height() * 0.35).round().clamp(10.0, 18.0);
-    let badge_w = (badge_h * 1.5).round();
+    let badge_h = ATLAS_BADGE_SIZE;
+    let badge_w = 24.0;
     if tile_rect.width() < badge_w || tile_rect.height() < badge_h {
         return;
     }
-    let offset = (tile_rect.width() * 0.05).round().clamp(1.0, 3.0);
+    let offset = ATLAS_BADGE_OFFSET;
     let badge_rect = Rect::from_min_size(
         Pos2::new(tile_rect.min.x + offset, tile_rect.max.y - badge_h - offset),
         vec2(badge_w, badge_h),
@@ -426,7 +426,7 @@ fn draw_frame_badge(
         badge_rect.center(),
         Align2::CENTER_CENTER,
         format!("F{frame_num}"),
-        FontId::new(badge_h * 0.6, theme::mono_for(ctx)),
+        FontId::new(9.5, theme::mono_for(ctx)),
         t.warn,
     );
 }
