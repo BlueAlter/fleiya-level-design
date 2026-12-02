@@ -470,6 +470,7 @@ fn render_single_value_editor(
         FieldType::Enum(enum_id) => {
             let id_hash = egui::Id::new(salt);
             ui.horizontal(|ui| {
+                ui.set_max_width(avail);
                 ui.spacing_mut().item_spacing.x = 4.0;
                 let half = ((avail - 4.0) / 2.0).max(1.0);
                 let enum_name = project
@@ -480,9 +481,10 @@ fn render_single_value_editor(
                     .map(|e| e.name.as_str())
                     .unwrap_or("Pick Enum");
                 egui::ComboBox::from_id_salt(id_hash.with("def"))
-                    .selected_text(format!("Enum: {enum_name}"))
+                    .selected_text(enum_name)
                     .width(half)
                     .height(CONTROL_H)
+                    .truncate()
                     .show_ui(ui, |ui| {
                         if project.defs.enums.is_empty() {
                             ui.label(RichText::new("No enums defined").color(t.muted));
@@ -512,6 +514,7 @@ fn render_single_value_editor(
                     .selected_text(if val.is_empty() { "(value)" } else { val.as_str() })
                     .width(half)
                     .height(CONTROL_H)
+                    .truncate()
                     .show_ui(ui, |ui| {
                         for v in &values {
                             if ui.selectable_label(val == v, v).clicked() {
@@ -527,6 +530,7 @@ fn render_single_value_editor(
                 .selected_text(if val.is_empty() { "(entity)" } else { val.as_str() })
                 .width(avail)
                 .height(CONTROL_H)
+                .truncate()
                 .show_ui(ui, |ui| {
                     for ent in &project.defs.entities {
                         if ui.selectable_label(val == &ent.name, &ent.name).clicked() {
