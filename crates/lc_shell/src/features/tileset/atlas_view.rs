@@ -110,9 +110,19 @@ pub fn render_atlas_view(
     let active_val_id = app.tileset_view_state.selected_marking_value.clone();
     let is_marking_mode = app.tileset_view_state.active_mode == "Marking";
     let is_animation_mode = app.tileset_view_state.active_mode == "Animation";
+    let active_tab = app.tileset_view_state.active_sub_tab;
     let show_tile_animations = matches!(
-        app.tileset_view_state.active_sub_tab,
+        active_tab,
         super::view::ANIMATION_SUB_TAB | super::view::TILESET_DEF_SUB_TAB
+    );
+    let show_all_markings = active_tab == super::view::TILESET_DEF_SUB_TAB;
+    let show_custom_data = matches!(
+        active_tab,
+        super::view::CUSTOM_DATA_SUB_TAB | super::view::TILESET_DEF_SUB_TAB
+    );
+    let show_collision = matches!(
+        active_tab,
+        super::view::COLLISION_SUB_TAB | super::view::TILESET_DEF_SUB_TAB
     );
     let selected_anim_anchor = app.tileset_view_state.selected_animation_anchor;
     let is_anim_playing = app.tileset_view_state.is_animation_playing;
@@ -127,6 +137,8 @@ pub fn render_atlas_view(
         is_marking_mode,
         is_animation_mode,
         show_tile_animations,
+        show_all_markings,
+        show_custom_data,
         selected_val_id: active_val_id.as_deref(),
         selected_animation_anchor: selected_anim_anchor,
         is_animation_playing: is_anim_playing,
@@ -159,9 +171,11 @@ pub fn render_atlas_view(
     let mut overlay = |painter: &egui::Painter, (col, row): (u32, u32), tile_rect: Rect| {
         let tile_id = row * grid.cols + col;
         render_tile_overlay(painter, &ctx_clone, tile_rect, tile_id, &overlay_cx);
-        super::collision_overlay::render_tile_collision_overlay(
-            painter, tile_rect, tile_id, tileset, &col_cx, t,
-        );
+        if show_collision {
+            super::collision_overlay::render_tile_collision_overlay(
+                painter, tile_rect, tile_id, tileset, &col_cx, t,
+            );
+        }
     };
 
     let (response, events) = {

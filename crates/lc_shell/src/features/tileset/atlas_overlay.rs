@@ -1,8 +1,12 @@
 //! Tile marking and custom data overlay rendering on the atlas canvas.
 
+use std::borrow::Cow;
+use std::sync::{Arc, OnceLock};
+
+use egui::load::{Bytes, TexturePoll};
 use egui::{
-    vec2, Align2, Color32, CornerRadius, FontId, Frame, Margin, Pos2, Rect, Response, RichText,
-    Stroke, StrokeKind,
+    vec2, Align2, Color32, CornerRadius, FontId, Frame, Image, ImageSource, Margin, Pos2, Rect,
+    Response, RichText, Stroke, StrokeKind,
 };
 use lc_canvas::theme::{self, Tokens};
 use lc_core::defs::{EnumDef, TilesetDef};
@@ -20,6 +24,8 @@ pub struct TileOverlayContext<'a> {
     pub is_marking_mode: bool,
     pub is_animation_mode: bool,
     pub show_tile_animations: bool,
+    pub show_all_markings: bool,
+    pub show_custom_data: bool,
     pub selected_val_id: Option<&'a str>,
     pub selected_animation_anchor: Option<u32>,
     pub is_animation_playing: bool,
@@ -44,6 +50,8 @@ impl<'a> TileOverlayContext<'a> {
             is_marking_mode,
             is_animation_mode: false,
             show_tile_animations: false,
+            show_all_markings: false,
+            show_custom_data: false,
             selected_val_id,
             selected_animation_anchor: None,
             is_animation_playing: false,
@@ -122,10 +130,10 @@ pub fn render_tile_overlay(
     let has_custom_data = custom_data_opt.is_some_and(|s| !s.trim().is_empty());
 
     if !cx.is_marking_mode {
-        if !tags.is_empty() {
+        if cx.show_all_markings && !tags.is_empty() {
             draw_all_markers(painter, ctx, &t, tile_rect, &tags, cx.enum_def, cx);
         }
-        if has_custom_data {
+        if cx.show_custom_data && has_custom_data {
             draw_custom_data_badge(painter, ctx, &t, tile_rect);
         }
         return;
@@ -138,7 +146,7 @@ pub fn render_tile_overlay(
             // When "Custom data" is selected: show ALL markers (concentric nested outlines for multi-marked tiles)
             draw_all_markers(painter, ctx, &t, tile_rect, &tags, Some(enum_def), cx);
 
-            if has_custom_data {
+            if cx.show_custom_data && has_custom_data {
                 draw_custom_data_badge(painter, ctx, &t, tile_rect);
             }
         } else if let Some(sel_id) = cx.selected_val_id {
@@ -340,9 +348,24 @@ fn draw_custom_data_badge(
     }
 }
 
-/// Draws an anchor badge in the top-left corner of the tile.
+fn animation_svg_icon() -> ImageSource<'static> {
+    static BYTES: OnceLock<Arc<[u8]>> = OnceLock::new();
+    let bytes = BYTES.get_or_init(|| {
+        let raw = include_str!("../../../../../assets/Icons/Animation.svg")
+            .replace("#000000", "#ffffff")
+            .replace("#000;", "#fff;")
+            .replace("#000}", "#fff}");
+        Arc::from(raw.into_bytes().into_boxed_slice())
+    });
+    ImageSource::Bytes {
+        uri: Cow::Borrowed("bytes://tileset/Animation.svg"),
+        bytes: Bytes::Shared(Arc::clone(bytes)),
+    }
+}
+
+/// Draws an anchor badge in the top-left corner of the tile using the Animation SVG icon.
 fn draw_anchor_badge(painter: &egui::Painter, ctx: &egui::Context, t: &Tokens, tile_rect: Rect) {
-    let badge_size = (tile_rect.width() * 0.4).round().clamp(10.0, 20.0);
+    let badge_size = (tile_rect.width() * 0.4).round().clamp(12.0, 22.0);
     if tile_rect.width() < badge_size || tile_rect.height() < badge_size {
         return;
     }
@@ -358,13 +381,17 @@ fn draw_anchor_badge(painter: &egui::Painter, ctx: &egui::Context, t: &Tokens, t
         Stroke::new(1.0, t.good),
         StrokeKind::Inside,
     );
-    painter.text(
-        badge_rect.center(),
-        Align2::CENTER_CENTER,
-        "A",
-        FontId::new(badge_size * 0.6, theme::mono_for(ctx)),
-        t.good,
-    );
+    let icon_rect = badge_rect.shrink((badge_size * 0.16).max(1.5));
+    if let Ok(TexturePoll::Ready { texture }) =
+        Image::new(animation_svg_icon()).load_for_size(ctx, icon_rect.size())
+    {
+        painter.image(
+            texture.id,
+            icon_rect,
+            Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+            t.good,
+        );
+    }
 }
 
 /// Draws a numbered frame badge in the bottom-left corner of the tile.
