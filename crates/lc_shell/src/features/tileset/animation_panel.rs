@@ -1,7 +1,9 @@
 //! Right panel content for managing tile animations (anchors and frames).
 
+use std::cell::RefCell;
+
 use egui::{
-    vec2, Align, Align2, CornerRadius, CursorIcon, FontId, Frame, Id, Margin, Pos2, Rect, RichText,
+    vec2, Align, Align2, CornerRadius, CursorIcon, FontId, Margin, Pos2, Rect, RichText,
     ScrollArea, Sense, Stroke, StrokeKind, Ui,
 };
 use lc_canvas::icons::Icon;
@@ -18,12 +20,12 @@ use lc_ui_api::AssetService;
 
 use super::right_panel::paint_tile_thumbnail;
 use super::state::TilesetViewState;
-use crate::shared::ui::drag_list::{
-    draw_drag_handle, paint_placeholder, reorder_item, DragOutcome, DragTheme, GhostCardStyle, Slot,
-};
+use crate::shared::ui::drag_list::{draw_drag_handle, paint_placeholder, DragOutcome, DragTheme};
 use crate::shared::ui::icon_button::{icon_button, IconButtonStyle};
+use crate::shared::ui::reorder::{reorder_item, Slot as DragSlot};
+use crate::shared::ui::split_panel::{PanelSide, SidePanelShell};
 
-/// Renders the complete animation tool attributes panel (anchors list + frames list).
+/// Renders the resizable animation right panel using [`SidePanelShell`].
 pub fn render_animation_panel(
     ui: &mut Ui,
     t: &Tokens,
@@ -42,40 +44,92 @@ pub fn render_animation_panel(
         }
     }
 
-    let total_h = ui.available_height();
-    let divider_h = 10.0;
-    let section_h = ((total_h - divider_h) * 0.5).max(110.0);
+    let state_cell = RefCell::new(state);
+    let cmds_cell = RefCell::new(commands);
 
-    Frame::new()
-        .inner_margin(Margin::symmetric(10, 8))
-        .show(ui, |ui| {
-            let inner_w = ui.available_width();
-            let inner_section_h = section_h - 8.0;
+    SidePanelShell::new("tileset_animation_panel", PanelSide::Right)
+        .default_width(300.0)
+        .min_width(220.0)
+        .max_width(520.0)
+        .use_header(true)
+        .use_footer(false)
+        .show(
+            ui,
+            t.panel,
+            t.line,
+            |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new("ANCHOR ANIMATION")
+                            .size(11.5)
+                            .strong()
+                            .color(t.ink_strong),
+                    );
+                    ui.label(
+                        RichText::new(format!("({})", tileset.animations.len()))
+                            .size(10.5)
+                            .color(t.muted),
+                    );
 
-            // 1. Top Section: Anchors List
-            ui.allocate_ui(vec2(inner_w, inner_section_h), |ui| {
-                ui.set_min_size(vec2(inner_w, inner_section_h));
-                render_anchors_section(ui, t, tileset, project, assets, state, commands);
-            });
+                    ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                        if icon_button(ui, Icon::Add, 20.0, IconButtonStyle::bordered().square())
+                            .on_hover_text("Create new animation from selected tile")
+                            .clicked()
+                        {
+                            let mut st = state_cell.borrow_mut();
+                            let mut cmds = cmds_cell.borrow_mut();
+                            let candidate_id = st
+                                .selected_tile
+                                .or_else(|| (0..256).find(|id| !tileset.animations.contains_key(id)))
+                                .unwrap_or(0);
 
-            ui.add_space(4.0);
-            ui.painter().hline(
-                ui.available_rect_before_wrap().x_range(),
-                ui.cursor().min.y,
-                Stroke::new(1.0, t.hairline().color),
-            );
-            ui.add_space(4.0);
+                            let anim = TileAnimationDef::new(candidate_id);
+                            cmds.push(Box::new(SetTileAnimationCommand::new(tileset.id, anim)));
+                            st.selected_animation_anchor = Some(candidate_id);
+                        }
+                    });
+                });
+            },
+            |ui| {
+                let mut st = state_cell.borrow_mut();
+                let mut cmds = cmds_cell.borrow_mut();
+                let total_h = ui.available_height();
+                let divider_h = 10.0;
+                let section_h = ((total_h - divider_h) * 0.5).max(110.0);
 
-            // 2. Bottom Section: Frames List for the Selected Anchor
-            ui.allocate_ui(vec2(inner_w, inner_section_h), |ui| {
-                ui.set_min_size(vec2(inner_w, inner_section_h));
-                render_frames_section(ui, t, tileset, project, assets, state, commands);
-            });
-        });
+                egui::Frame::new()
+                    .inner_margin(Margin::symmetric(0, 4))
+                    .show(ui, |ui| {
+                        let inner_w = ui.available_width();
+                        let inner_section_h = (section_h - 4.0).max(80.0);
+
+                        // 1. Top Section: Anchors List
+                        ui.allocate_ui(vec2(inner_w, inner_section_h), |ui| {
+                            ui.set_min_size(vec2(inner_w, inner_section_h));
+                            render_anchors_list(ui, t, tileset, project, assets, *st, *cmds);
+                        });
+
+                        ui.add_space(4.0);
+                        ui.painter().hline(
+                            ui.available_rect_before_wrap().x_range(),
+                            ui.cursor().min.y,
+                            Stroke::new(1.0, t.hairline().color),
+                        );
+                        ui.add_space(4.0);
+
+                        // 2. Bottom Section: Frame Animation List for the Selected Anchor
+                        ui.allocate_ui(vec2(inner_w, inner_section_h), |ui| {
+                            ui.set_min_size(vec2(inner_w, inner_section_h));
+                            render_frames_section(ui, t, tileset, project, assets, *st, *cmds);
+                        });
+                    });
+            },
+            |_| {},
+        );
 }
 
-/// Renders the top anchors section.
-fn render_anchors_section(
+/// Renders the top anchors list inside the body.
+fn render_anchors_list(
     ui: &mut Ui,
     t: &Tokens,
     tileset: &TilesetDef,
@@ -85,41 +139,8 @@ fn render_anchors_section(
     commands: &mut Vec<Box<dyn Command>>,
 ) {
     let section_h = ui.available_height();
-    // Header
-    ui.horizontal(|ui| {
-        ui.label(
-            RichText::new("ANCHORS")
-                .size(11.0)
-                .strong()
-                .color(t.ink_strong),
-        );
-        ui.label(
-            RichText::new(format!("({})", tileset.animations.len()))
-                .size(10.5)
-                .color(t.muted),
-        );
-
-        ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-            if icon_button(ui, Icon::Add, 20.0, IconButtonStyle::bordered().square())
-                .on_hover_text("Create new animation from selected tile")
-                .clicked()
-            {
-                let candidate_id = state
-                    .selected_tile
-                    .or_else(|| (0..256).find(|id| !tileset.animations.contains_key(id)))
-                    .unwrap_or(0);
-
-                let anim = TileAnimationDef::new(candidate_id);
-                commands.push(Box::new(SetTileAnimationCommand::new(tileset.id, anim)));
-                state.selected_animation_anchor = Some(candidate_id);
-            }
-        });
-    });
-
-    ui.add_space(4.0);
-
     if tileset.animations.is_empty() {
-        let empty_h = (section_h - 32.0).max(60.0);
+        let empty_h = section_h.max(60.0);
         ui.allocate_ui(vec2(ui.available_width(), empty_h), |ui| {
             ui.centered_and_justified(|ui| {
                 ui.vertical_centered(|ui| {
@@ -277,7 +298,7 @@ fn render_frames_section(
     // Header
     ui.horizontal(|ui| {
         ui.label(
-            RichText::new(format!("FRAMES (#{})", anchor_id))
+            RichText::new(format!("FRAME ANIMATION (#{})", anchor_id))
                 .size(11.0)
                 .strong()
                 .color(t.ink_strong),
@@ -334,13 +355,52 @@ fn render_frames_section(
 
             for slot in slots {
                 match slot {
-                    Slot::Placeholder => {
+                    DragSlot::Placeholder => {
                         let (ph_rect, _) =
                             ui.allocate_exact_size(vec2(list_w, row_h), Sense::hover());
                         paint_placeholder(ui.painter(), ph_rect, &drag_theme);
+                        if let Some(from) = state.animation_frame_drag.dragging_index() {
+                            if let Some(&tile_id) = anim.frames.get(from) {
+                                let ghost_fg = t.ink_strong.gamma_multiply(0.45);
+                                let label_pos = Pos2::new(ph_rect.min.x + 22.0, ph_rect.center().y);
+                                ui.painter().text(
+                                    label_pos,
+                                    Align2::LEFT_CENTER,
+                                    format!("F{}", from + 1),
+                                    FontId::new(11.0, theme::mono_for(ui.ctx())),
+                                    t.warn.gamma_multiply(0.6),
+                                );
+                                let thumb_size = 20.0;
+                                let thumb_rect = Rect::from_min_size(
+                                    Pos2::new(
+                                        ph_rect.min.x + 48.0,
+                                        ph_rect.center().y - thumb_size / 2.0,
+                                    ),
+                                    vec2(thumb_size, thumb_size),
+                                );
+                                draw_thumb(
+                                    ui.painter(),
+                                    ui.ctx(),
+                                    t,
+                                    thumb_rect,
+                                    project,
+                                    assets,
+                                    tileset.id,
+                                    tile_id,
+                                );
+                                let id_pos = Pos2::new(thumb_rect.max.x + 6.0, ph_rect.center().y);
+                                ui.painter().text(
+                                    id_pos,
+                                    Align2::LEFT_CENTER,
+                                    format!("#{tile_id}"),
+                                    FontId::new(10.5, theme::mono_for(ui.ctx())),
+                                    ghost_fg,
+                                );
+                            }
+                        }
                         slot_rects.push(ph_rect);
                     }
-                    Slot::Item(idx) => {
+                    DragSlot::Item(idx) => {
                         let Some(&frame_tile_id) = anim.frames.get(idx) else {
                             continue;
                         };
@@ -445,52 +505,6 @@ fn render_frames_section(
                         }
                     }
                 }
-            }
-
-            if state.animation_frame_drag.is_active() {
-                let ghost_style =
-                    GhostCardStyle::new(t.panel, Stroke::new(1.5, t.accent), CornerRadius::ZERO);
-                state.animation_frame_drag.show_ghost_card(
-                    ui,
-                    Id::new(("anim_frame_ghost", tileset.id, anchor_id)),
-                    list_w,
-                    ghost_style,
-                    |ui, from, rect| {
-                        if let Some(&tile_id) = anim.frames.get(from) {
-                            let label_pos = Pos2::new(rect.min.x + 22.0, rect.center().y);
-                            ui.painter().text(
-                                label_pos,
-                                Align2::LEFT_CENTER,
-                                format!("F{}", from + 1),
-                                FontId::new(11.0, theme::mono_for(ui.ctx())),
-                                t.warn,
-                            );
-                            let thumb_size = 20.0;
-                            let thumb_rect = Rect::from_min_size(
-                                Pos2::new(rect.min.x + 48.0, rect.center().y - thumb_size / 2.0),
-                                vec2(thumb_size, thumb_size),
-                            );
-                            draw_thumb(
-                                ui.painter(),
-                                ui.ctx(),
-                                t,
-                                thumb_rect,
-                                project,
-                                assets,
-                                tileset.id,
-                                tile_id,
-                            );
-                            let id_pos = Pos2::new(thumb_rect.max.x + 6.0, rect.center().y);
-                            ui.painter().text(
-                                id_pos,
-                                Align2::LEFT_CENTER,
-                                format!("#{tile_id}"),
-                                FontId::new(10.5, theme::mono_for(ui.ctx())),
-                                t.ink_strong,
-                            );
-                        }
-                    },
-                );
             }
 
             state

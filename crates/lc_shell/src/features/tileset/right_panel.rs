@@ -423,11 +423,6 @@ pub fn render_right_panel(
                     ui, t, tileset, project, assets, state, commands,
                 );
             }
-            "Animation" => {
-                super::animation_panel::render_animation_panel(
-                    ui, t, tileset, project, assets, state, commands,
-                );
-            }
             _ => {
                 ui.vertical_centered(|ui| {
                     ui.add_space(20.0);

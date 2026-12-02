@@ -227,6 +227,22 @@ pub fn render_tileset_view(app: &mut ShellApp, ui: &mut Ui) {
                 app.execute_command(cmd);
             }
         }
+    } else if app.tileset_view_state.active_sub_tab == ANIMATION_SUB_TAB {
+        if let Some(ref ts) = tileset {
+            let mut commands = Vec::new();
+            super::animation_panel::render_animation_panel(
+                ui,
+                &t,
+                ts,
+                &app.project,
+                app.assets.as_ref(),
+                &mut app.tileset_view_state,
+                &mut commands,
+            );
+            for cmd in commands {
+                app.execute_command(cmd);
+            }
+        }
     }
 
     egui::CentralPanel::default()
@@ -401,11 +417,11 @@ fn render_detail_area(
 
                 // Center area:
                 // - TILESET DEF: preview only (full width, no right panel)
-                // - CUSTOM DATA: resizable SidePanelShell on right + atlas in remaining area
-                // - MARKING / COLLISION / ANIMATION: Atlas card + 240px Tools card
+                // - CUSTOM DATA / ANIMATION: resizable SidePanelShell on right + atlas in remaining area
+                // - MARKING / COLLISION: Atlas card + 240px Tools card
                 let show_tools_panel = matches!(
                     active_tab,
-                    MARKING_SUB_TAB | COLLISION_SUB_TAB | ANIMATION_SUB_TAB
+                    MARKING_SUB_TAB | COLLISION_SUB_TAB
                 );
                 let mode_card_w = if show_tools_panel { 240.0 } else { 0.0 };
                 let gap = if show_tools_panel { WORKSPACE_PADDING } else { 0.0 };
