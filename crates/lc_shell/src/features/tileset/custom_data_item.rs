@@ -151,51 +151,62 @@ pub fn render_custom_data_card(
                     let mut elems = split_array_values(&entry.value);
                     let mut remove_elem: Option<usize> = None;
 
-                    ui.indent(("ts_cd_arr", idx), |ui| {
-                        ui.spacing_mut().item_spacing.y = 4.0;
-                        for (e_idx, elem_val) in elems.iter_mut().enumerate() {
-                            ui.horizontal(|ui| {
-                                ui.spacing_mut().item_spacing.x = 4.0;
-                                ui.label(
-                                    RichText::new(format!("[{e_idx}]"))
-                                        .size(10.5)
-                                        .monospace()
-                                        .color(t.muted),
-                                );
-                                let (ev_changed, ev_pick) = render_single_value_editor(
-                                    ui,
-                                    t,
-                                    project,
-                                    inner,
-                                    elem_val,
-                                    ("ts_cd_arr_elem", idx, e_idx),
-                                    true,
-                                );
-                                if ev_changed {
-                                    changed = true;
-                                }
-                                if ev_pick {
-                                    pick_tile = Some(Some(e_idx));
-                                }
-                                if icon_button(ui, Icon::Delete, 12.0, IconButtonStyle::ghost())
-                                    .on_hover_text("Remove element")
-                                    .clicked()
-                                {
-                                    remove_elem = Some(e_idx);
-                                }
-                            });
-                        }
-
-                        if let Some(rm) = remove_elem {
-                            elems.remove(rm);
-                            changed = true;
-                        }
-
-                        if button(ui, "+ Add", ButtonKind::Secondary, true).clicked() {
-                            elems.push(default_value_for_type(inner));
-                            changed = true;
-                        }
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            RichText::new(format!("Array ({}) • {} item(s)", short_badge_for_type(inner), elems.len()))
+                                .size(11.0)
+                                .color(t.muted),
+                        );
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if button(ui, "+ Add", ButtonKind::Primary, true).clicked() {
+                                elems.push(default_value_for_type(inner));
+                                changed = true;
+                            }
+                        });
                     });
+
+                    if !elems.is_empty() {
+                        ui.indent(("ts_cd_arr", idx), |ui| {
+                            ui.spacing_mut().item_spacing.y = 4.0;
+                            for (e_idx, elem_val) in elems.iter_mut().enumerate() {
+                                ui.horizontal(|ui| {
+                                    ui.spacing_mut().item_spacing.x = 4.0;
+                                    ui.label(
+                                        RichText::new(format!("[{e_idx}]"))
+                                            .size(10.5)
+                                            .monospace()
+                                            .color(t.muted),
+                                    );
+                                    let (ev_changed, ev_pick) = render_single_value_editor(
+                                        ui,
+                                        t,
+                                        project,
+                                        inner,
+                                        elem_val,
+                                        ("ts_cd_arr_elem", idx, e_idx),
+                                        true,
+                                    );
+                                    if ev_changed {
+                                        changed = true;
+                                    }
+                                    if ev_pick {
+                                        pick_tile = Some(Some(e_idx));
+                                    }
+                                    if icon_button(ui, Icon::Delete, 12.0, IconButtonStyle::ghost())
+                                        .on_hover_text("Remove element")
+                                        .clicked()
+                                    {
+                                        remove_elem = Some(e_idx);
+                                    }
+                                });
+                            }
+                        });
+                    }
+
+                    if let Some(rm) = remove_elem {
+                        elems.remove(rm);
+                        changed = true;
+                    }
 
                     if changed {
                         entry.value = join_array_values(&elems);
@@ -346,29 +357,27 @@ fn render_single_value_editor(
                     .find(|e| e.id == *enum_id)
                     .map(|e| e.name.as_str())
                     .unwrap_or("Pick Enum");
-                ui.allocate_ui(egui::vec2(half, CONTROL_H), |ui| {
-                    ui.menu_button(
-                        RichText::new(enum_name).size(11.5).color(t.accent_ink),
-                        |ui| {
-                            if project.defs.enums.is_empty() {
-                                ui.label(RichText::new("No enums defined").color(t.muted));
-                            } else {
-                                for e in &project.defs.enums {
-                                    if ui.selectable_label(*enum_id == e.id, &e.name).clicked() {
-                                        *enum_id = e.id;
-                                        *val = e
-                                            .values
-                                            .first()
-                                            .map(|v| v.id.clone())
-                                            .unwrap_or_default();
-                                        changed = true;
-                                        ui.close();
-                                    }
+                egui::ComboBox::from_id_salt(id_hash.with("def"))
+                    .selected_text(format!("Enum: {enum_name}"))
+                    .width(half)
+                    .height(CONTROL_H)
+                    .show_ui(ui, |ui| {
+                        if project.defs.enums.is_empty() {
+                            ui.label(RichText::new("No enums defined").color(t.muted));
+                        } else {
+                            for e in &project.defs.enums {
+                                if ui.selectable_label(*enum_id == e.id, &e.name).clicked() {
+                                    *enum_id = e.id;
+                                    *val = e
+                                        .values
+                                        .first()
+                                        .map(|v| v.id.clone())
+                                        .unwrap_or_default();
+                                    changed = true;
                                 }
                             }
-                        },
-                    );
-                });
+                        }
+                    });
 
                 let values: Vec<String> = project
                     .defs
