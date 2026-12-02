@@ -309,20 +309,17 @@ fn custom_data_badge_icon() -> egui::ImageSource<'static> {
     }
 }
 
-const ATLAS_BADGE_SIZE: f32 = 16.0;
-const ATLAS_BADGE_OFFSET: f32 = 2.0;
-
 fn draw_custom_data_badge(
     painter: &egui::Painter,
     ctx: &egui::Context,
     t: &Tokens,
     tile_rect: Rect,
 ) {
-    let badge_size = ATLAS_BADGE_SIZE;
+    let badge_size = (tile_rect.width() * 0.5).round().max(4.0);
     if tile_rect.width() < badge_size || tile_rect.height() < badge_size {
         return;
     }
-    let offset = ATLAS_BADGE_OFFSET;
+    let offset = (tile_rect.width() * 0.06).round().clamp(1.0, 3.0);
     let badge_rect = Rect::from_min_size(
         Pos2::new(
             tile_rect.max.x - badge_size - offset,
@@ -338,7 +335,7 @@ fn draw_custom_data_badge(
         Stroke::new(1.0, badge_color),
         StrokeKind::Inside,
     );
-    let icon_rect = badge_rect.shrink(2.0);
+    let icon_rect = badge_rect.shrink((badge_size * 0.12).max(1.0));
     if let Ok(egui::load::TexturePoll::Ready { texture }) =
         egui::Image::new(custom_data_badge_icon()).load_for_size(ctx, icon_rect.size())
     {
@@ -368,11 +365,11 @@ fn animation_svg_icon() -> ImageSource<'static> {
 
 /// Draws an anchor badge in the top-left corner of the tile using the Animation SVG icon.
 fn draw_anchor_badge(painter: &egui::Painter, ctx: &egui::Context, t: &Tokens, tile_rect: Rect) {
-    let badge_size = ATLAS_BADGE_SIZE;
+    let badge_size = (tile_rect.width() * 0.5).round().max(4.0);
     if tile_rect.width() < badge_size || tile_rect.height() < badge_size {
         return;
     }
-    let offset = ATLAS_BADGE_OFFSET;
+    let offset = (tile_rect.width() * 0.06).round().clamp(1.0, 3.0);
     let badge_rect = Rect::from_min_size(
         tile_rect.min + vec2(offset, offset),
         vec2(badge_size, badge_size),
@@ -384,7 +381,7 @@ fn draw_anchor_badge(painter: &egui::Painter, ctx: &egui::Context, t: &Tokens, t
         Stroke::new(1.0, t.good),
         StrokeKind::Inside,
     );
-    let icon_rect = badge_rect.shrink(2.0);
+    let icon_rect = badge_rect.shrink((badge_size * 0.12).max(1.0));
     if let Ok(TexturePoll::Ready { texture }) =
         Image::new(animation_svg_icon()).load_for_size(ctx, icon_rect.size())
     {
@@ -405,12 +402,12 @@ fn draw_frame_badge(
     tile_rect: Rect,
     frame_num: usize,
 ) {
-    let badge_h = ATLAS_BADGE_SIZE;
-    let badge_w = 24.0;
+    let badge_h = (tile_rect.height() * 0.35).round().max(6.0);
+    let badge_w = (badge_h * 1.5).round();
     if tile_rect.width() < badge_w || tile_rect.height() < badge_h {
         return;
     }
-    let offset = ATLAS_BADGE_OFFSET;
+    let offset = (tile_rect.width() * 0.06).round().clamp(1.0, 3.0);
     let badge_rect = Rect::from_min_size(
         Pos2::new(tile_rect.min.x + offset, tile_rect.max.y - badge_h - offset),
         vec2(badge_w, badge_h),
@@ -426,7 +423,7 @@ fn draw_frame_badge(
         badge_rect.center(),
         Align2::CENTER_CENTER,
         format!("F{frame_num}"),
-        FontId::new(9.5, theme::mono_for(ctx)),
+        FontId::new(badge_h * 0.6, theme::mono_for(ctx)),
         t.warn,
     );
 }
