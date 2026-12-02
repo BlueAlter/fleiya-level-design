@@ -309,17 +309,20 @@ fn custom_data_badge_icon() -> egui::ImageSource<'static> {
     }
 }
 
+const ATLAS_BADGE_SIZE: f32 = 16.0;
+const ATLAS_BADGE_OFFSET: f32 = 2.0;
+
 fn draw_custom_data_badge(
     painter: &egui::Painter,
     ctx: &egui::Context,
     t: &Tokens,
     tile_rect: Rect,
 ) {
-    let badge_size = (tile_rect.width() * 0.5).round().max(4.0);
+    let badge_size = ATLAS_BADGE_SIZE;
     if tile_rect.width() < badge_size || tile_rect.height() < badge_size {
         return;
     }
-    let offset = (tile_rect.width() * 0.06).round().clamp(1.0, 3.0);
+    let offset = ATLAS_BADGE_OFFSET;
     let badge_rect = Rect::from_min_size(
         Pos2::new(
             tile_rect.max.x - badge_size - offset,
@@ -335,7 +338,7 @@ fn draw_custom_data_badge(
         Stroke::new(1.0, badge_color),
         StrokeKind::Inside,
     );
-    let icon_rect = badge_rect.shrink((badge_size * 0.12).max(1.0));
+    let icon_rect = badge_rect.shrink(2.0);
     if let Ok(egui::load::TexturePoll::Ready { texture }) =
         egui::Image::new(custom_data_badge_icon()).load_for_size(ctx, icon_rect.size())
     {
@@ -365,11 +368,11 @@ fn animation_svg_icon() -> ImageSource<'static> {
 
 /// Draws an anchor badge in the top-left corner of the tile using the Animation SVG icon.
 fn draw_anchor_badge(painter: &egui::Painter, ctx: &egui::Context, t: &Tokens, tile_rect: Rect) {
-    let badge_size = (tile_rect.width() * 0.4).round().clamp(12.0, 22.0);
+    let badge_size = ATLAS_BADGE_SIZE;
     if tile_rect.width() < badge_size || tile_rect.height() < badge_size {
         return;
     }
-    let offset = (tile_rect.width() * 0.05).round().clamp(1.0, 3.0);
+    let offset = ATLAS_BADGE_OFFSET;
     let badge_rect = Rect::from_min_size(
         tile_rect.min + vec2(offset, offset),
         vec2(badge_size, badge_size),
@@ -381,7 +384,7 @@ fn draw_anchor_badge(painter: &egui::Painter, ctx: &egui::Context, t: &Tokens, t
         Stroke::new(1.0, t.good),
         StrokeKind::Inside,
     );
-    let icon_rect = badge_rect.shrink((badge_size * 0.16).max(1.5));
+    let icon_rect = badge_rect.shrink(2.0);
     if let Ok(TexturePoll::Ready { texture }) =
         Image::new(animation_svg_icon()).load_for_size(ctx, icon_rect.size())
     {

@@ -14,8 +14,9 @@ use lc_feature_tileset::{compute_tileset_grid, SetMarkingSourceCommand, SetTileC
 use lc_ui_api::AssetService;
 
 use super::i18n::keys;
-use crate::features::tileset::state::{TilesetViewState, CUSTOM_DATA_VALUE_ID};
+use crate::features::tileset::state::TilesetViewState;
 use crate::shared::i18n::tr;
+use crate::shared::ui::split_panel::{PanelSide, SidePanelShell};
 use crate::shared::ui::tileset_select::{
     is_tileset_select_open, tileset_select_full_width, TilesetSelectItem,
 };
@@ -144,6 +145,244 @@ fn paint_custom_data_header_row(
     cd_resp
 }
 
+/// Renders the resizable Marking right panel using [`SidePanelShell`].
+pub fn render_marking_panel(
+    ui: &mut Ui,
+    t: &Tokens,
+    tileset: &TilesetDef,
+    project: &Project,
+    assets: &dyn AssetService,
+    state: &mut TilesetViewState,
+    commands: &mut Vec<Box<dyn Command>>,
+) {
+    let active_tile_id = state
+        .canvas_states
+        .get(&tileset.id)
+        .and_then(|cs| cs.hovered_tile)
+        .or(state.selected_tile);
+    let badge_text = active_tile_id
+        .map(|id| format!("#{id}"))
+        .unwrap_or_else(|| "#--".to_string());
+
+    let state_cell = std::cell::RefCell::new(state);
+    let cmds_cell = std::cell::RefCell::new(commands);
+
+    SidePanelShell::new("tileset_marking_panel", PanelSide::Right)
+        .default_width(300.0)
+        .min_width(220.0)
+        .max_width(520.0)
+        .use_header(true)
+        .use_footer(false)
+        .show(
+            ui,
+            t.panel,
+            t.line,
+            |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new("MARKING")
+                            .size(11.5)
+                            .strong()
+                            .color(t.ink_strong),
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(RichText::new(&badge_text).size(11.0).color(t.muted));
+                    });
+                });
+            },
+            |ui| {
+                let mut st = state_cell.borrow_mut();
+                let mut cmds = cmds_cell.borrow_mut();
+                render_marking_body(ui, t, tileset, project, assets, *st, *cmds);
+            },
+            |_| {},
+        );
+}
+
+fn render_marking_body(
+    ui: &mut Ui,
+    t: &Tokens,
+    tileset: &TilesetDef,
+    project: &Project,
+    assets: &dyn AssetService,
+    state: &mut TilesetViewState,
+    commands: &mut Vec<Box<dyn Command>>,
+) {
+    ui.label(
+        RichText::new(tr(keys::FIELD_MARKING_ENUM))
+            .font(FontId::new(10.5, theme::mono_bold_for(ui.ctx())))
+            .color(t.muted),
+    );
+    ui.add_space(4.0);
+    ui.spacing_mut().interact_size.y = CONTROL_HEIGHT_FORM;
+
+    let enum_items: Vec<TilesetSelectItem<EnumDefId>> = project
+        .defs
+        .enums
+        .iter()
+        .map(|e| TilesetSelectItem::new(e.id, e.name.clone()))
+        .collect();
+
+    let prev_enum = tileset.marking.source_enum;
+    let mut chosen_enum = prev_enum;
+
+    if tileset_select_full_width(ui, &enum_items, &mut chosen_enum, true) && chosen_enum != prev_enum
+    {
+        commands.push(Box::new(SetMarkingSourceCommand::new(
+            tileset.id,
+            chosen_enum,
+        )));
+    }
+    state.is_enum_dropdown_open = is_tileset_select_open(ui);
+
+    ui.add_space(8.0);
+
+    if let Some(source_id) = tileset.marking.source_enum {
+        if let Some(enum_def) = project.defs.enum_def(source_id) {
+            if state.selected_marking_value.is_none() {
+                state.selected_marking_value = enum_def.values.first().map(|v| v.id.clone());
+            } else if let Some(ref sel) = state.selected_marking_value {
+                if enum_def.value(sel).is_none() {
+                    state.selected_marking_value = enum_def.values.first().map(|v| v.id.clone());
+                }
+            }
+
+            // Enum value items list (no Custom data row/icon)
+            ScrollArea::vertical()
+                .id_salt("tileset_marking_values_scroll")
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    for val in &enum_def.values {
+                        let is_selected = state.selected_marking_value.as_deref() == Some(&val.id);
+
+                        let row_height = 28.0;
+                        let (row_rect, row_resp) = ui.allocate_exact_size(
+                            vec2(ui.available_width(), row_height),
+                            Sense::click(),
+                        );
+
+                        if row_resp.clicked() {
+                            state.selected_marking_value = Some(val.id.clone());
+                        }
+
+                        let base_r = val.color[0];
+                        let base_g = val.color[1];
+                        let base_b = val.color[2];
+
+                        let fill_color = Color32::from_rgb(
+                            (base_r as f32 * 0.8) as u8,
+                            (base_g as f32 * 0.8) as u8,
+                            (base_b as f32 * 0.8) as u8,
+                        );
+                        let accent_color = Color32::from_rgb(base_r, base_g, base_b);
+
+                        ui.painter()
+                            .rect_filled(row_rect, CornerRadius::ZERO, fill_color);
+
+                        let stripe_rect =
+                            Rect::from_min_size(row_rect.min, vec2(4.0, row_rect.height()));
+                        ui.painter()
+                            .rect_filled(stripe_rect, CornerRadius::ZERO, accent_color);
+
+                        if is_selected {
+                            ui.painter().rect_stroke(
+                                row_rect,
+                                CornerRadius::ZERO,
+                                Stroke::new(2.0, t.ink_strong),
+                                StrokeKind::Inside,
+                            );
+                        } else if row_resp.hovered() {
+                            ui.painter().rect_stroke(
+                                row_rect,
+                                CornerRadius::ZERO,
+                                t.outline(),
+                                StrokeKind::Inside,
+                            );
+                        }
+
+                        let icon_box_size = 22.0;
+                        let icon_box_rect = Rect::from_min_size(
+                            Pos2::new(
+                                row_rect.min.x + 8.0,
+                                row_rect.center().y - icon_box_size / 2.0,
+                            ),
+                            vec2(icon_box_size, icon_box_size),
+                        );
+                        ui.painter()
+                            .rect_filled(icon_box_rect, CornerRadius::ZERO, t.sunken);
+                        ui.painter().rect_stroke(
+                            icon_box_rect,
+                            CornerRadius::ZERO,
+                            t.hairline(),
+                            StrokeKind::Inside,
+                        );
+
+                        let mut drew_tile = false;
+                        if let Some(ref tile_ref) = val.tile {
+                            drew_tile = paint_tile_thumbnail(
+                                ui.painter(),
+                                ui.ctx(),
+                                icon_box_rect,
+                                project,
+                                assets,
+                                tile_ref,
+                            );
+                        }
+                        if !drew_tile {
+                            let dot_size = 10.0;
+                            let dot_rect = Rect::from_min_size(
+                                Pos2::new(
+                                    icon_box_rect.center().x - dot_size / 2.0,
+                                    icon_box_rect.center().y - dot_size / 2.0,
+                                ),
+                                vec2(dot_size, dot_size),
+                            );
+                            ui.painter()
+                                .rect_filled(dot_rect, CornerRadius::ZERO, accent_color);
+                        }
+
+                        let luma = 0.299 * f32::from(fill_color.r())
+                            + 0.587 * f32::from(fill_color.g())
+                            + 0.114 * f32::from(fill_color.b());
+                        let label_color = if luma > 160.0 {
+                            Color32::BLACK
+                        } else {
+                            Color32::WHITE
+                        };
+                        let text_pos = Pos2::new(icon_box_rect.max.x + 8.0, row_rect.center().y);
+                        ui.painter().text(
+                            text_pos,
+                            egui::Align2::LEFT_CENTER,
+                            &val.name,
+                            FontId::new(12.0, FontFamily::Proportional),
+                            label_color,
+                        );
+
+                        ui.add_space(2.0);
+                    }
+                });
+        } else {
+            ui.vertical_centered(|ui| {
+                ui.add_space(20.0);
+                ui.label(
+                    RichText::new("(Missing source enum)")
+                        .font(FontId::new(12.0, FontFamily::Proportional))
+                        .color(t.muted),
+                );
+            });
+        }
+    } else {
+        ui.vertical_centered(|ui| {
+            ui.add_space(20.0);
+            ui.label(
+                RichText::new("Select a source enum above to mark tiles")
+                    .font(FontId::new(11.5, FontFamily::Proportional))
+                    .color(t.muted),
+            );
+        });
+    }
+}
+
 /// Renders the right panel shell (tool content area).
 pub fn render_right_panel(
     ui: &mut Ui,
@@ -164,259 +403,7 @@ pub fn render_right_panel(
                 render_tileset_def_inspector(ui, t, tileset, project, assets, state, commands);
             }
             "Marking" => {
-                // Source enum selector moved here from Attributes card (full width).
-                Frame::new()
-                    .inner_margin(Margin::symmetric(8, 2))
-                    .show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        ui.horizontal(|ui| {
-                            static MARK_BYTES: std::sync::OnceLock<std::sync::Arc<[u8]>> =
-                                std::sync::OnceLock::new();
-                            let bytes = MARK_BYTES.get_or_init(|| {
-                                let raw = include_str!("../../../../../assets/Icons/Custom-Data.svg")
-                                    .replace("#000000", "#ffffff")
-                                    .replace("#000;", "#fff;")
-                                    .replace("#000}", "#fff}");
-                                std::sync::Arc::from(raw.into_bytes().into_boxed_slice())
-                            });
-                            let src = egui::ImageSource::Bytes {
-                                uri: std::borrow::Cow::Borrowed("bytes://tileset/Mark-Custom-Data.svg"),
-                                bytes: egui::load::Bytes::Shared(std::sync::Arc::clone(bytes)),
-                            };
-                            ui.add(
-                                egui::Image::new(src)
-                                    .tint(t.accent_ink)
-                                    .fit_to_exact_size(vec2(14.0, 14.0)),
-                            );
-                            ui.label(
-                                RichText::new("Marking")
-                                    .size(11.5)
-                                    .strong()
-                                    .color(t.ink_strong),
-                            );
-                        });
-                        ui.add_space(4.0);
-                        ui.label(
-                            RichText::new(tr(keys::FIELD_MARKING_ENUM))
-                                .font(FontId::new(10.5, theme::mono_bold_for(ui.ctx())))
-                                .color(t.muted),
-                        );
-                        ui.add_space(4.0);
-                        ui.spacing_mut().interact_size.y = CONTROL_HEIGHT_FORM;
-
-                        let enum_items: Vec<TilesetSelectItem<EnumDefId>> = project
-                            .defs
-                            .enums
-                            .iter()
-                            .map(|e| TilesetSelectItem::new(e.id, e.name.clone()))
-                            .collect();
-
-                        let prev_enum = tileset.marking.source_enum;
-                        let mut chosen_enum = prev_enum;
-
-                        if tileset_select_full_width(ui, &enum_items, &mut chosen_enum, true)
-                            && chosen_enum != prev_enum
-                        {
-                            commands.push(Box::new(SetMarkingSourceCommand::new(
-                                tileset.id,
-                                chosen_enum,
-                            )));
-                        }
-                        state.is_enum_dropdown_open = is_tileset_select_open(ui);
-                    });
-                ui.add_space(6.0);
-
-                if let Some(source_id) = tileset.marking.source_enum {
-                    if let Some(enum_def) = project.defs.enum_def(source_id) {
-                        // Ensure an active value is selected if possible
-                        if state.selected_marking_value.is_none() {
-                            state.selected_marking_value =
-                                enum_def.values.first().map(|v| v.id.clone());
-                        } else if let Some(ref sel) = state.selected_marking_value {
-                            if sel != CUSTOM_DATA_VALUE_ID && enum_def.value(sel).is_none() {
-                                state.selected_marking_value =
-                                    enum_def.values.first().map(|v| v.id.clone());
-                            }
-                        }
-
-                        // Determine active tile index for #badge
-                        let active_tile_id = state
-                            .canvas_states
-                            .get(&tileset.id)
-                            .and_then(|cs| cs.hovered_tile)
-                            .or(state.selected_tile);
-                        let badge_text = active_tile_id
-                            .map(|id| format!("#{id}"))
-                            .unwrap_or_else(|| "#--".to_string());
-
-                        // Top item: "Custom data" with tile ID badge
-                        let is_cd_selected =
-                            state.selected_marking_value.as_deref() == Some(CUSTOM_DATA_VALUE_ID);
-                        let cd_resp =
-                            paint_custom_data_header_row(ui, t, &badge_text, is_cd_selected);
-
-                        if cd_resp.clicked() {
-                            state.selected_marking_value = Some(CUSTOM_DATA_VALUE_ID.to_string());
-                        }
-
-                        ui.add_space(2.0);
-
-                        // Enum value items list
-                        ScrollArea::vertical()
-                            .id_salt("tileset_marking_values_scroll")
-                            .auto_shrink([false, false])
-                            .show(ui, |ui| {
-                                for val in &enum_def.values {
-                                    let is_selected =
-                                        state.selected_marking_value.as_deref() == Some(&val.id);
-
-                                    let row_height = 28.0;
-                                    let (row_rect, row_resp) = ui.allocate_exact_size(
-                                        vec2(ui.available_width(), row_height),
-                                        Sense::click(),
-                                    );
-
-                                    if row_resp.clicked() {
-                                        state.selected_marking_value = Some(val.id.clone());
-                                    }
-
-                                    let base_r = val.color[0];
-                                    let base_g = val.color[1];
-                                    let base_b = val.color[2];
-
-                                    // Solid background fill matching enum color (slightly deepened)
-                                    let fill_color = Color32::from_rgb(
-                                        (base_r as f32 * 0.8) as u8,
-                                        (base_g as f32 * 0.8) as u8,
-                                        (base_b as f32 * 0.8) as u8,
-                                    );
-                                    let accent_color = Color32::from_rgb(base_r, base_g, base_b);
-
-                                    ui.painter().rect_filled(
-                                        row_rect,
-                                        CornerRadius::ZERO,
-                                        fill_color,
-                                    );
-
-                                    // Left vertical accent stripe (4px wide)
-                                    let stripe_rect = Rect::from_min_size(
-                                        row_rect.min,
-                                        vec2(4.0, row_rect.height()),
-                                    );
-                                    ui.painter().rect_filled(
-                                        stripe_rect,
-                                        CornerRadius::ZERO,
-                                        accent_color,
-                                    );
-
-                                    // Selection outline
-                                    if is_selected {
-                                        ui.painter().rect_stroke(
-                                            row_rect,
-                                            CornerRadius::ZERO,
-                                            Stroke::new(2.0, t.ink_strong),
-                                            StrokeKind::Inside,
-                                        );
-                                    } else if row_resp.hovered() {
-                                        ui.painter().rect_stroke(
-                                            row_rect,
-                                            CornerRadius::ZERO,
-                                            t.outline(),
-                                            StrokeKind::Inside,
-                                        );
-                                    }
-
-                                    // Square icon container
-                                    let icon_box_size = 22.0;
-                                    let icon_box_rect = Rect::from_min_size(
-                                        Pos2::new(
-                                            row_rect.min.x + 8.0,
-                                            row_rect.center().y - icon_box_size / 2.0,
-                                        ),
-                                        vec2(icon_box_size, icon_box_size),
-                                    );
-                                    ui.painter().rect_filled(
-                                        icon_box_rect,
-                                        CornerRadius::ZERO,
-                                        t.sunken,
-                                    );
-                                    ui.painter().rect_stroke(
-                                        icon_box_rect,
-                                        CornerRadius::ZERO,
-                                        t.hairline(),
-                                        StrokeKind::Inside,
-                                    );
-
-                                    // Icon: bound tile if present, color chip fallback if not
-                                    let mut drew_tile = false;
-                                    if let Some(ref tile_ref) = val.tile {
-                                        drew_tile = paint_tile_thumbnail(
-                                            ui.painter(),
-                                            ui.ctx(),
-                                            icon_box_rect,
-                                            project,
-                                            assets,
-                                            tile_ref,
-                                        );
-                                    }
-                                    if !drew_tile {
-                                        let dot_size = 10.0;
-                                        let dot_rect = Rect::from_min_size(
-                                            Pos2::new(
-                                                icon_box_rect.center().x - dot_size / 2.0,
-                                                icon_box_rect.center().y - dot_size / 2.0,
-                                            ),
-                                            vec2(dot_size, dot_size),
-                                        );
-                                        ui.painter().rect_filled(
-                                            dot_rect,
-                                            CornerRadius::ZERO,
-                                            accent_color,
-                                        );
-                                    }
-
-                                    // Label text contrasted against fill_color luminance
-                                    let luma = 0.299 * f32::from(fill_color.r())
-                                        + 0.587 * f32::from(fill_color.g())
-                                        + 0.114 * f32::from(fill_color.b());
-                                    let label_color = if luma > 160.0 {
-                                        Color32::BLACK
-                                    } else {
-                                        Color32::WHITE
-                                    };
-                                    let text_pos =
-                                        Pos2::new(icon_box_rect.max.x + 8.0, row_rect.center().y);
-                                    ui.painter().text(
-                                        text_pos,
-                                        egui::Align2::LEFT_CENTER,
-                                        &val.name,
-                                        FontId::new(12.0, FontFamily::Proportional),
-                                        label_color,
-                                    );
-
-                                    ui.add_space(2.0);
-                                }
-                            });
-                    } else {
-                        ui.vertical_centered(|ui| {
-                            ui.add_space(20.0);
-                            ui.label(
-                                RichText::new("(Missing source enum)")
-                                    .font(FontId::new(12.0, FontFamily::Proportional))
-                                    .color(t.muted),
-                            );
-                        });
-                    }
-                } else {
-                    ui.vertical_centered(|ui| {
-                        ui.add_space(20.0);
-                        ui.label(
-                            RichText::new("Select a source enum above to mark tiles")
-                                .font(FontId::new(11.5, FontFamily::Proportional))
-                                .color(t.muted),
-                        );
-                    });
-                }
+                render_marking_body(ui, t, tileset, project, assets, state, commands);
             }
             _ => {
                 ui.vertical_centered(|ui| {

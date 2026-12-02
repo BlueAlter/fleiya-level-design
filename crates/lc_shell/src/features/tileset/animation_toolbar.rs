@@ -55,6 +55,7 @@ pub fn render_animation_toolbar(app: &mut ShellApp, ui: &mut Ui, t: &Tokens, til
             };
 
             egui::ComboBox::from_id_salt("anim_play_mode_combo")
+                .height(22.0)
                 .selected_text(RichText::new(mode_label).size(11.0).color(t.ink_strong))
                 .show_ui(ui, |ui| {
                     if ui
@@ -80,7 +81,8 @@ pub fn render_animation_toolbar(app: &mut ShellApp, ui: &mut Ui, t: &Tokens, til
             // 3. Frame duration
             ui.label(RichText::new("Dur:").size(11.0).color(t.muted));
             let mut dur = anim.frame_duration_ms;
-            let dur_resp = ui.add(
+            let dur_resp = ui.add_sized(
+                [68.0, 22.0],
                 DragValue::new(&mut dur)
                     .range(10..=5000)
                     .speed(5.0)

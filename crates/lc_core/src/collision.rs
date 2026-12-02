@@ -37,6 +37,10 @@ pub enum CollisionShapeGeometry {
     },
 }
 
+fn is_zero_f32(v: &f32) -> bool {
+    *v == 0.0
+}
+
 /// A single collision shape attached to a tile.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CollisionShape {
@@ -50,6 +54,9 @@ pub struct CollisionShape {
     /// Whether this shape acts as a one-way platform.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub one_way: bool,
+    /// One-way pass-through blocking direction angle in degrees (`0` = Up, `90` = Right, `180` = Down, `270` = Left).
+    #[serde(default, skip_serializing_if = "is_zero_f32")]
+    pub one_way_angle: f32,
     /// Arbitrary custom data/properties string (e.g. JSON, key-value, text).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub custom_data: String,
@@ -68,6 +75,7 @@ impl CollisionShape {
             },
             tag: "solid".to_string(),
             one_way: false,
+            one_way_angle: 0.0,
             custom_data: String::new(),
         }
     }
@@ -79,6 +87,7 @@ impl CollisionShape {
             geometry: CollisionShapeGeometry::Rectangle { x, y, w, h },
             tag: "solid".to_string(),
             one_way: false,
+            one_way_angle: 0.0,
             custom_data: String::new(),
         }
     }
@@ -90,6 +99,7 @@ impl CollisionShape {
             geometry: CollisionShapeGeometry::Polygon { points },
             tag: "solid".to_string(),
             one_way: false,
+            one_way_angle: 0.0,
             custom_data: String::new(),
         }
     }

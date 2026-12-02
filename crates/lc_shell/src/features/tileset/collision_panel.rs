@@ -220,9 +220,10 @@ fn render_all_shapes_list(
 
                     let mut local_tag = shape.tag.clone();
                     let mut local_one_way = shape.one_way;
+                    let mut local_angle = shape.one_way_angle;
                     let mut changed = false;
 
-                    let card_resp = Frame::new()
+                    Frame::new()
                         .fill(bg_color)
                         .stroke(stroke)
                         .corner_radius(CornerRadius::ZERO)
@@ -230,70 +231,104 @@ fn render_all_shapes_list(
                         .show(ui, |ui| {
                             ui.set_width((avail_w - 16.0).max(1.0));
                             ui.vertical(|ui| {
-                                // Row 1: Tile thumbnail + #tile_id + shape badge + summary + delete
+                                // Row 1: Clickable header (thumbnail + #tile_id + badge + summary) + delete
                                 ui.horizontal(|ui| {
                                     ui.spacing_mut().item_spacing.x = 5.0;
 
-                                    let thumb_size = 20.0;
-                                    let (thumb_rect, _) = ui.allocate_exact_size(
-                                        vec2(thumb_size, thumb_size),
-                                        Sense::hover(),
-                                    );
-                                    ui.painter().rect_filled(thumb_rect, CornerRadius::ZERO, t.bg);
-                                    ui.painter().rect_stroke(
-                                        thumb_rect,
-                                        CornerRadius::ZERO,
-                                        t.hairline(),
-                                        StrokeKind::Inside,
-                                    );
-                                    paint_tile_thumbnail(
-                                        ui.painter(),
-                                        ui.ctx(),
-                                        thumb_rect,
-                                        project,
-                                        assets,
-                                        &TileRef::new(tileset.id, tile_id),
-                                    );
+                                    let header_w = (ui.available_width() - 26.0).max(40.0);
+                                    let header_resp = ui
+                                        .allocate_ui(vec2(header_w, 22.0), |ui| {
+                                            ui.horizontal(|ui| {
+                                                ui.spacing_mut().item_spacing.x = 5.0;
 
-                                    ui.label(
-                                        RichText::new(format!("#{tile_id}"))
-                                            .size(11.0)
-                                            .monospace()
-                                            .strong()
-                                            .color(t.ink_strong),
-                                    );
+                                                let thumb_size = 20.0;
+                                                let (thumb_rect, _) = ui.allocate_exact_size(
+                                                    vec2(thumb_size, thumb_size),
+                                                    Sense::hover(),
+                                                );
+                                                ui.painter().rect_filled(
+                                                    thumb_rect,
+                                                    CornerRadius::ZERO,
+                                                    t.bg,
+                                                );
+                                                ui.painter().rect_stroke(
+                                                    thumb_rect,
+                                                    CornerRadius::ZERO,
+                                                    t.hairline(),
+                                                    StrokeKind::Inside,
+                                                );
+                                                paint_tile_thumbnail(
+                                                    ui.painter(),
+                                                    ui.ctx(),
+                                                    thumb_rect,
+                                                    project,
+                                                    assets,
+                                                    &TileRef::new(tileset.id, tile_id),
+                                                );
 
-                                    let (type_name, summary) = match &shape.geometry {
-                                        CollisionShapeGeometry::Rectangle { x, y, w, h } => {
-                                            ("BOX", format!("{w:.0}x{h:.0} @ {x:.0},{y:.0}"))
-                                        }
-                                        CollisionShapeGeometry::Polygon { points } => {
-                                            ("POLY", format!("{} pts", points.len()))
-                                        }
-                                        CollisionShapeGeometry::Circle { radius, .. } => {
-                                            ("CIRCLE", format!("r={radius:.0}"))
-                                        }
-                                    };
+                                                ui.label(
+                                                    RichText::new(format!("#{tile_id}"))
+                                                        .size(11.0)
+                                                        .monospace()
+                                                        .strong()
+                                                        .color(t.ink_strong),
+                                                );
 
-                                    let badge_rect =
-                                        Rect::from_min_size(ui.cursor().min, vec2(38.0, 16.0));
-                                    ui.painter().rect_filled(badge_rect, CornerRadius::ZERO, t.bg);
-                                    ui.painter().rect_stroke(
-                                        badge_rect,
-                                        CornerRadius::ZERO,
-                                        Stroke::new(1.0, t.line),
-                                        StrokeKind::Inside,
-                                    );
-                                    ui.painter().text(
-                                        badge_rect.center(),
-                                        Align2::CENTER_CENTER,
-                                        type_name,
-                                        FontId::new(9.5, theme::mono_for(ui.ctx())),
-                                        t.accent_ink,
-                                    );
-                                    ui.allocate_rect(badge_rect, Sense::hover());
+                                                let (type_name, summary) = match &shape.geometry {
+                                                    CollisionShapeGeometry::Rectangle {
+                                                        x,
+                                                        y,
+                                                        w,
+                                                        h,
+                                                    } => (
+                                                        "BOX",
+                                                        format!("{w:.0}x{h:.0} @ {x:.0},{y:.0}"),
+                                                    ),
+                                                    CollisionShapeGeometry::Polygon { points } => {
+                                                        ("POLY", format!("{} pts", points.len()))
+                                                    }
+                                                    CollisionShapeGeometry::Circle {
+                                                        radius, ..
+                                                    } => ("CIRCLE", format!("r={radius:.0}")),
+                                                };
 
-                                    ui.label(RichText::new(summary).size(10.5).color(t.muted));
+                                                let badge_rect = Rect::from_min_size(
+                                                    ui.cursor().min,
+                                                    vec2(38.0, 16.0),
+                                                );
+                                                ui.painter().rect_filled(
+                                                    badge_rect,
+                                                    CornerRadius::ZERO,
+                                                    t.bg,
+                                                );
+                                                ui.painter().rect_stroke(
+                                                    badge_rect,
+                                                    CornerRadius::ZERO,
+                                                    Stroke::new(1.0, t.line),
+                                                    StrokeKind::Inside,
+                                                );
+                                                ui.painter().text(
+                                                    badge_rect.center(),
+                                                    Align2::CENTER_CENTER,
+                                                    type_name,
+                                                    FontId::new(9.5, theme::mono_for(ui.ctx())),
+                                                    t.accent_ink,
+                                                );
+                                                ui.allocate_rect(badge_rect, Sense::hover());
+
+                                                ui.label(
+                                                    RichText::new(summary)
+                                                        .size(10.5)
+                                                        .color(t.muted),
+                                                );
+                                            });
+                                        })
+                                        .response
+                                        .interact(Sense::click());
+
+                                    if header_resp.clicked() {
+                                        select_req = Some((tile_id, shape.id));
+                                    }
 
                                     ui.with_layout(
                                         egui::Layout::right_to_left(Align::Center),
@@ -301,7 +336,7 @@ fn render_all_shapes_list(
                                             if icon_button(
                                                 ui,
                                                 Icon::Delete,
-                                                18.0,
+                                                22.0,
                                                 IconButtonStyle::ghost_danger(),
                                             )
                                             .on_hover_text("Delete this collision shape")
@@ -315,14 +350,20 @@ fn render_all_shapes_list(
 
                                 ui.add_space(4.0);
 
-                                // Row 2: Tag and 1-Way flag
+                                // Row 2: Tag and 1-Way flag (uniform 22px height)
                                 ui.horizontal(|ui| {
                                     ui.spacing_mut().item_spacing.x = 6.0;
                                     ui.label(Icon::Tag.rich(ui.ctx(), 11.0, t.muted));
                                     let tag_w = (ui.available_width() - 72.0).max(50.0);
                                     if ui
-                                        .add(
+                                        .add_sized(
+                                            [tag_w, 22.0],
                                             egui::TextEdit::singleline(&mut local_tag)
+                                                .id(egui::Id::new((
+                                                    "col_shape_tag",
+                                                    tile_id,
+                                                    shape.id,
+                                                )))
                                                 .hint_text("tag...")
                                                 .desired_width(tag_w)
                                                 .font(FontId::new(11.0, FontFamily::Proportional)),
@@ -342,18 +383,79 @@ fn render_all_shapes_list(
                                         changed = true;
                                     }
                                 });
+
+                                // Row 3: One-Way direction preset ComboBox + angle input (when 1-Way is enabled)
+                                if local_one_way {
+                                    ui.add_space(4.0);
+                                    ui.horizontal(|ui| {
+                                        ui.spacing_mut().item_spacing.x = 6.0;
+                                        ui.label(RichText::new("Dir:").size(10.5).color(t.muted));
+
+                                        let preset_label = match local_angle.round() as i32 {
+                                            0 | 360 => "Up (0°)".to_string(),
+                                            90 => "Right (90°)".to_string(),
+                                            180 => "Down (180°)".to_string(),
+                                            270 => "Left (270°)".to_string(),
+                                            a => format!("Custom ({a}°)"),
+                                        };
+                                        let combo_w = (ui.available_width() - 100.0).max(76.0);
+                                        ui.allocate_ui(vec2(combo_w, 22.0), |ui| {
+                                            egui::ComboBox::from_id_salt((
+                                                "col_one_way_dir",
+                                                tile_id,
+                                                shape.id,
+                                            ))
+                                            .selected_text(preset_label)
+                                            .width(combo_w)
+                                            .height(22.0)
+                                            .truncate()
+                                            .show_ui(
+                                                ui,
+                                                |ui| {
+                                                    for (lbl, deg) in [
+                                                        ("Up (0°)", 0.0_f32),
+                                                        ("Right (90°)", 90.0_f32),
+                                                        ("Down (180°)", 180.0_f32),
+                                                        ("Left (270°)", 270.0_f32),
+                                                    ] {
+                                                        if ui
+                                                            .selectable_label(
+                                                                (local_angle - deg).abs() < 0.5,
+                                                                lbl,
+                                                            )
+                                                            .clicked()
+                                                        {
+                                                            local_angle = deg;
+                                                            changed = true;
+                                                        }
+                                                    }
+                                                },
+                                            );
+                                        });
+
+                                        if ui
+                                            .add_sized(
+                                                [62.0, 22.0],
+                                                egui::DragValue::new(&mut local_angle)
+                                                    .range(0.0..=360.0)
+                                                    .speed(1.0)
+                                                    .suffix("°"),
+                                            )
+                                            .changed()
+                                        {
+                                            changed = true;
+                                        }
+                                    });
+                                }
                             });
                         });
-
-                    if card_resp.response.interact(Sense::click()).clicked() {
-                        select_req = Some((tile_id, shape.id));
-                    }
 
                     if changed {
                         let mut updated = col_def.clone();
                         if let Some(s) = updated.shapes.iter_mut().find(|s| s.id == shape.id) {
                             s.tag = local_tag;
                             s.one_way = local_one_way;
+                            s.one_way_angle = local_angle;
                         }
                         modify_req = Some((tile_id, updated));
                     }

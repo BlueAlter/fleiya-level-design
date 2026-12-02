@@ -28,6 +28,7 @@ fn setup_test_project() -> Project {
         },
         tag: "Solid".to_string(),
         one_way: false,
+        one_way_angle: 0.0,
         custom_data: "friction=1.0".to_string(),
     });
     collisions.insert(5, col5);
