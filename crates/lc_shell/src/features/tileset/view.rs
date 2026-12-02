@@ -114,6 +114,8 @@ pub fn render_tileset_view(app: &mut ShellApp, ui: &mut Ui) {
                         app.execute_command(Box::new(AddTilesetDefCommand::new(def)));
                         app.selected_tileset_def = Some(next_id);
                         app.tileset_view_state.select_tileset(next_id);
+                        app.tileset_view_state.active_sub_tab = TILESET_DEF_SUB_TAB;
+                        app.tileset_view_state.active_mode = "None".to_string();
                         app.tileset_view_state.reset_atlas_fit(next_id);
                         app.tileset_view_state.error_message = None;
                     }
@@ -195,7 +197,7 @@ pub fn render_tileset_view(app: &mut ShellApp, ui: &mut Ui) {
 
     egui::Panel::left("tileset_mode_left_panel")
         .default_size(def_panel_width())
-        .min_size(def_panel_width())
+        .min_size(200.0)
         .max_size(440.0)
         .resizable(true)
         .frame(Frame::new().fill(t.panel))

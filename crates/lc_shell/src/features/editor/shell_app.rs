@@ -1160,7 +1160,11 @@ impl ShellApp {
         }
 
         // 8. Process deferred commands and events
+        let had_pending = !self.pending_commands.is_empty() || !self.events.is_empty();
         self.process_commands_and_events();
+        if had_pending {
+            ui.ctx().request_repaint();
+        }
     }
 
     fn render_central_documents(&mut self, ui: &mut Ui) {

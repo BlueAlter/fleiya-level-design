@@ -47,6 +47,7 @@ pub fn create_new_entity_def(app: &mut ShellApp) -> EntityDefId {
     app.execute_command(Box::new(AddEntityDefCommand::new(def)));
     app.selected_entity_def = Some(next_id);
     app.entity_view_state.select_entity(next_id);
+    app.entity_view_state.active_sub_tab = 0;
     next_id
 }
 

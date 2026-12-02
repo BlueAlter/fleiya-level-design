@@ -98,6 +98,8 @@ pub fn render_left_panel(
                     app.enum_draft.push(def);
                     app.selected_enum_def = Some(next_id);
                     app.enum_draft_revision += 1;
+                    state.active_sub_tab = 0;
+                    ui.ctx().request_repaint();
                 }
 
                 // Standardized 1:1 square button (exact 28x28)

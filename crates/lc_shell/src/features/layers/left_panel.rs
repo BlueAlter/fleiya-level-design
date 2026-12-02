@@ -76,6 +76,7 @@ pub fn create_layer_def_with_kind(app: &mut ShellApp, kind: LayerKind) -> LayerD
     app.execute_command(Box::new(AddLayerDefCommand::new(def)));
     app.selected_layer_def = Some(next_id);
     app.layer_view_state.select_layer(next_id);
+    app.layer_view_state.active_sub_tab = 0;
     next_id
 }
 

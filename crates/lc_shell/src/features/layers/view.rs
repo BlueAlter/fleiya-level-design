@@ -1,6 +1,6 @@
 //! Primary full-window Layer Definitions Workspace (`AppMode::Layers`, Ctrl+2).
 
-use egui::{Button, Color32, CornerRadius, Frame, Id, Pos2, Rect, RichText, ScrollArea, Stroke, Ui};
+use egui::{Button, Color32, CornerRadius, Frame, Id, RichText, ScrollArea, Stroke, Ui};
 use lc_canvas::theme::Tokens;
 use lc_core::defs::LayerDef;
 use lc_core::layer::LayerKind;
@@ -65,15 +65,16 @@ pub fn render_layer_view(app: &mut ShellApp, ui: &mut Ui) {
             .unwrap_or_default()
     });
 
-    let left_w = def_panel_width();
-    let left_rect = Rect::from_min_max(
-        full_rect.min,
-        Pos2::new(full_rect.min.x + left_w, full_rect.max.y),
-    );
     app.layer_view_state = state.clone();
-    ui.scope_builder(egui::UiBuilder::new().max_rect(left_rect), |ui| {
-        render_left_panel(app, ui, &t, &mut drag_state);
-    });
+    egui::Panel::left("layer_mode_left_panel")
+        .default_size(def_panel_width())
+        .min_size(200.0)
+        .max_size(440.0)
+        .resizable(true)
+        .frame(Frame::new().fill(t.panel))
+        .show(ui, |ui| {
+            render_left_panel(app, ui, &t, &mut drag_state);
+        });
     state = std::mem::take(&mut app.layer_view_state);
     ui.ctx()
         .data_mut(|d| d.insert_temp(drag_state_id, drag_state));
@@ -82,20 +83,15 @@ pub fn render_layer_view(app: &mut ShellApp, ui: &mut Ui) {
         .selected_layer_id
         .and_then(|id| app.project.defs.layer(id).cloned());
 
-    let content_rect = Rect::from_min_max(
-        Pos2::new(
-            left_rect.max.x + WORKSPACE_PADDING,
-            full_rect.min.y + WORKSPACE_PADDING,
-        ),
-        Pos2::new(
-            full_rect.max.x - WORKSPACE_PADDING,
-            (full_rect.max.y - WORKSPACE_PADDING).max(full_rect.min.y + WORKSPACE_PADDING),
-        ),
-    );
-
-    ui.scope_builder(egui::UiBuilder::new().max_rect(content_rect), |ui| {
-        render_detail_area(app, ui, &t, &mut state, selected_def.as_ref());
-    });
+    egui::CentralPanel::default()
+        .frame(
+            Frame::new()
+                .fill(t.bg)
+                .inner_margin(egui::Margin::same(WORKSPACE_PADDING as i8)),
+        )
+        .show(ui, |ui| {
+            render_detail_area(app, ui, &t, &mut state, selected_def.as_ref());
+        });
 
     app.layer_view_state = state;
 }
