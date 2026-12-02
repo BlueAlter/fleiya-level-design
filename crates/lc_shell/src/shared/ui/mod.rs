@@ -15,6 +15,7 @@ pub mod reorder_row;
 pub mod row_menu;
 pub mod search_picker;
 pub mod section_container;
+pub mod split_panel;
 pub mod sub_tabs;
 pub mod swatch;
 pub mod tag_input;

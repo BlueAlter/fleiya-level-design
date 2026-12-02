@@ -260,15 +260,17 @@ fn render_enum_window_contents(app: &mut ShellApp, ui: &mut Ui, t: &Tokens) {
             .or_else(|| enums.first().map(|e| e.id));
     }
 
-    ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
-        // ==========================================
-        // LEFT PANE: ENUM CARDS & DEFINITIONS (width 220)
-        // ==========================================
+    let split = crate::shared::ui::split_panel::ResizableSplitPanel::new("enum_workspace_split")
+        .min_left_width(220.0);
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        let (left_width, right_width, max_left, total_height) = split.measure(ui);
+
         ui.allocate_ui_with_layout(
-            egui::vec2(220.0, ui.available_height().max(560.0)),
+            egui::vec2(left_width, total_height.max(560.0)),
             egui::Layout::top_down(egui::Align::Min),
             |ui| {
-                ui.set_width(220.0);
+                ui.set_width(left_width);
 
                 // 1. Top action buttons: + New Enum & Import (50% each with small gap)
                 let gap = 6.0;
@@ -553,45 +555,10 @@ fn render_enum_window_contents(app: &mut ShellApp, ui: &mut Ui, t: &Tokens) {
                         }
                     });
 
-                // Ghost row for dragged enum card
-                if let Some(drag_idx) = state.dragging_enum_idx {
+                // Live-reorder enum card in the list while dragging (no ghost area).
+                if let Some(from) = state.dragging_enum_idx {
                     ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
-                    if let Some(dragged_enum) = filtered.get(drag_idx) {
-                        if let Some(pos) = ui.input(|i| i.pointer.hover_pos().or_else(|| i.pointer.interact_pos())) {
-                            let ghost_pos = pos - state.grab_enum_offset;
-                            egui::Area::new(Id::new("enum_card_drag_ghost"))
-                                .order(egui::Order::Tooltip)
-                                .fixed_pos(ghost_pos)
-                                .interactable(false)
-                                .show(ui.ctx(), |ui| {
-                                    Frame::new()
-                                        .fill(t.sunken)
-                                        .stroke(Stroke::new(1.5, t.accent))
-                                        .shadow(egui::epaint::Shadow {
-                                            offset: [0, 4],
-                                            blur: 10,
-                                            spread: 1,
-                                            color: Color32::from_black_alpha(140),
-                                        })
-                                        .corner_radius(CornerRadius::same(4))
-                                        .inner_margin(Margin::symmetric(8, 6))
-                                        .show(ui, |ui| {
-                                            ui.set_width(200.0);
-                                            ui.horizontal(|ui| {
-                                                ui.label(Icon::Drag.rich(ui.ctx(), 13.0, t.accent_ink));
-                                                ui.label(RichText::new(&dragged_enum.name).strong().color(t.ink_strong));
-                                            });
-                                        });
-                                });
-                        }
-                    }
-                }
-
-                if ui.input(|i| i.pointer.any_released()) {
-                    if let (Some(from), Some(to)) = (
-                        state.dragging_enum_idx.take(),
-                        state.drag_target_enum_idx.take(),
-                    ) {
+                    if let Some(to) = state.drag_target_enum_idx {
                         if from != to && from < filtered.len() && to < filtered.len() {
                             let from_id = filtered[from].id;
                             let to_id = filtered[to].id;
@@ -604,37 +571,33 @@ fn render_enum_window_contents(app: &mut ShellApp, ui: &mut Ui, t: &Tokens) {
                                 let moved = ids.remove(p_from);
                                 ids.insert(p_to, moved);
                                 pending_enum_reorder = Some(ids);
+                                state.dragging_enum_idx = Some(to);
                             }
                         }
                     }
                 }
+
+                if ui.input(|i| i.pointer.any_released()) {
+                    state.dragging_enum_idx = None;
+                    state.drag_target_enum_idx = None;
+                }
             },
         );
 
-        ui.separator();
+        split.splitter(ui, left_width, max_left, total_height);
+
+        ui.allocate_ui_with_layout(
+            egui::vec2(right_width, total_height),
+            egui::Layout::top_down(egui::Align::Min),
+            |ui| {
+                ui.set_width(right_width);
 
         // ==========================================
         // RIGHT PANE: ENUM DETAILS (matching picture-3)
         // ==========================================
         let right_rect = ui.available_rect_before_wrap();
-        const FOOTER_HEIGHT: f32 = 48.0;
         let sections = sections_for(state.active_sub_tab);
-
-        // The DOCUMENT tab draws no footer, so its scroll area takes the whole pane.
-        let footer_top = if sections.footer {
-            (right_rect.max.y - FOOTER_HEIGHT).max(right_rect.min.y)
-        } else {
-            right_rect.max.y
-        };
-
-        let content_rect = egui::Rect::from_min_max(
-            right_rect.min,
-            egui::pos2(right_rect.max.x, footer_top),
-        );
-        let footer_rect = egui::Rect::from_min_max(
-            egui::pos2(right_rect.min.x, footer_top),
-            right_rect.max,
-        );
+        let content_rect = right_rect;
 
         if let Some(selected_id) = app.selected_enum_def {
             if let Some(enum_def) = enums.iter().find(|e| e.id == selected_id).cloned() {
@@ -1193,45 +1156,10 @@ fn render_enum_window_contents(app: &mut ShellApp, ui: &mut Ui, t: &Tokens) {
                         }
                     }
 
-                    // Ghost row for table value dragging
-                    if let Some(drag_idx) = state.dragging_val_idx {
+                    // Live-reorder value row in the list while dragging (no ghost area).
+                    if let Some(from) = state.dragging_val_idx {
                         ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
-                        if let Some(dragged_val) = enum_def.values.get(drag_idx) {
-                            if let Some(pos) = ui.input(|i| i.pointer.hover_pos().or_else(|| i.pointer.interact_pos())) {
-                                let ghost_pos = pos - state.grab_val_offset;
-                                egui::Area::new(Id::new("val_row_drag_ghost"))
-                                    .order(egui::Order::Tooltip)
-                                    .fixed_pos(ghost_pos)
-                                    .interactable(false)
-                                    .show(ui.ctx(), |ui| {
-                                        Frame::new()
-                                            .fill(t.panel)
-                                            .stroke(Stroke::new(1.5, t.accent))
-                                            .shadow(egui::epaint::Shadow {
-                                                offset: [0, 4],
-                                                blur: 10,
-                                                spread: 1,
-                                                color: Color32::from_black_alpha(140),
-                                            })
-                                            .corner_radius(CornerRadius::same(4))
-                                            .inner_margin(Margin::symmetric(12, 6))
-                                            .show(ui, |ui| {
-                                                ui.horizontal(|ui| {
-                                                    ui.label(Icon::Drag.rich(ui.ctx(), 13.0, t.accent_ink));
-                                                    ui.label(RichText::new(&dragged_val.id).strong().color(t.ink_strong));
-                                                    ui.label(RichText::new(format!("({})", dragged_val.name)).color(t.muted));
-                                                });
-                                            });
-                                    });
-                            }
-                        }
-                    }
-
-                    if ui.input(|i| i.pointer.any_released()) {
-                        if let (Some(from), Some(to)) = (
-                            state.dragging_val_idx.take(),
-                            state.drag_target_val_idx.take(),
-                        ) {
+                        if let Some(to) = state.drag_target_val_idx {
                             if from != to
                                 && from < enum_def.values.len()
                                 && to < enum_def.values.len()
@@ -1241,75 +1169,17 @@ fn render_enum_window_contents(app: &mut ShellApp, ui: &mut Ui, t: &Tokens) {
                                 let moved = new_order.remove(from);
                                 new_order.insert(to, moved);
                                 pending_value_reorder = Some(new_order);
+                                state.dragging_val_idx = Some(to);
                             }
                         }
                     }
+
+                    if ui.input(|i| i.pointer.any_released()) {
+                        state.dragging_val_idx = None;
+                        state.drag_target_val_idx = None;
+                    }
                 });
 
-                // ------------------------------------------
-                // FOOTER BAR (fixed at bottom of right panel). The footer
-                // describes the definition, so it belongs to ENUM DEF only.
-                // ------------------------------------------
-                if sections.footer {
-                ui.painter().rect_filled(footer_rect, CornerRadius::ZERO, t.panel);
-                ui.painter().hline(footer_rect.x_range(), footer_rect.top(), t.hairline());
-
-                ui.scope_builder(egui::UiBuilder::new().max_rect(footer_rect), |ui| {
-                    ui.horizontal_centered(|ui| {
-                        ui.add_space(8.0);
-                        ui.label(
-                            RichText::new(format!(
-                                "ID: EnumDefId({}) • Used by {} Entity Def(s) & {} Field(s)",
-                                selected_id.0, entity_count, field_count
-                            ))
-                            .size(11.5)
-                            .color(t.muted),
-                        );
-
-                        ui.with_layout(
-                            egui::Layout::right_to_left(egui::Align::Center),
-                            |ui| {
-                                ui.add_space(8.0);
-                                let save_btn = ui.add(
-                                    egui::Button::new(
-                                        RichText::new("Save Enum Def")
-                                            .size(12.0)
-                                            .strong()
-                                            .color(t.invert_fg),
-                                    )
-                                    .fill(t.accent)
-                                    .corner_radius(CornerRadius::same(3))
-                                    .min_size(egui::vec2(100.0, 26.0)),
-                                );
-                                if save_btn.clicked() {
-                                    app.status_message =
-                                        format!("Saved enum '{}'", enum_def.name);
-                                }
-
-                                ui.add_space(6.0);
-
-                                let revert_btn = ui.add(
-                                    egui::Button::new(
-                                        RichText::new("Revert")
-                                            .size(12.0)
-                                            .color(t.ink),
-                                    )
-                                    .fill(Color32::TRANSPARENT)
-                                    .stroke(Stroke::new(1.0, t.line_strong))
-                                    .corner_radius(CornerRadius::same(3))
-                                    .min_size(egui::vec2(60.0, 26.0)),
-                                );
-                                if revert_btn.clicked() {
-                                    app.status_message = format!(
-                                        "Reverted changes for '{}'",
-                                        enum_def.name
-                                    );
-                                }
-                            },
-                        );
-                    });
-                });
-                }
             }
         } else {
             ui.scope_builder(egui::UiBuilder::new().max_rect(content_rect), |ui| {
@@ -1321,6 +1191,8 @@ fn render_enum_window_contents(app: &mut ShellApp, ui: &mut Ui, t: &Tokens) {
         }
 
         ui.allocate_rect(right_rect, egui::Sense::hover());
+            },
+        );
     });
 
     // Execute state mutations after render loop finishes
@@ -1369,6 +1241,12 @@ fn render_enum_window_contents(app: &mut ShellApp, ui: &mut Ui, t: &Tokens) {
                 val.tile = tile_ref;
                 app.execute_command(Box::new(UpdateEnumValueCommand::new(selected_id, val)));
             }
+        }
+    }
+
+    if app.is_dirty() {
+        if let Some(path) = app.project_path.clone() {
+            let _ = app.save_project_to_path(&path);
         }
     }
 
