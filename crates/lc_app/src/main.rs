@@ -5,10 +5,32 @@ struct LevelCraftApp {
     shell: ShellApp,
     /// `Context::set_fonts` only takes effect on the next frame.
     fonts_ready: bool,
+    /// Whether persisted window maximize state has been applied on startup.
+    window_state_restored: bool,
+    /// Last observed maximized state to avoid redundant persistence writes.
+    last_maximized: Option<bool>,
 }
 
 impl eframe::App for LevelCraftApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let max_id = egui::Id::new("app_window_maximized");
+        if !self.window_state_restored {
+            self.window_state_restored = true;
+            if let Some(was_max) = ui.ctx().data_mut(|d| d.get_persisted::<bool>(max_id)) {
+                self.last_maximized = Some(was_max);
+                if was_max {
+                    ui.ctx()
+                        .send_viewport_cmd(egui::ViewportCommand::Maximized(true));
+                }
+            }
+        } else {
+            let is_max = ui.input(|i| i.viewport().maximized.unwrap_or(false));
+            if self.last_maximized != Some(is_max) {
+                self.last_maximized = Some(is_max);
+                ui.ctx().data_mut(|d| d.insert_persisted(max_id, is_max));
+            }
+        }
+
         if !self.fonts_ready {
             self.fonts_ready = true;
             // Fonts installed at startup become active on the next frame.
@@ -86,6 +108,8 @@ fn main() -> eframe::Result {
             Ok(Box::new(LevelCraftApp {
                 shell,
                 fonts_ready: false,
+                window_state_restored: false,
+                last_maximized: None,
             }))
         }),
     )
