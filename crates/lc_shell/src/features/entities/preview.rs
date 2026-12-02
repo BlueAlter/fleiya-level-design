@@ -50,10 +50,36 @@ pub fn render_entity_live_preview(
     height: f32,
 ) {
     let avail_w = ui.available_width().max(120.0);
-    let (rect, _) = ui.allocate_exact_size(vec2(avail_w, height), Sense::hover());
+    let (rect, resp) = ui.allocate_exact_size(vec2(avail_w, height), Sense::click_and_drag());
 
     if !ui.is_rect_visible(rect) {
         return;
+    }
+
+    let zoom_id = egui::Id::new(("entity_live_preview_zoom", def.id));
+    let pan_id = egui::Id::new(("entity_live_preview_pan", def.id));
+    let mut zoom = ui
+        .ctx()
+        .data_mut(|d| d.get_persisted::<f32>(zoom_id))
+        .unwrap_or(1.0)
+        .clamp(0.25, 6.0);
+    let mut pan = ui
+        .ctx()
+        .data_mut(|d| d.get_temp::<egui::Vec2>(pan_id))
+        .unwrap_or(egui::Vec2::ZERO);
+
+    if resp.hovered() {
+        let scroll_y = ui.input(|i| i.smooth_scroll_delta.y);
+        if scroll_y != 0.0 {
+            zoom = (zoom * (1.0 + scroll_y * 0.0025)).clamp(0.25, 6.0);
+        }
+    }
+    if resp.dragged() {
+        pan += resp.drag_delta();
+    }
+    if resp.double_clicked() {
+        zoom = 1.0;
+        pan = egui::Vec2::ZERO;
     }
 
     let painter = ui.painter().with_clip_rect(rect);
@@ -93,9 +119,10 @@ pub fn render_entity_live_preview(
         }
     }
 
-    let scale = (max_w / extent_w).min(max_h / extent_h).clamp(0.45, 3.5);
+    let base_scale = (max_w / extent_w).min(max_h / extent_h).clamp(0.45, 3.5);
+    let scale = base_scale * zoom;
     let draw_size = vec2(ent_w * scale, ent_h * scale);
-    let ent_rect = Rect::from_center_size(rect.center(), draw_size);
+    let ent_rect = Rect::from_center_size(rect.center() + pan, draw_size);
 
     let smart_rgba = def.smart_color(sample_values, &app.project.defs.enums);
     let base_color =
@@ -264,6 +291,63 @@ pub fn render_entity_live_preview(
         sample_values,
         base_color,
     );
+
+    // Overlay zoom controls in top-right corner of preview canvas
+    let controls_w = 88.0;
+    let controls_h = 20.0;
+    let controls_rect = Rect::from_min_size(
+        pos2(rect.max.x - controls_w - 4.0, rect.min.y + 4.0),
+        vec2(controls_w, controls_h),
+    );
+    let mut ctrl_ui = ui.new_child(egui::UiBuilder::new().max_rect(controls_rect));
+    ctrl_ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 2.0;
+        ui.spacing_mut().button_padding = vec2(4.0, 2.0);
+        if ui
+            .add_sized(
+                [20.0, controls_h],
+                egui::Button::new(egui::RichText::new("-").size(11.0).color(t.ink_strong))
+                    .corner_radius(CornerRadius::ZERO),
+            )
+            .on_hover_text("Zoom Out")
+            .clicked()
+        {
+            zoom = (zoom / 1.25).clamp(0.25, 6.0);
+        }
+        if ui
+            .add_sized(
+                [42.0, controls_h],
+                egui::Button::new(
+                    egui::RichText::new(format!("{:.0}%", zoom * 100.0))
+                        .size(10.0)
+                        .monospace()
+                        .color(t.muted),
+                )
+                .corner_radius(CornerRadius::ZERO),
+            )
+            .on_hover_text("Reset Zoom & Pan")
+            .clicked()
+        {
+            zoom = 1.0;
+            pan = egui::Vec2::ZERO;
+        }
+        if ui
+            .add_sized(
+                [20.0, controls_h],
+                egui::Button::new(egui::RichText::new("+").size(11.0).color(t.ink_strong))
+                    .corner_radius(CornerRadius::ZERO),
+            )
+            .on_hover_text("Zoom In")
+            .clicked()
+        {
+            zoom = (zoom * 1.25).clamp(0.25, 6.0);
+        }
+    });
+
+    ui.ctx().data_mut(|d| {
+        d.insert_persisted(zoom_id, zoom);
+        d.insert_temp(pan_id, pan);
+    });
 }
 
 #[allow(clippy::too_many_arguments)]

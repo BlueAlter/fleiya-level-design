@@ -56,15 +56,15 @@ pub fn render_right_preview_panel(
                         ui.set_width(inner_w);
                         ui.set_max_width(inner_w);
 
+                        render_entity_live_preview(app, ui, t, def, &samples, 152.0);
+                        ui.add_space(8.0);
+
                         ScrollArea::vertical()
                             .id_salt(("entity_preview_scroll", def.id))
                             .auto_shrink([false, false])
                             .show(ui, |ui| {
                                 ui.set_width(inner_w);
                                 ui.set_max_width(inner_w);
-
-                                render_entity_live_preview(app, ui, t, def, &samples, 152.0);
-                                ui.add_space(8.0);
 
                                 ui.label(
                                     RichText::new(format!(
