@@ -68,10 +68,10 @@ fn render_delete_confirmation_modal(app: &mut ShellApp, ctx: &egui::Context, t: 
     let mut confirmed = false;
     let mut cancelled = esc_pressed;
 
-    let modal_rect = ctx.data(|d| d.get_temp::<egui::Rect>(Id::new("delete_modal_rect")));
+    let modal_rect = ctx.data(|d| d.get_temp::<egui::Rect>(Id::unique("delete_modal_rect")));
 
     // Dimmed modal backdrop: clicking outside cancels
-    egui::Area::new(Id::new("delete_modal_backdrop"))
+    egui::Area::new(Id::unique("delete_modal_backdrop"))
         .order(egui::Order::Foreground)
         .fixed_pos(egui::Pos2::ZERO)
         .show(ctx, |ui| {
@@ -101,7 +101,7 @@ fn render_delete_confirmation_modal(app: &mut ShellApp, ctx: &egui::Context, t: 
     }
 
     // Centered modal dialog window
-    let dialog_area_resp = egui::Area::new(Id::new("delete_modal_dialog"))
+    let dialog_area_resp = egui::Area::new(Id::unique("delete_modal_dialog"))
         .order(egui::Order::Foreground)
         .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
         .show(ctx, |ui| {
@@ -183,7 +183,12 @@ fn render_delete_confirmation_modal(app: &mut ShellApp, ctx: &egui::Context, t: 
                 })
         });
 
-    ctx.data_mut(|d| d.insert_temp(Id::new("delete_modal_rect"), dialog_area_resp.response.rect));
+    ctx.data_mut(|d| {
+        d.insert_temp(
+            Id::unique("delete_modal_rect"),
+            dialog_area_resp.response.rect,
+        )
+    });
 
     if cancelled {
         app.pending_enum_delete = None;
@@ -216,7 +221,7 @@ pub fn render_enum_window(app: &mut ShellApp, ctx: &egui::Context) {
         let t = Tokens::get(ctx);
 
         egui::Window::new("Enum Definitions")
-            .id(Id::new("floating_enum_definitions_window"))
+            .id(Id::unique("floating_enum_definitions_window"))
             .open(&mut open)
             .default_pos([80.0, 32.0])
             .fixed_size([980.0, 680.0])
@@ -238,7 +243,7 @@ pub fn render_enum_window(app: &mut ShellApp, ctx: &egui::Context) {
 fn render_enum_window_contents(app: &mut ShellApp, ui: &mut Ui, t: &Tokens) {
     ui.set_min_size(egui::vec2(940.0, 620.0));
 
-    let state_id = Id::new("enum_window_transient_state");
+    let state_id = Id::unique("enum_window_transient_state");
     let mut state = ui
         .ctx()
         .data_mut(|d| d.get_temp::<EnumWindowState>(state_id).unwrap_or_default());
@@ -559,7 +564,7 @@ fn render_enum_window_contents(app: &mut ShellApp, ui: &mut Ui, t: &Tokens) {
                     if let Some(dragged_enum) = filtered.get(drag_idx) {
                         if let Some(pos) = ui.input(|i| i.pointer.hover_pos().or_else(|| i.pointer.interact_pos())) {
                             let ghost_pos = pos - state.grab_enum_offset;
-                            egui::Area::new(Id::new("enum_card_drag_ghost"))
+                            egui::Area::new(Id::unique("enum_card_drag_ghost"))
                                 .order(egui::Order::Tooltip)
                                 .fixed_pos(ghost_pos)
                                 .interactable(false)
@@ -1199,7 +1204,7 @@ fn render_enum_window_contents(app: &mut ShellApp, ui: &mut Ui, t: &Tokens) {
                         if let Some(dragged_val) = enum_def.values.get(drag_idx) {
                             if let Some(pos) = ui.input(|i| i.pointer.hover_pos().or_else(|| i.pointer.interact_pos())) {
                                 let ghost_pos = pos - state.grab_val_offset;
-                                egui::Area::new(Id::new("val_row_drag_ghost"))
+                                egui::Area::new(Id::unique("val_row_drag_ghost"))
                                     .order(egui::Order::Tooltip)
                                     .fixed_pos(ghost_pos)
                                     .interactable(false)

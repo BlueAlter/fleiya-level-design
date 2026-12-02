@@ -11,6 +11,8 @@
 
 #![forbid(unsafe_code)]
 
+extern crate craft_ui_contract as craft_ui;
+
 pub mod features;
 pub mod shared;
 

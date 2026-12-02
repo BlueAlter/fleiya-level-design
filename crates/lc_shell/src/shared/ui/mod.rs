@@ -1,5 +1,7 @@
 pub mod atlas_canvas;
 pub mod context_menu;
+pub mod craft_runtime;
+pub mod craft_workspace;
 pub mod def_workspace;
 pub mod drag_list;
 pub mod icon_button;

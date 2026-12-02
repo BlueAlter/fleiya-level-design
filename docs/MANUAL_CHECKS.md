@@ -247,3 +247,10 @@ Headless Xvfb screenshots inspected at `/tmp/opencode/dock_reexpanded.png`,
 - [ ] Clicking ENUM DEF / DOCUMENT (in the enum mode and the floating enum window) never moves or resizes either tab; the strip stays put while the active border and fill swap.
 - [ ] Both tabs render with the same font size and weight; only the active one uses the accent border/fill and accent text colour.
 - [ ] Hovering a tab shows the pointing-hand cursor and clicking switches the active tab.
+
+## Enum Workspace (`craft-ui` Panels & Drag-to-Reorder)
+- [ ] Left panel splitter (`SplitArea`) resizes cleanly between Enum Definitions list and Enum detail panel without clipping or jitter.
+- [ ] Left panel Enum Definitions `List` supports pointer drag-to-reorder (including 1-row downward drags), kebab menu / right-click context menu (Duplicate / Delete), and renders color-strip thumbnails + value counts.
+- [ ] `ENUM DEF` / `DOCUMENT` `TabStrip` switches views cleanly without shifting layout geometry, and `ENUM VALUES` collapsible `Section` expands/collapses smoothly.
+- [ ] Enum Values `List` supports pointer drag-to-reorder via the six-dot handle and keyboard `Alt+ArrowUp` / `Alt+ArrowDown` when a row is focused/selected.
+- [ ] Each Enum Value row aligns `[six-dot handle] [tile well] [color swatch] [identifier field with colored border] [trash button]` cleanly, opens `TilePicker` on tile-well click, clears tile on tile-well right-click, and opens the anchored `Popover` color picker on swatch click.

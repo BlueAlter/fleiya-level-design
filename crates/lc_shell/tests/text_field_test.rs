@@ -100,7 +100,7 @@ fn test_text_field_width_and_height_contracts() {
         // Total row width 934 + 68 = 1002 gives a flex body slot of exactly 934.
         ui.scope(|ui| {
             ui.set_width(1002.0);
-            let spec = ReorderRowSpec::new(Id::new("row_test_934"), "Test Row");
+            let spec = ReorderRowSpec::new(Id::unique("row_test_934"), "Test Row");
             reorder_row(ui, spec, &[Slot::Flex], |ui, body| {
                 body.slot(ui, 0, |ui| {
                     let res_slot = text_field(ui, &mut val_slot, FieldStyle::default());

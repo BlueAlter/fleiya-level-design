@@ -32,7 +32,7 @@ const TAB_RADIUS: u8 = 2;
 ///
 /// Exposed so tests can measure individual tab rects across frames.
 pub fn sub_tab_id(ui: &Ui, index: usize) -> Id {
-    ui.id().with(("sub_tab", index))
+    ui.scope_id().with(("sub_tab", index))
 }
 
 /// Draws a strip of sub-tabs and returns `true` when the user picked another tab.
@@ -40,7 +40,7 @@ pub fn sub_tab_id(ui: &Ui, index: usize) -> Id {
 /// All tabs always use the same padding, stroke width and font; only the colors
 /// depend on the active index, so switching tabs cannot move or resize anything.
 pub fn sub_tabs(ui: &mut Ui, t: &Tokens, active: &mut usize, labels: &[&str]) -> bool {
-    let base_id = ui.id();
+    let base_id = ui.scope_id();
     let mut changed = false;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;

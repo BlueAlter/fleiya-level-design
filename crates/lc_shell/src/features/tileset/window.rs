@@ -21,7 +21,7 @@ pub fn render_tileset_window(app: &mut ShellApp, ctx: &egui::Context) {
     let t = Tokens::get(ctx);
 
     egui::Window::new("Tileset Definitions")
-        .id(Id::new("floating_tileset_definitions_window"))
+        .id(Id::unique("floating_tileset_definitions_window"))
         .open(&mut open)
         .default_size([580.0, 560.0])
         .min_size([420.0, 360.0])

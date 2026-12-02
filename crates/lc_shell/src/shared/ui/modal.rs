@@ -170,14 +170,14 @@ pub fn resolve_modal_action<ButtonId: Clone>(
 /// Outside clicks are absorbed and do NOT close the modal.
 pub fn modal<ButtonId, F>(
     ctx: &Context,
-    id: impl egui::AsId,
+    id: impl egui::AsIdSalt,
     spec: ModalSpec<'_, ButtonId, F>,
 ) -> Option<ButtonId>
 where
     ButtonId: Clone + PartialEq + 'static,
     F: FnOnce(&mut Ui),
 {
-    let base_id = Id::new(id);
+    let base_id = Id::unique(id);
     let mut clicked_button = None;
 
     // 1. Scrim overlay: covers the entire screen, blocks clicks underneath.

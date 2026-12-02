@@ -351,7 +351,7 @@ const FONTS_INSTALLED: &str = "lc_canvas_fonts_installed";
 
 fn has_custom_fonts(ctx: &egui::Context) -> bool {
     ctx.data(|d| {
-        d.get_temp::<bool>(Id::new(FONTS_INSTALLED))
+        d.get_temp::<bool>(Id::unique(FONTS_INSTALLED))
             .unwrap_or(false)
     })
 }
@@ -412,7 +412,7 @@ pub fn install_fonts(ctx: &egui::Context) {
     // Phosphor supplies editor icons. `add_to_fonts` registers the "phosphor"
     // family and makes it a proportional fallback; the loop below also appends
     // it to every text family so inline icons resolve in HUD/mono labels.
-    egui_phosphor::add_to_fonts(&mut fonts, egui_phosphor::Variant::Regular);
+    crate::phosphor::add_to_fonts(&mut fonts);
 
     let faces: [Face<'_>; 7] = [
         (
@@ -472,7 +472,7 @@ pub fn install_fonts(ctx: &egui::Context) {
     }
 
     ctx.set_fonts(fonts);
-    ctx.data_mut(|d| d.insert_temp(Id::new(FONTS_INSTALLED), true));
+    ctx.data_mut(|d| d.insert_temp(Id::unique(FONTS_INSTALLED), true));
 }
 
 #[cfg(test)]

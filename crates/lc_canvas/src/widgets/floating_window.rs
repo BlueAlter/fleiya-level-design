@@ -88,7 +88,7 @@ pub fn floating_window<R>(
     let approx_size = vec2(width, if state.collapsed { 28.0 } else { 180.0 });
     let pos = state.resolve_pos(parent_rect, approx_size);
 
-    let area_id = Id::new("floating_window").with(id_source);
+    let area_id = Id::unique("floating_window").with(id_source);
     let mut inner_result = None;
 
     let area_response = egui::Area::new(area_id)

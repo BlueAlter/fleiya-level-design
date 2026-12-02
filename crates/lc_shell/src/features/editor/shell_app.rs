@@ -569,6 +569,12 @@ impl ShellApp {
     pub fn set_theme(&mut self, ctx: &egui::Context, choice: ThemeChoice) {
         self.theme_choice = choice;
         theme::apply(ctx, choice);
+        let dark_mode = match choice {
+            ThemeChoice::Dark => true,
+            ThemeChoice::Light => false,
+            ThemeChoice::System => matches!(ctx.theme(), egui::Theme::Dark),
+        };
+        crate::shared::ui::craft_runtime::sync_craft_theme(ctx, dark_mode);
     }
 
     /// Saves the active project to the given directory path using `lc_io`.
@@ -1078,7 +1084,7 @@ impl ShellApp {
 
         let dock_style = crate::features::editor::dock_style::style(&theme::Tokens::get(ui.ctx()));
         DockArea::new(&mut self.dock_state)
-            .id(Id::new("central_document_dock_area"))
+            .id(Id::unique("central_document_dock_area"))
             .style(dock_style)
             .show_inside(ui, &mut tab_viewer);
 

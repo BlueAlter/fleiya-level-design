@@ -32,7 +32,7 @@ impl<'a> TabViewer for DocTabViewer<'a> {
     type Tab = DocKind;
 
     fn id(&mut self, tab: &mut Self::Tab) -> Id {
-        Id::new(tab)
+        Id::unique(tab)
     }
 
     fn title(&mut self, tab: &mut Self::Tab) -> WidgetText {

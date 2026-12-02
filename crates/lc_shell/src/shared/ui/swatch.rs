@@ -41,7 +41,7 @@ impl TileIconData {
 /// Renders a square 1:1 color swatch button that toggles an anchored color picker popup.
 ///
 /// Bypasses `button_padding` using `allocate_exact_size` matching [`ICON_BUTTON_SIZE_FORM`].
-pub fn color_swatch(ui: &mut Ui, id: impl egui::AsId, color: &mut Color32) -> Response {
+pub fn color_swatch(ui: &mut Ui, id: impl egui::AsIdSalt, color: &mut Color32) -> Response {
     let t = Tokens::get(ui.ctx());
     let (rect, resp) = ui.allocate_exact_size(
         vec2(ICON_BUTTON_SIZE_FORM, ICON_BUTTON_SIZE_FORM),
@@ -68,7 +68,7 @@ pub fn color_swatch(ui: &mut Ui, id: impl egui::AsId, color: &mut Color32) -> Re
 
     // Anchored color picker popup
     egui::Popup::from_toggle_button_response(&resp)
-        .id(egui::Id::new(id).with("color_picker_popup"))
+        .id(egui::Id::unique(id).with("color_picker_popup"))
         .show(|ui| {
             ui.spacing_mut().slider_width = 180.0;
             let mut c = *color;

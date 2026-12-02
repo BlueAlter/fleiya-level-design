@@ -322,7 +322,7 @@ impl TilePicker {
         let popup_rect = Rect::from_min_size(popup_min, popup_size);
 
         // 3. Subtle dark backdrop behind modal (Order::Foreground)
-        egui::Area::new(Id::new("tile_picker_backdrop"))
+        egui::Area::new(Id::unique("tile_picker_backdrop"))
             .order(Order::Foreground)
             .fixed_pos(Pos2::ZERO)
             .show(ctx, |ui| {
@@ -353,7 +353,7 @@ impl TilePicker {
         let mut event = TilePickerEvent::None;
 
         // 4. Modal Window with enforced fixed size
-        egui::Area::new(Id::new("tile_picker_window"))
+        egui::Area::new(Id::unique("tile_picker_window"))
             .order(Order::Foreground)
             .fixed_pos(popup_min)
             .show(ctx, |ui| {

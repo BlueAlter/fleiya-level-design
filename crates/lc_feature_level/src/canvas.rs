@@ -240,7 +240,7 @@ fn render_canvas_toolbar(
     let t = Tokens::get(ui.ctx());
     let toolbar_pos = canvas_rect.min + vec2(12.0, 12.0);
 
-    egui::Area::new(ui.id().with("canvas_toolbar"))
+    egui::Area::new(ui.scope_id().with("canvas_toolbar"))
         .order(egui::Order::Middle)
         .fixed_pos(toolbar_pos)
         .show(ui.ctx(), |ui| {

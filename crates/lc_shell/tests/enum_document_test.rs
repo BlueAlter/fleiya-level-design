@@ -67,7 +67,7 @@ fn render_tab(active_sub_tab: usize) -> Rendered {
         active_sub_tab,
         ..Default::default()
     };
-    ctx.data_mut(|data| data.insert_temp(Id::new(STATE_ID), state));
+    ctx.data_mut(|data| data.insert_temp(Id::unique(STATE_ID), state));
 
     let mut output = ctx.run_ui(RawInput::default(), |ui| {
         app.ui(ui);

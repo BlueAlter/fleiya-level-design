@@ -55,9 +55,9 @@ pub struct ListItem {
 
 impl ListItem {
     /// Creates a new [`ListItem`] with a single flexible body slot.
-    pub fn new(id: impl egui::AsId, ghost: GhostPreview) -> Self {
+    pub fn new(id: impl egui::AsIdSalt, ghost: GhostPreview) -> Self {
         Self {
-            id: Id::new(id),
+            id: Id::unique(id),
             ghost,
             slots: vec![RowSlot::Flex],
             deletable: true,
@@ -234,7 +234,7 @@ where
 
             state.show_ghost_card(
                 ui,
-                Id::new("reorder_list_ghost_card"),
+                Id::unique("reorder_list_ghost_card"),
                 card_w,
                 ghost_style,
                 |ui, _from, rect| {

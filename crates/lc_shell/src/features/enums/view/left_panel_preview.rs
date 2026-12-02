@@ -22,7 +22,7 @@ pub fn render_card_drag_preview(
     card_w: f32,
 ) {
     ui.ctx().set_cursor_icon(CursorIcon::Grabbing);
-    Area::new(Id::new("enum_card_drag_preview"))
+    Area::new(Id::unique("enum_card_drag_preview"))
         .order(Order::Tooltip)
         .fixed_pos(ghost_pos)
         .interactable(false)

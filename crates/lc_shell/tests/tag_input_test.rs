@@ -45,14 +45,14 @@ impl Harness {
             },
             |ui| {
                 // A "panel" widget living on the background layer, underneath everything.
-                let btn = ui.interact(self.button_rect, Id::new("panel_button"), Sense::click());
+                let btn = ui.interact(self.button_rect, Id::unique("panel_button"), Sense::click());
                 if btn.clicked() {
                     self.button_clicks += 1;
                 }
                 let focus_now = std::mem::take(&mut self.focus_now);
                 result = tag_text_input(
                     ui.ctx(),
-                    Id::new("tag_field"),
+                    Id::unique("tag_field"),
                     slot(),
                     &mut self.text,
                     "Tag name...",
