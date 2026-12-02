@@ -105,6 +105,34 @@ pub fn render_values(app: &mut ShellApp, ui: &mut Ui, state: &mut EnumViewState,
                         let (ph_rect, _) =
                             ui.allocate_exact_size(vec2(row_w, ph_h), Sense::hover());
                         paint_placeholder(ui.painter(), ph_rect, &drag_theme);
+                        if let Some(drag_idx) = state.value_drag.dragging_index() {
+                            if let Some(dragged_val) = app.enum_draft[enum_idx].values.get(drag_idx) {
+                                let ghost_fg = t.ink_strong.gamma_multiply(0.45);
+                                let badge_color = Color32::from_rgba_unmultiplied(
+                                    dragged_val.color[0],
+                                    dragged_val.color[1],
+                                    dragged_val.color[2],
+                                    dragged_val.color[3],
+                                )
+                                .gamma_multiply(0.45);
+                                let swatch_rect = egui::Rect::from_min_size(
+                                    egui::pos2(ph_rect.min.x + 28.0, ph_rect.center().y - 7.0),
+                                    vec2(14.0, 14.0),
+                                );
+                                ui.painter().rect_filled(
+                                    swatch_rect,
+                                    egui::CornerRadius::same(2),
+                                    badge_color,
+                                );
+                                ui.painter().text(
+                                    egui::pos2(swatch_rect.max.x + 10.0, ph_rect.center().y),
+                                    egui::Align2::LEFT_CENTER,
+                                    &dragged_val.name,
+                                    egui::FontId::proportional(13.0),
+                                    ghost_fg,
+                                );
+                            }
+                        }
                         val_row_rects.push(ph_rect);
                         ui.add_space(ROW_LAYOUT_VALUES.row_gap);
                         continue;
