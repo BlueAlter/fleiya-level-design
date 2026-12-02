@@ -191,7 +191,7 @@ pub fn render_custom_data_card(
                             changed = true;
                         }
 
-                        if button(ui, "+ Add item", ButtonKind::Ghost, true).clicked() {
+                        if button(ui, "+ Add", ButtonKind::Secondary, true).clicked() {
                             elems.push(default_value_for_type(inner));
                             changed = true;
                         }
@@ -345,24 +345,30 @@ fn render_single_value_editor(
                     .iter()
                     .find(|e| e.id == *enum_id)
                     .map(|e| e.name.as_str())
-                    .unwrap_or("(Enum)");
-                egui::ComboBox::from_id_salt(id_hash.with("def"))
-                    .selected_text(enum_name)
-                    .width(half)
-                    .height(CONTROL_H)
-                    .show_ui(ui, |ui| {
-                        for e in &project.defs.enums {
-                            if ui.selectable_label(*enum_id == e.id, &e.name).clicked() {
-                                *enum_id = e.id;
-                                *val = e
-                                    .values
-                                    .first()
-                                    .map(|v| v.id.clone())
-                                    .unwrap_or_default();
-                                changed = true;
+                    .unwrap_or("Pick Enum");
+                ui.allocate_ui(egui::vec2(half, CONTROL_H), |ui| {
+                    ui.menu_button(
+                        RichText::new(enum_name).size(11.5).color(t.accent_ink),
+                        |ui| {
+                            if project.defs.enums.is_empty() {
+                                ui.label(RichText::new("No enums defined").color(t.muted));
+                            } else {
+                                for e in &project.defs.enums {
+                                    if ui.selectable_label(*enum_id == e.id, &e.name).clicked() {
+                                        *enum_id = e.id;
+                                        *val = e
+                                            .values
+                                            .first()
+                                            .map(|v| v.id.clone())
+                                            .unwrap_or_default();
+                                        changed = true;
+                                        ui.close();
+                                    }
+                                }
                             }
-                        }
-                    });
+                        },
+                    );
+                });
 
                 let values: Vec<String> = project
                     .defs
