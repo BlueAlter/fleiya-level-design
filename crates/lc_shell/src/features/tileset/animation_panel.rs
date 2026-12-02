@@ -1,9 +1,7 @@
 //! Right panel content for managing tile animations (anchors and frames).
 
-use std::cell::RefCell;
-
 use egui::{
-    vec2, Align, Align2, CornerRadius, CursorIcon, FontId, Margin, Pos2, Rect, RichText,
+    vec2, Align, Align2, CornerRadius, CursorIcon, FontId, Frame, Margin, Pos2, Rect, RichText,
     ScrollArea, Sense, Stroke, StrokeKind, Ui,
 };
 use lc_canvas::icons::Icon;
@@ -23,9 +21,8 @@ use super::state::TilesetViewState;
 use crate::shared::ui::drag_list::{draw_drag_handle, paint_placeholder, DragOutcome, DragTheme};
 use crate::shared::ui::icon_button::{icon_button, IconButtonStyle};
 use crate::shared::ui::reorder::{reorder_item, Slot as DragSlot};
-use crate::shared::ui::split_panel::{PanelSide, SidePanelShell};
 
-/// Renders the resizable animation right panel using [`SidePanelShell`].
+/// Renders the resizable animation right panel with separate resizable Anchor and Frame panels.
 pub fn render_animation_panel(
     ui: &mut Ui,
     t: &Tokens,
@@ -44,88 +41,93 @@ pub fn render_animation_panel(
         }
     }
 
-    let state_cell = RefCell::new(state);
-    let cmds_cell = RefCell::new(commands);
+    egui::Panel::right("tileset_animation_panel")
+        .default_size(300.0)
+        .min_size(220.0)
+        .max_size(520.0)
+        .resizable(true)
+        .frame(Frame::new().fill(t.panel))
+        .show(ui, |ui| {
+            let panel_w = ui.available_width();
+            ui.set_max_width(panel_w);
 
-    SidePanelShell::new("tileset_animation_panel", PanelSide::Right)
-        .default_width(300.0)
-        .min_width(220.0)
-        .max_width(520.0)
-        .use_header(true)
-        .use_footer(false)
-        .show(
-            ui,
-            t.panel,
-            t.line,
-            |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(
-                        RichText::new("ANCHOR ANIMATION")
-                            .size(11.5)
-                            .strong()
-                            .color(t.ink_strong),
-                    );
-                    ui.label(
-                        RichText::new(format!("({})", tileset.animations.len()))
-                            .size(10.5)
-                            .color(t.muted),
-                    );
+            // Top Header: ANCHOR ANIMATION
+            Frame::new()
+                .inner_margin(Margin::symmetric(10, 8))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            RichText::new("ANCHOR ANIMATION")
+                                .size(11.5)
+                                .strong()
+                                .color(t.ink_strong),
+                        );
+                        ui.label(
+                            RichText::new(format!("({})", tileset.animations.len()))
+                                .size(10.5)
+                                .color(t.muted),
+                        );
 
-                    ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                        if icon_button(ui, Icon::Add, 20.0, IconButtonStyle::bordered().square())
-                            .on_hover_text("Create new animation from selected tile")
-                            .clicked()
-                        {
-                            let mut st = state_cell.borrow_mut();
-                            let mut cmds = cmds_cell.borrow_mut();
-                            let candidate_id = st
-                                .selected_tile
-                                .or_else(|| (0..256).find(|id| !tileset.animations.contains_key(id)))
-                                .unwrap_or(0);
+                        ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                            if icon_button(ui, Icon::Add, 20.0, IconButtonStyle::bordered().square())
+                                .on_hover_text("Create new animation from selected tile")
+                                .clicked()
+                            {
+                                let candidate_id = state
+                                    .selected_tile
+                                    .or_else(|| {
+                                        (0..256).find(|id| !tileset.animations.contains_key(id))
+                                    })
+                                    .unwrap_or(0);
 
-                            let anim = TileAnimationDef::new(candidate_id);
-                            cmds.push(Box::new(SetTileAnimationCommand::new(tileset.id, anim)));
-                            st.selected_animation_anchor = Some(candidate_id);
-                        }
+                                let anim = TileAnimationDef::new(candidate_id);
+                                commands.push(Box::new(SetTileAnimationCommand::new(
+                                    tileset.id, anim,
+                                )));
+                                state.selected_animation_anchor = Some(candidate_id);
+                            }
+                        });
                     });
                 });
-            },
-            |ui| {
-                let mut st = state_cell.borrow_mut();
-                let mut cmds = cmds_cell.borrow_mut();
-                let total_h = ui.available_height();
-                let divider_h = 10.0;
-                let section_h = ((total_h - divider_h) * 0.5).max(110.0);
+            ui.painter().hline(
+                ui.available_rect_before_wrap().x_range(),
+                ui.cursor().min.y,
+                Stroke::new(1.0, t.line),
+            );
 
-                egui::Frame::new()
-                    .inner_margin(Margin::symmetric(0, 4))
-                    .show(ui, |ui| {
-                        let inner_w = ui.available_width();
-                        let inner_section_h = (section_h - 4.0).max(80.0);
+            // Bottom Resizable Panel: FRAME ANIMATION
+            let avail_h = ui.available_height();
+            let max_frames_h = (avail_h - 100.0).max(120.0);
+            let default_frames_h = (avail_h * 0.5).clamp(120.0, max_frames_h);
 
-                        // 1. Top Section: Anchors List
-                        ui.allocate_ui(vec2(inner_w, inner_section_h), |ui| {
-                            ui.set_min_size(vec2(inner_w, inner_section_h));
-                            render_anchors_list(ui, t, tileset, project, assets, *st, *cmds);
-                        });
+            egui::Panel::bottom("tileset_animation_frames_panel")
+                .default_size(default_frames_h)
+                .min_size(120.0)
+                .max_size(max_frames_h)
+                .resizable(true)
+                .frame(Frame::new().fill(t.panel))
+                .show(ui, |ui| {
+                    ui.painter().hline(
+                        ui.max_rect().x_range(),
+                        ui.max_rect().top(),
+                        Stroke::new(1.0, t.line),
+                    );
+                    render_frames_panel(ui, t, tileset, project, assets, state, commands);
+                });
 
-                        ui.add_space(4.0);
-                        ui.painter().hline(
-                            ui.available_rect_before_wrap().x_range(),
-                            ui.cursor().min.y,
-                            Stroke::new(1.0, t.hairline().color),
-                        );
-                        ui.add_space(4.0);
-
-                        // 2. Bottom Section: Frame Animation List for the Selected Anchor
-                        ui.allocate_ui(vec2(inner_w, inner_section_h), |ui| {
-                            ui.set_min_size(vec2(inner_w, inner_section_h));
-                            render_frames_section(ui, t, tileset, project, assets, *st, *cmds);
-                        });
-                    });
-            },
-            |_| {},
-        );
+            // Remaining Top Area: Anchors List
+            egui::CentralPanel::default()
+                .frame(
+                    Frame::new()
+                        .fill(t.panel)
+                        .inner_margin(Margin::symmetric(10, 8)),
+                )
+                .show(ui, |ui| {
+                    ui.set_max_width(ui.available_width());
+                    render_anchors_list(ui, t, tileset, project, assets, state, commands);
+                });
+        });
 }
 
 /// Renders the top anchors list inside the body.
@@ -266,8 +268,70 @@ fn render_anchors_list(
         });
 }
 
-/// Renders the bottom frames section for the currently selected anchor.
-fn render_frames_section(
+/// Renders the bottom resizable frames panel (header + frames list).
+fn render_frames_panel(
+    ui: &mut Ui,
+    t: &Tokens,
+    tileset: &TilesetDef,
+    project: &Project,
+    assets: &dyn AssetService,
+    state: &mut TilesetViewState,
+    commands: &mut Vec<Box<dyn Command>>,
+) {
+    let header_title = match state.selected_animation_anchor {
+        Some(anchor_id) => format!("FRAME ANIMATION (#{})", anchor_id),
+        None => "FRAME ANIMATION".to_string(),
+    };
+
+    Frame::new()
+        .inner_margin(Margin::symmetric(10, 8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new(header_title)
+                        .size(11.5)
+                        .strong()
+                        .color(t.ink_strong),
+                );
+                if let Some(anchor_id) = state.selected_animation_anchor {
+                    if tileset.animations.contains_key(&anchor_id) {
+                        ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                            if icon_button(
+                                ui,
+                                Icon::Add,
+                                20.0,
+                                IconButtonStyle::bordered().square(),
+                            )
+                            .on_hover_text("Add selected tile as frame")
+                            .clicked()
+                            {
+                                let frame_tile = state.selected_tile.unwrap_or(anchor_id);
+                                commands.push(Box::new(AddAnimationFrameCommand::new(
+                                    tileset.id, anchor_id, frame_tile,
+                                )));
+                            }
+                        });
+                    }
+                }
+            });
+        });
+    ui.painter().hline(
+        ui.available_rect_before_wrap().x_range(),
+        ui.cursor().min.y,
+        Stroke::new(1.0, t.line),
+    );
+
+    Frame::new()
+        .inner_margin(Margin::symmetric(10, 8))
+        .show(ui, |ui| {
+            ui.set_max_width(ui.available_width());
+            render_frames_list(ui, t, tileset, project, assets, state, commands);
+        });
+}
+
+/// Renders the frames list inside the bottom frames panel.
+fn render_frames_list(
     ui: &mut Ui,
     t: &Tokens,
     tileset: &TilesetDef,
@@ -278,7 +342,7 @@ fn render_frames_section(
 ) {
     let section_h = ui.available_height();
     let Some(anchor_id) = state.selected_animation_anchor else {
-        let empty_h = (section_h - 32.0).max(60.0);
+        let empty_h = section_h.max(60.0);
         ui.allocate_ui(vec2(ui.available_width(), empty_h), |ui| {
             ui.centered_and_justified(|ui| {
                 ui.label(
@@ -295,31 +359,8 @@ fn render_frames_section(
         return;
     };
 
-    // Header
-    ui.horizontal(|ui| {
-        ui.label(
-            RichText::new(format!("FRAME ANIMATION (#{})", anchor_id))
-                .size(11.0)
-                .strong()
-                .color(t.ink_strong),
-        );
-        ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-            if icon_button(ui, Icon::Add, 20.0, IconButtonStyle::bordered().square())
-                .on_hover_text("Add selected tile as frame")
-                .clicked()
-            {
-                let frame_tile = state.selected_tile.unwrap_or(anchor_id);
-                commands.push(Box::new(AddAnimationFrameCommand::new(
-                    tileset.id, anchor_id, frame_tile,
-                )));
-            }
-        });
-    });
-
-    ui.add_space(4.0);
-
     if anim.frames.is_empty() {
-        let empty_h = (section_h - 32.0).max(60.0);
+        let empty_h = section_h.max(60.0);
         ui.allocate_ui(vec2(ui.available_width(), empty_h), |ui| {
             ui.centered_and_justified(|ui| {
                 ui.vertical_centered(|ui| {
