@@ -110,6 +110,10 @@ pub fn render_atlas_view(
     let active_val_id = app.tileset_view_state.selected_marking_value.clone();
     let is_marking_mode = app.tileset_view_state.active_mode == "Marking";
     let is_animation_mode = app.tileset_view_state.active_mode == "Animation";
+    let show_tile_animations = matches!(
+        app.tileset_view_state.active_sub_tab,
+        super::view::ANIMATION_SUB_TAB | super::view::TILESET_DEF_SUB_TAB
+    );
     let selected_anim_anchor = app.tileset_view_state.selected_animation_anchor;
     let is_anim_playing = app.tileset_view_state.is_animation_playing;
     let anim_start_time = app.tileset_view_state.animation_start_time;
@@ -122,6 +126,7 @@ pub fn render_atlas_view(
         enum_def: enum_def_opt.as_ref(),
         is_marking_mode,
         is_animation_mode,
+        show_tile_animations,
         selected_val_id: active_val_id.as_deref(),
         selected_animation_anchor: selected_anim_anchor,
         is_animation_playing: is_anim_playing,
@@ -181,15 +186,17 @@ pub fn render_atlas_view(
         }
     };
 
-    render_animation_preview_card(
-        ui,
-        t,
-        response.rect,
-        tileset,
-        &app.project,
-        app.assets.as_ref(),
-        &app.tileset_view_state,
-    );
+    if app.tileset_view_state.active_sub_tab == super::view::ANIMATION_SUB_TAB {
+        render_animation_preview_card(
+            ui,
+            t,
+            response.rect,
+            tileset,
+            &app.project,
+            app.assets.as_ref(),
+            &app.tileset_view_state,
+        );
+    }
 
     if !is_frozen && app.tileset_view_state.active_mode == "Collision" {
         let canvas_view = app.tileset_view_state.canvas_state_mut(tileset.id).view;

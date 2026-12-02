@@ -418,11 +418,6 @@ pub fn render_right_panel(
                     });
                 }
             }
-            "Collision" => {
-                super::collision_panel::render_collision_panel(
-                    ui, t, tileset, project, assets, state, commands,
-                );
-            }
             _ => {
                 ui.vertical_centered(|ui| {
                     ui.add_space(20.0);

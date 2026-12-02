@@ -19,6 +19,7 @@ pub struct TileOverlayContext<'a> {
     pub enum_def: Option<&'a EnumDef>,
     pub is_marking_mode: bool,
     pub is_animation_mode: bool,
+    pub show_tile_animations: bool,
     pub selected_val_id: Option<&'a str>,
     pub selected_animation_anchor: Option<u32>,
     pub is_animation_playing: bool,
@@ -42,6 +43,7 @@ impl<'a> TileOverlayContext<'a> {
             enum_def,
             is_marking_mode,
             is_animation_mode: false,
+            show_tile_animations: false,
             selected_val_id,
             selected_animation_anchor: None,
             is_animation_playing: false,
@@ -63,25 +65,27 @@ pub fn render_tile_overlay(
     let t = Tokens::get(ctx);
 
     // 1. Anchor tile animation playback: dynamically swaps anchor tile UV to active frame
-    if let Some(anim) = cx.tileset.animations.get(&tile_id) {
-        let active_frame = if cx.is_animation_playing {
-            let elapsed_ms = cx.animation_start_time.elapsed().as_millis() as u64;
-            anim.active_frame(elapsed_ms)
-        } else {
-            anim.frames.first().copied().unwrap_or(tile_id)
-        };
-
-        if active_frame != tile_id {
-            let tile_ref = TileRef {
-                tileset_id: cx.tileset.id,
-                tile_id: active_frame,
-                flip_x: false,
-                flip_y: false,
+    if cx.show_tile_animations {
+        if let Some(anim) = cx.tileset.animations.get(&tile_id) {
+            let active_frame = if cx.is_animation_playing {
+                let elapsed_ms = cx.animation_start_time.elapsed().as_millis() as u64;
+                anim.active_frame(elapsed_ms)
+            } else {
+                anim.frames.first().copied().unwrap_or(tile_id)
             };
-            paint_tile_thumbnail(painter, ctx, tile_rect, cx.project, cx.assets, &tile_ref);
-        }
-        if cx.is_animation_playing {
-            ctx.request_repaint();
+
+            if active_frame != tile_id {
+                let tile_ref = TileRef {
+                    tileset_id: cx.tileset.id,
+                    tile_id: active_frame,
+                    flip_x: false,
+                    flip_y: false,
+                };
+                paint_tile_thumbnail(painter, ctx, tile_rect, cx.project, cx.assets, &tile_ref);
+            }
+            if cx.is_animation_playing {
+                ctx.request_repaint();
+            }
         }
     }
 

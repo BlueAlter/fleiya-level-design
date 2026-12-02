@@ -181,6 +181,8 @@ pub struct TilesetViewState {
     pub collision_poly_draft: Vec<glam::Vec2>,
     /// Drag-to-reorder state for frames in the Animation right panel.
     pub animation_frame_drag: DragListState,
+    /// Drag-to-reorder state for collision custom properties in the Collision right panel.
+    pub collision_prop_drag: DragListState,
 }
 
 impl std::fmt::Debug for TilesetViewState {
@@ -243,6 +245,7 @@ impl Default for TilesetViewState {
             collision_drag_handle: None,
             collision_poly_draft: Vec::new(),
             animation_frame_drag: DragListState::default(),
+            collision_prop_drag: DragListState::default(),
         }
     }
 }
