@@ -194,12 +194,9 @@ impl SidePanelShell {
                         });
                 }
 
-                egui::CentralPanel::default()
-                    .frame(
-                        egui::Frame::new()
-                            .fill(fill)
-                            .inner_margin(egui::Margin::symmetric(10, 8)),
-                    )
+                egui::Frame::new()
+                    .fill(fill)
+                    .inner_margin(egui::Margin::symmetric(10, 8))
                     .show(ui, |ui| {
                         ui.set_max_width(ui.available_width());
                         body_fn(ui);

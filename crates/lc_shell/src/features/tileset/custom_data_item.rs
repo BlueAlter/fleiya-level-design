@@ -113,7 +113,6 @@ pub fn render_custom_data_card(
         .corner_radius(CornerRadius::same(4))
         .inner_margin(Margin::symmetric(8, 6))
         .show(ui, |ui| {
-            ui.set_width(inner_w);
             ui.set_max_width(inner_w);
             ui.spacing_mut().item_spacing.y = 6.0;
 

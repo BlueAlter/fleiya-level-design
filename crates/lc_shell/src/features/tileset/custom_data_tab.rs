@@ -235,8 +235,7 @@ pub fn render_custom_data_panel(
                     .id_salt(("tileset_custom_data_scroll", tile_id))
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
-                        let avail_w = ui.available_width();
-                        ui.set_min_width(avail_w);
+                        let avail_w = (ui.available_width() - 12.0).max(1.0);
                         ui.set_max_width(avail_w);
                         ui.spacing_mut().item_spacing.y = 6.0;
                         let display_slots = drag.layout(entries.len());
