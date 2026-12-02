@@ -161,6 +161,8 @@ impl SidePanelShell {
             .resizable(true)
             .frame(egui::Frame::new().fill(fill))
             .show(ui, |ui| {
+                let panel_w = ui.available_width();
+                ui.set_max_width(panel_w);
                 if self.use_header {
                     egui::Frame::new()
                         .inner_margin(egui::Margin::symmetric(10, 8))
@@ -199,6 +201,7 @@ impl SidePanelShell {
                             .inner_margin(egui::Margin::symmetric(10, 8)),
                     )
                     .show(ui, |ui| {
+                        ui.set_max_width(ui.available_width());
                         body_fn(ui);
                     });
             });

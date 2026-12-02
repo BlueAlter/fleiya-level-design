@@ -180,7 +180,8 @@ pub fn render_custom_data_card(
                         let drag_theme = DragTheme::from_accent(t.accent);
                         let mut elem_rects = Vec::with_capacity(elems.len());
 
-                        ui.indent(("ts_cd_arr", idx), |ui| {
+                        ui.vertical(|ui| {
+                            ui.set_max_width(inner_w);
                             ui.spacing_mut().item_spacing.y = 4.0;
                             let avail_w = ui.available_width();
                             let display_slots = arr_drag.layout(elems.len());
