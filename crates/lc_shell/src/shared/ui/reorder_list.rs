@@ -160,6 +160,43 @@ where
                 let ph_h = state.row_size().map_or(layout.row_gap.max(32.0), |s| s.y);
                 let (ph_rect, _) = ui.allocate_exact_size(vec2(available_w, ph_h), Sense::hover());
                 paint_placeholder(ui.painter(), ph_rect, &drag_theme);
+                if let Some(drag_idx) = state.dragging_index() {
+                    if let Some(item) = items.get(drag_idx) {
+                        let ghost_fg = t.ink_strong.gamma_multiply(0.45);
+                        let handle_rect =
+                            Rect::from_min_size(ph_rect.min, vec2(layout.handle_w, ph_rect.height()));
+                        draw_drag_handle(ui.painter(), handle_rect, ghost_fg);
+
+                        let mut cur_x = handle_rect.max.x + layout.handle_gap;
+                        if let Some(icon) = item.ghost.icon {
+                            let icon_rect = Rect::from_min_size(
+                                Pos2::new(cur_x, ph_rect.min.y),
+                                vec2(16.0, ph_rect.height()),
+                            );
+                            paint_icon(ui.painter(), icon_rect.center(), icon, 14.0, ghost_fg);
+                            cur_x += 16.0 + layout.slot_gap;
+                        }
+                        if let Some(color) = item.ghost.color {
+                            let badge_rect = Rect::from_min_size(
+                                Pos2::new(cur_x, ph_rect.center().y - 6.0),
+                                vec2(12.0, 12.0),
+                            );
+                            ui.painter().rect_filled(
+                                badge_rect,
+                                CornerRadius::same(2),
+                                color.gamma_multiply(0.45),
+                            );
+                            cur_x += 12.0 + layout.slot_gap;
+                        }
+                        ui.painter().text(
+                            Pos2::new(cur_x, ph_rect.center().y),
+                            egui::Align2::LEFT_CENTER,
+                            &item.ghost.label,
+                            egui::FontId::proportional(13.0),
+                            ghost_fg,
+                        );
+                    }
+                }
                 slot_rects.push(ph_rect);
                 ui.add_space(layout.row_gap);
             }
@@ -234,62 +271,6 @@ where
 
     // Update drag state, target calculations, cursor icon, and autoscroll
     state.update(ui, &slot_rects, &drag_theme);
-
-    // Render follow-cursor ghost card if an item is currently being dragged
-    if let Some(drag_idx) = state.dragging_index() {
-        if let Some(item) = items.get(drag_idx) {
-            let ghost_style =
-                GhostCardStyle::new(t.panel, Stroke::new(1.5, t.accent), CornerRadius::same(4));
-            let card_w = slot_rects.first().map_or(available_w, |r| r.width());
-
-            state.show_ghost_card(
-                ui,
-                Id::new("reorder_list_ghost_card"),
-                card_w,
-                ghost_style,
-                |ui, _from, rect| {
-                    // 1. Drag handle
-                    let handle_rect =
-                        Rect::from_min_size(rect.min, vec2(layout.handle_w, rect.height()));
-                    draw_drag_handle(ui.painter(), handle_rect, t.ink_strong);
-
-                    let body_start_x = handle_rect.max.x + layout.handle_gap;
-                    let mut cur_x = body_start_x;
-
-                    // 2. Ghost preview optional icon
-                    if let Some(icon) = item.ghost.icon {
-                        let icon_rect = Rect::from_min_size(
-                            Pos2::new(cur_x, rect.min.y),
-                            vec2(16.0, rect.height()),
-                        );
-                        paint_icon(ui.painter(), icon_rect.center(), icon, 14.0, t.ink_strong);
-                        cur_x += 16.0 + layout.slot_gap;
-                    }
-
-                    // 3. Ghost preview optional color badge
-                    if let Some(color) = item.ghost.color {
-                        let badge_rect = Rect::from_min_size(
-                            Pos2::new(cur_x, rect.center().y - 6.0),
-                            vec2(12.0, 12.0),
-                        );
-                        ui.painter()
-                            .rect_filled(badge_rect, CornerRadius::same(2), color);
-                        cur_x += 12.0 + layout.slot_gap;
-                    }
-
-                    // 4. Ghost preview label text
-                    let text_pos = Pos2::new(cur_x, rect.center().y);
-                    ui.painter().text(
-                        text_pos,
-                        egui::Align2::LEFT_CENTER,
-                        &item.ghost.label,
-                        egui::FontId::proportional(13.0),
-                        t.ink_strong,
-                    );
-                },
-            );
-        }
-    }
 
     // Resolve drag outcome on release or cancellation
     let moved = match state.finish(ui) {

@@ -198,6 +198,33 @@ pub fn render_left_panel(
                                         Sense::hover(),
                                     );
                                     paint_placeholder(ui.painter(), ph_rect, &drag_theme);
+                                    if let Some(drag_idx) = state.enum_drag.dragging_index() {
+                                        if let Some(&real_idx) = filtered_indices.get(drag_idx) {
+                                            if let Some(dragged_enum) = draft_enums.get(real_idx) {
+                                                let ghost_fg = t.ink_strong.gamma_multiply(0.45);
+                                                let handle_rect = Rect::from_min_size(
+                                                    ph_rect.min + vec2(8.0, 0.0),
+                                                    vec2(16.0, ph_rect.height()),
+                                                );
+                                                draw_six_dot_handle(
+                                                    ui.painter(),
+                                                    handle_rect,
+                                                    false,
+                                                    &t,
+                                                );
+                                                ui.painter().text(
+                                                    Pos2::new(
+                                                        handle_rect.max.x + 8.0,
+                                                        ph_rect.center().y,
+                                                    ),
+                                                    egui::Align2::LEFT_CENTER,
+                                                    &dragged_enum.name,
+                                                    egui::FontId::proportional(13.0),
+                                                    ghost_fg,
+                                                );
+                                            }
+                                        }
+                                    }
                                     card_rects.push(ph_rect);
                                     delete_btn_rects.push(ph_rect);
                                     ui.add_space(ENUM_CARD_GAP);
@@ -378,25 +405,6 @@ pub fn render_left_panel(
                         state.enum_drag.update(ui, &card_rects, &drag_theme);
                     }
                 });
-
-            // Preview for dragged enum card on Order::Tooltip at exact original size
-            if let Some(drag_idx) = state.enum_drag.dragging_index() {
-                if let Some(&real_idx) = filtered_indices.get(drag_idx) {
-                    if let Some(dragged_enum) = draft_enums.get(real_idx) {
-                        if let Some(pos) =
-                            ui.input(|i| i.pointer.hover_pos().or_else(|| i.pointer.interact_pos()))
-                        {
-                            let ghost_pos = pos - state.enum_drag.grab_offset();
-                            let card_w = if !card_rects.is_empty() {
-                                card_rects[0].width()
-                            } else {
-                                236.0
-                            };
-                            render_card_drag_preview(ui, &t, dragged_enum, ghost_pos, card_w);
-                        }
-                    }
-                }
-            }
 
             if let DragOutcome::Dropped { from, to } = state.enum_drag.finish(ui) {
                 if from < filtered_indices.len() && to <= filtered_indices.len() {
