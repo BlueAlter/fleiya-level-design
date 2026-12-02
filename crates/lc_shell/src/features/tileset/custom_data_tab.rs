@@ -1,14 +1,14 @@
 //! Custom Data right panel for the Tileset workspace.
 //!
 //! Uses the shared resizable [`SidePanelShell`] with optional header and footer,
-//! [`reorder_list`] for drag-and-drop reordering, type icons, trash delete buttons,
-//! and Entity-compatible [`FieldType`] Value / Array creation in the footer.
+//! [`DragListState`] + [`paint_placeholder`] for variable-height card reordering,
+//! and [`super::custom_data_item`] for Tileset-specific Value / Array editing.
 
 use std::borrow::Cow;
 use std::sync::{Arc, OnceLock};
 
 use egui::load::Bytes;
-use egui::{vec2, Image, ImageSource, RichText, ScrollArea, TextEdit, Ui};
+use egui::{vec2, CornerRadius, Image, ImageSource, Pos2, Rect, RichText, ScrollArea, Sense, Ui};
 use lc_canvas::icons::Icon;
 use lc_canvas::theme::Tokens;
 use lc_canvas::widgets::{button, ButtonKind};
@@ -18,11 +18,16 @@ use lc_core::id::EnumDefId;
 use lc_core::project::Project;
 use lc_core::Command;
 use lc_feature_tileset::SetTileCustomDataCommand;
+use lc_ui_api::AssetService;
 
+use super::custom_data_item::{
+    icon_for_type, join_array_values, render_custom_data_card, split_array_values,
+    TileCustomDataEntry,
+};
+use super::dialog::{show_tileset_dialog, TilesetDialogState};
 use super::state::TilesetViewState;
-use crate::shared::ui::reorder::reorder_item;
-use crate::shared::ui::reorder_list::{reorder_list, ListItem};
-use crate::shared::ui::reorder_row::{GhostPreview, ROW_LAYOUT_CARD};
+use crate::shared::ui::drag_list::{paint_placeholder, DragOutcome, DragTheme};
+use crate::shared::ui::reorder::{reorder_item, Slot as DragSlot};
 use crate::shared::ui::split_panel::{PanelSide, SidePanelShell};
 
 fn normalize_svg_for_tint(raw_svg: &str) -> Arc<[u8]> {
@@ -63,69 +68,6 @@ fn array_value_icon() -> ImageSource<'static> {
     ImageSource::Bytes {
         uri: Cow::Borrowed("bytes://tileset/Array-Value.svg"),
         bytes: Bytes::Shared(Arc::clone(bytes)),
-    }
-}
-
-/// A typed custom data entry stored per tile in `tileset.custom_data`.
-#[derive(Clone, Debug, PartialEq)]
-pub struct TileCustomDataEntry {
-    pub key: String,
-    pub field_type: FieldType,
-    pub value: String,
-}
-
-impl TileCustomDataEntry {
-    fn new(key: String, field_type: FieldType) -> Self {
-        let value = default_value_for_type(&field_type);
-        Self {
-            key,
-            field_type,
-            value,
-        }
-    }
-}
-
-fn default_value_for_type(ft: &FieldType) -> String {
-    match ft {
-        FieldType::Int => "0".to_string(),
-        FieldType::Float => "0.0".to_string(),
-        FieldType::Bool => "false".to_string(),
-        FieldType::String | FieldType::Multilines | FieldType::FilePath => String::new(),
-        FieldType::Color => "#ffffff".to_string(),
-        FieldType::Enum(_) | FieldType::EntityRef | FieldType::Tile => String::new(),
-        FieldType::Point => "0, 0".to_string(),
-        FieldType::Array(_) => "[]".to_string(),
-    }
-}
-
-fn icon_for_type(ft: &FieldType) -> Icon {
-    match ft {
-        FieldType::Int | FieldType::Float => Icon::Code,
-        FieldType::Bool => Icon::CheckCircle,
-        FieldType::String | FieldType::Multilines | FieldType::FilePath => Icon::Tag,
-        FieldType::Color => Icon::Palette,
-        FieldType::Enum(_) => Icon::Enum,
-        FieldType::EntityRef => Icon::Entity,
-        FieldType::Point => Icon::MapPin,
-        FieldType::Tile => Icon::Tileset,
-        FieldType::Array(_) => Icon::ListPlus,
-    }
-}
-
-fn short_badge_for_type(ft: &FieldType) -> &'static str {
-    match ft {
-        FieldType::Int => "123",
-        FieldType::Float => "1.2",
-        FieldType::Bool => "Bit",
-        FieldType::String => "Str",
-        FieldType::Multilines => "Txt",
-        FieldType::Color => "Clr",
-        FieldType::Enum(_) => "Enu",
-        FieldType::Point => "Pt",
-        FieldType::EntityRef => "Ref",
-        FieldType::FilePath => "File",
-        FieldType::Tile => "Tile",
-        FieldType::Array(_) => "Arr",
     }
 }
 
@@ -218,17 +160,21 @@ pub fn render_custom_data_panel(
     t: &Tokens,
     tileset: &TilesetDef,
     project: &Project,
+    assets: &dyn AssetService,
     state: &mut TilesetViewState,
     commands: &mut Vec<Box<dyn Command>>,
 ) {
     let selected_tile = state.selected_tile;
     let raw = selected_tile.and_then(|tid| tileset.custom_data.get(&tid));
     let cell = std::cell::RefCell::new((parse_entries(raw), false));
+    let drag_cell = std::cell::RefCell::new(std::mem::take(&mut state.custom_data_drag));
+    let tile_pick_req: std::cell::RefCell<Option<(usize, Option<usize>)>> =
+        std::cell::RefCell::new(None);
 
     SidePanelShell::new("tileset_custom_data_panel", PanelSide::Right)
-        .default_width(280.0)
+        .default_width(300.0)
         .min_width(220.0)
-        .max_width(480.0)
+        .max_width(520.0)
         .use_header(true)
         .use_footer(true)
         .show(
@@ -274,64 +220,75 @@ pub fn render_custom_data_panel(
                 if entries.is_empty() {
                     ui.add_space(16.0);
                     ui.label(
-                        RichText::new("No custom data yet. Use + Value or + Array below.")
+                        RichText::new("No custom data yet. Use Value or Array below.")
                             .size(11.5)
                             .color(t.muted),
                     );
                     return;
                 }
 
-                let list_items: Vec<ListItem> = entries
-                    .iter()
-                    .enumerate()
-                    .map(|(idx, entry)| {
-                        let mut ghost = GhostPreview::new(&entry.key);
-                        ghost.icon = Some(icon_for_type(&entry.field_type));
-                        ListItem::new(("ts_cd_row", tile_id, idx), ghost)
-                    })
-                    .collect();
-
+                let mut drag = drag_cell.borrow_mut();
+                let drag_theme = DragTheme::from_accent(t.accent);
+                let mut slot_rects = Vec::with_capacity(entries.len());
                 let mut pending_delete: Option<usize> = None;
 
                 ScrollArea::vertical()
                     .id_salt(("tileset_custom_data_scroll", tile_id))
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
-                        let events = reorder_list(
-                            ui,
-                            &mut state.custom_data_drag,
-                            &list_items,
-                            ROW_LAYOUT_CARD,
-                            |ui, idx, body| {
-                                let entry = &mut entries[idx];
-                                let icon = icon_for_type(&entry.field_type);
-                                let badge = short_badge_for_type(&entry.field_type);
+                        ui.spacing_mut().item_spacing.y = 6.0;
+                        let avail_w = ui.available_width();
+                        let display_slots = drag.layout(entries.len());
 
-                                body.slot(ui, 0, |ui| {
-                                    ui.spacing_mut().item_spacing.x = 4.0;
-                                    ui.label(icon.rich(ui.ctx(), 13.0, t.accent_ink))
-                                        .on_hover_text(badge);
-                                    let key_w = (ui.available_width() * 0.42).clamp(48.0, 96.0);
-                                    if ui
-                                        .add_sized(
-                                            [key_w, 22.0],
-                                            TextEdit::singleline(&mut entry.key).hint_text("key"),
-                                        )
-                                        .changed()
-                                    {
+                        for slot in display_slots {
+                            match slot {
+                                DragSlot::Placeholder => {
+                                    let ph_h = drag.row_size().map_or(62.0, |s| s.y);
+                                    let (ph_rect, _) =
+                                        ui.allocate_exact_size(vec2(avail_w, ph_h), Sense::hover());
+                                    paint_placeholder(ui.painter(), ph_rect, &drag_theme);
+                                    if let Some(drag_idx) = drag.dragging_index() {
+                                        if let Some(dragged) = entries.get(drag_idx) {
+                                            let ghost_fg = t.ink_strong.gamma_multiply(0.45);
+                                            let icon = icon_for_type(&dragged.field_type);
+                                            ui.painter().text(
+                                                Pos2::new(ph_rect.min.x + 12.0, ph_rect.center().y),
+                                                egui::Align2::LEFT_CENTER,
+                                                format!("{}  {}", icon.glyph(), dragged.key),
+                                                egui::FontId::proportional(13.0),
+                                                ghost_fg,
+                                            );
+                                        }
+                                    }
+                                    slot_rects.push(ph_rect);
+                                }
+                                DragSlot::Item(idx) => {
+                                    let outcome = render_custom_data_card(
+                                        ui,
+                                        t,
+                                        project,
+                                        idx,
+                                        &mut entries[idx],
+                                    );
+                                    if outcome.changed {
                                         *dirty = true;
                                     }
-                                    if render_value_editor(ui, project, entry) {
-                                        *dirty = true;
+                                    if outcome.delete_requested {
+                                        pending_delete = Some(idx);
                                     }
-                                });
-                            },
-                        );
-
-                        if let Some(del_idx) = events.delete_requested {
-                            pending_delete = Some(del_idx);
+                                    if let Some(elem_opt) = outcome.pick_tile {
+                                        *tile_pick_req.borrow_mut() = Some((idx, elem_opt));
+                                    }
+                                    if outcome.drag_handle_resp.drag_started() {
+                                        drag.begin(ui.ctx(), idx, outcome.card_rect);
+                                    }
+                                    slot_rects.push(outcome.card_rect);
+                                }
+                            }
                         }
-                        if let Some((from, to)) = events.moved {
+
+                        drag.update(ui, &slot_rects, &drag_theme);
+                        if let DragOutcome::Dropped { from, to } = drag.finish(ui) {
                             if reorder_item(entries, from, to) {
                                 *dirty = true;
                             }
@@ -376,7 +333,10 @@ pub fn render_custom_data_panel(
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 6.0;
                     let val_btn = ui.menu_button(
-                        RichText::new("     Value").size(11.5).strong().color(t.accent_ink),
+                        RichText::new("     Value")
+                            .size(11.5)
+                            .strong()
+                            .color(t.accent_ink),
                         |ui| {
                             for (label, ft) in add_types {
                                 if ui.button(*label).clicked() {
@@ -390,7 +350,7 @@ pub fn render_custom_data_panel(
                             }
                         },
                     );
-                    let val_icon_rect = egui::Rect::from_min_size(
+                    let val_icon_rect = Rect::from_min_size(
                         val_btn.response.rect.left_center() + vec2(4.0, -7.0),
                         vec2(14.0, 14.0),
                     );
@@ -416,7 +376,7 @@ pub fn render_custom_data_panel(
                             }
                         },
                     );
-                    let arr_icon_rect = egui::Rect::from_min_size(
+                    let arr_icon_rect = Rect::from_min_size(
                         arr_btn.response.rect.left_center() + vec2(4.0, -7.0),
                         vec2(14.0, 14.0),
                     );
@@ -434,7 +394,45 @@ pub fn render_custom_data_panel(
             },
         );
 
-    let (entries, dirty) = cell.into_inner();
+    state.custom_data_drag = drag_cell.into_inner();
+    let (mut entries, mut dirty) = cell.into_inner();
+
+    // Tile picker dialog for Tile / Array(Tile) entries
+    let dialog_id = egui::Id::new("ts_cd_tile_picker_dialog");
+    let mut dialog = ui.ctx().data_mut(|d| {
+        d.get_temp::<TilesetDialogState>(dialog_id)
+            .unwrap_or_default()
+    });
+    if let Some((entry_idx, elem_opt)) = tile_pick_req.into_inner() {
+        let target_key = match elem_opt {
+            Some(e_idx) => format!("{entry_idx}:{e_idx}"),
+            None => format!("{entry_idx}"),
+        };
+        dialog.open(target_key, Some(tileset.id), None);
+    }
+    if let Some((target_key, tile_ref_opt)) = show_tileset_dialog(ui.ctx(), &mut dialog, project, assets) {
+        let mut parts = target_key.split(':');
+        if let Some(Ok(entry_idx)) = parts.next().map(str::parse::<usize>) {
+            if let Some(entry) = entries.get_mut(entry_idx) {
+                let new_val = tile_ref_opt.map(|tr| tr.tile_id.to_string()).unwrap_or_default();
+                if let Some(Ok(e_idx)) = parts.next().map(str::parse::<usize>) {
+                    let mut elems = split_array_values(&entry.value);
+                    if let Some(el) = elems.get_mut(e_idx) {
+                        *el = new_val;
+                        entry.value = join_array_values(&elems);
+                        dirty = true;
+                    }
+                } else {
+                    entry.value = new_val;
+                    dirty = true;
+                }
+            }
+        }
+    }
+    ui.ctx().data_mut(|d| d.insert_temp(dialog_id, dialog));
+
+    let _ = CornerRadius::ZERO;
+
     if dirty {
         if let Some(tile_id) = selected_tile {
             commands.push(Box::new(SetTileCustomDataCommand::new(
@@ -444,102 +442,4 @@ pub fn render_custom_data_panel(
             )));
         }
     }
-}
-
-fn render_value_editor(
-    ui: &mut Ui,
-    project: &Project,
-    entry: &mut TileCustomDataEntry,
-) -> bool {
-    let mut changed = false;
-    let avail = ui.available_width().max(40.0);
-
-    match &entry.field_type {
-        FieldType::Bool => {
-            let mut b = entry.value.trim() == "true";
-            if ui.checkbox(&mut b, "").changed() {
-                entry.value = if b { "true" } else { "false" }.to_string();
-                changed = true;
-            }
-        }
-        FieldType::Int => {
-            let mut v = entry.value.trim().parse::<i64>().unwrap_or(0);
-            if ui
-                .add_sized([avail, 22.0], egui::DragValue::new(&mut v))
-                .changed()
-            {
-                entry.value = v.to_string();
-                changed = true;
-            }
-        }
-        FieldType::Float => {
-            let mut v = entry.value.trim().parse::<f64>().unwrap_or(0.0);
-            if ui
-                .add_sized([avail, 22.0], egui::DragValue::new(&mut v).speed(0.1))
-                .changed()
-            {
-                entry.value = format!("{v:.3}");
-                changed = true;
-            }
-        }
-        FieldType::Enum(enum_id) => {
-            let values: Vec<String> = project
-                .defs
-                .enums
-                .iter()
-                .find(|e| e.id == *enum_id)
-                .map(|e| e.values.iter().map(|v| v.id.clone()).collect())
-                .unwrap_or_default();
-            egui::ComboBox::from_id_salt(("ts_cd_enum", &entry.key))
-                .selected_text(if entry.value.is_empty() {
-                    "(none)".to_string()
-                } else {
-                    entry.value.clone()
-                })
-                .width(avail)
-                .show_ui(ui, |ui| {
-                    for val in &values {
-                        if ui.selectable_label(entry.value == *val, val).clicked() {
-                            entry.value = val.clone();
-                            changed = true;
-                        }
-                    }
-                });
-        }
-        FieldType::EntityRef => {
-            egui::ComboBox::from_id_salt(("ts_cd_entity", &entry.key))
-                .selected_text(if entry.value.is_empty() {
-                    "(entity)".to_string()
-                } else {
-                    entry.value.clone()
-                })
-                .width(avail)
-                .show_ui(ui, |ui| {
-                    for ent in &project.defs.entities {
-                        if ui
-                            .selectable_label(entry.value == ent.name, &ent.name)
-                            .clicked()
-                        {
-                            entry.value = ent.name.clone();
-                            changed = true;
-                        }
-                    }
-                });
-        }
-        _ => {
-            let hint = if matches!(entry.field_type, FieldType::Array(_)) {
-                "[a, b, c]"
-            } else {
-                "value"
-            };
-            if ui
-                .add_sized([avail, 22.0], TextEdit::singleline(&mut entry.value).hint_text(hint))
-                .changed()
-            {
-                changed = true;
-            }
-        }
-    }
-
-    changed
 }

@@ -219,6 +219,7 @@ pub fn render_tileset_view(app: &mut ShellApp, ui: &mut Ui) {
                 &t,
                 ts,
                 &app.project,
+                app.assets.as_ref(),
                 &mut app.tileset_view_state,
                 &mut commands,
             );

@@ -1,0 +1,449 @@
+//! Dedicated Custom Data item card component for the Tileset workspace.
+//!
+//! Kept separate from Entity's `fields_editor.rs` so Tileset items can have
+//! adaptive card heights (for Arrays), uniform 22px controls without clipping,
+//! and Tileset-specific Enum, Color, Point, and Tile pickers.
+
+use egui::{vec2, Color32, CornerRadius, CursorIcon, Frame, Margin, RichText, Sense, Stroke, TextEdit, Ui};
+use lc_canvas::icons::Icon;
+use lc_canvas::theme::Tokens;
+use lc_canvas::widgets::{button, ButtonKind};
+use lc_core::fields::FieldType;
+use lc_core::id::EnumDefId;
+use lc_core::project::Project;
+
+use crate::shared::ui::icon_button::{icon_button, IconButtonStyle};
+
+const CONTROL_H: f32 = 22.0;
+const ARRAY_SEP: char = '\x1f';
+
+/// A typed custom data entry stored per tile in `tileset.custom_data`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TileCustomDataEntry {
+    pub key: String,
+    pub field_type: FieldType,
+    pub value: String,
+}
+
+impl TileCustomDataEntry {
+    pub fn new(key: String, field_type: FieldType) -> Self {
+        let value = default_value_for_type(&field_type);
+        Self {
+            key,
+            field_type,
+            value,
+        }
+    }
+}
+
+pub fn default_value_for_type(ft: &FieldType) -> String {
+    match ft {
+        FieldType::Int => "0".to_string(),
+        FieldType::Float => "0.0".to_string(),
+        FieldType::Bool => "false".to_string(),
+        FieldType::String | FieldType::Multilines | FieldType::FilePath => String::new(),
+        FieldType::Color => "#ffffff".to_string(),
+        FieldType::Enum(_) | FieldType::EntityRef | FieldType::Tile => String::new(),
+        FieldType::Point => "0,0".to_string(),
+        FieldType::Array(_) => String::new(),
+    }
+}
+
+pub fn icon_for_type(ft: &FieldType) -> Icon {
+    match ft {
+        FieldType::Int | FieldType::Float => Icon::Code,
+        FieldType::Bool => Icon::CheckCircle,
+        FieldType::String | FieldType::Multilines | FieldType::FilePath => Icon::Tag,
+        FieldType::Color => Icon::Palette,
+        FieldType::Enum(_) => Icon::Enum,
+        FieldType::EntityRef => Icon::Entity,
+        FieldType::Point => Icon::MapPin,
+        FieldType::Tile => Icon::Tileset,
+        FieldType::Array(_) => Icon::ListPlus,
+    }
+}
+
+pub fn short_badge_for_type(ft: &FieldType) -> &'static str {
+    match ft {
+        FieldType::Int => "123",
+        FieldType::Float => "1.2",
+        FieldType::Bool => "Bit",
+        FieldType::String => "Str",
+        FieldType::Multilines => "Txt",
+        FieldType::Color => "Clr",
+        FieldType::Enum(_) => "Enu",
+        FieldType::Point => "Pt",
+        FieldType::EntityRef => "Ref",
+        FieldType::FilePath => "File",
+        FieldType::Tile => "Tile",
+        FieldType::Array(_) => "Arr",
+    }
+}
+
+/// Outcome returned from rendering a single [`TileCustomDataEntry`] card.
+pub struct CustomDataCardOutcome {
+    pub changed: bool,
+    pub delete_requested: bool,
+    pub drag_handle_resp: egui::Response,
+    pub card_rect: egui::Rect,
+    /// `(element_index_if_array)` when a Tile picker button is clicked.
+    pub pick_tile: Option<Option<usize>>,
+}
+
+/// Renders a Tileset-specific custom data card with adaptive height and uniform 22px controls.
+pub fn render_custom_data_card(
+    ui: &mut Ui,
+    t: &Tokens,
+    project: &Project,
+    idx: usize,
+    entry: &mut TileCustomDataEntry,
+) -> CustomDataCardOutcome {
+    let mut changed = false;
+    let mut delete_requested = false;
+    let mut pick_tile = None;
+    let mut drag_resp_out: Option<egui::Response> = None;
+
+    let frame_resp = Frame::new()
+        .fill(t.panel)
+        .stroke(Stroke::new(1.0, t.line))
+        .corner_radius(CornerRadius::same(4))
+        .inner_margin(Margin::symmetric(8, 6))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 6.0;
+
+            // Row 1: Drag handle + Type icon + Key input + Delete button
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                let drag_resp = ui
+                    .add(egui::Label::new(Icon::Drag.rich(ui.ctx(), 13.0, t.muted)).sense(Sense::drag()))
+                    .on_hover_cursor(CursorIcon::Grab)
+                    .on_hover_text("Drag to reorder");
+                drag_resp_out = Some(drag_resp);
+
+                let icon = icon_for_type(&entry.field_type);
+                let badge = short_badge_for_type(&entry.field_type);
+                ui.label(icon.rich(ui.ctx(), 13.0, t.accent_ink))
+                    .on_hover_text(badge);
+
+                let key_w = (ui.available_width() - 28.0).max(60.0);
+                if ui
+                    .add_sized(
+                        [key_w, CONTROL_H],
+                        TextEdit::singleline(&mut entry.key).hint_text("key"),
+                    )
+                    .changed()
+                {
+                    changed = true;
+                }
+
+                if icon_button(ui, Icon::Delete, 13.0, IconButtonStyle::ghost())
+                    .on_hover_text("Delete custom data")
+                    .clicked()
+                {
+                    delete_requested = true;
+                }
+            });
+
+            // Row 2: Value editor (or full Array element list)
+            match &mut entry.field_type {
+                FieldType::Array(inner) => {
+                    let mut elems = split_array_values(&entry.value);
+                    let mut remove_elem: Option<usize> = None;
+
+                    ui.indent(("ts_cd_arr", idx), |ui| {
+                        ui.spacing_mut().item_spacing.y = 4.0;
+                        for (e_idx, elem_val) in elems.iter_mut().enumerate() {
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = 4.0;
+                                ui.label(
+                                    RichText::new(format!("[{e_idx}]"))
+                                        .size(10.5)
+                                        .monospace()
+                                        .color(t.muted),
+                                );
+                                let (ev_changed, ev_pick) = render_single_value_editor(
+                                    ui,
+                                    t,
+                                    project,
+                                    inner,
+                                    elem_val,
+                                    ("ts_cd_arr_elem", idx, e_idx),
+                                    true,
+                                );
+                                if ev_changed {
+                                    changed = true;
+                                }
+                                if ev_pick {
+                                    pick_tile = Some(Some(e_idx));
+                                }
+                                if icon_button(ui, Icon::Delete, 12.0, IconButtonStyle::ghost())
+                                    .on_hover_text("Remove element")
+                                    .clicked()
+                                {
+                                    remove_elem = Some(e_idx);
+                                }
+                            });
+                        }
+
+                        if let Some(rm) = remove_elem {
+                            elems.remove(rm);
+                            changed = true;
+                        }
+
+                        if button(ui, "+ Add item", ButtonKind::Ghost, true).clicked() {
+                            elems.push(default_value_for_type(inner));
+                            changed = true;
+                        }
+                    });
+
+                    if changed {
+                        entry.value = join_array_values(&elems);
+                    }
+                }
+                other_ft => {
+                    let (v_changed, v_pick) = render_single_value_editor(
+                        ui,
+                        t,
+                        project,
+                        other_ft,
+                        &mut entry.value,
+                        ("ts_cd_val", idx, &entry.key),
+                        false,
+                    );
+                    if v_changed {
+                        changed = true;
+                    }
+                    if v_pick {
+                        pick_tile = Some(None);
+                    }
+                }
+            }
+        });
+
+    let drag_handle_resp = drag_resp_out.unwrap_or_else(|| frame_resp.response.clone());
+    CustomDataCardOutcome {
+        changed,
+        delete_requested,
+        drag_handle_resp,
+        card_rect: frame_resp.response.rect,
+        pick_tile,
+    }
+}
+
+pub fn split_array_values(raw: &str) -> Vec<String> {
+    if raw.is_empty() || raw == "[]" {
+        Vec::new()
+    } else {
+        raw.split(ARRAY_SEP).map(ToString::to_string).collect()
+    }
+}
+
+pub fn join_array_values(elems: &[String]) -> String {
+    elems
+        .iter()
+        .map(|s| s.replace(ARRAY_SEP, " "))
+        .collect::<Vec<_>>()
+        .join(&ARRAY_SEP.to_string())
+}
+
+/// Renders a single value editor with uniform 22px height. Returns `(changed, tile_pick_clicked)`.
+fn render_single_value_editor(
+    ui: &mut Ui,
+    t: &Tokens,
+    project: &Project,
+    ft: &mut FieldType,
+    val: &mut String,
+    salt: impl egui::AsId,
+    has_trailing_btn: bool,
+) -> (bool, bool) {
+    let mut changed = false;
+    let mut pick_tile = false;
+    let reserve = if has_trailing_btn { 26.0 } else { 0.0 };
+    let avail = (ui.available_width() - reserve).max(60.0);
+
+    match ft {
+        FieldType::Bool => {
+            let mut b = val.trim() == "true";
+            ui.horizontal(|ui| {
+                ui.set_min_height(CONTROL_H);
+                let label = if b { "true" } else { "false" };
+                if ui.checkbox(&mut b, label).changed() {
+                    *val = if b { "true" } else { "false" }.to_string();
+                    changed = true;
+                }
+            });
+        }
+        FieldType::Int => {
+            let mut v = val.trim().parse::<i64>().unwrap_or(0);
+            if ui
+                .add_sized([avail, CONTROL_H], egui::DragValue::new(&mut v))
+                .changed()
+            {
+                *val = v.to_string();
+                changed = true;
+            }
+        }
+        FieldType::Float => {
+            let mut v = val.trim().parse::<f64>().unwrap_or(0.0);
+            if ui
+                .add_sized([avail, CONTROL_H], egui::DragValue::new(&mut v).speed(0.1))
+                .changed()
+            {
+                *val = format!("{v:.3}");
+                changed = true;
+            }
+        }
+        FieldType::Color => {
+            let mut c = parse_hex_color(val).unwrap_or(Color32::WHITE);
+            ui.horizontal(|ui| {
+                ui.set_min_height(CONTROL_H);
+                if ui.color_edit_button_srgba(&mut c).changed() {
+                    *val = format!("#{:02x}{:02x}{:02x}", c.r(), c.g(), c.b());
+                    changed = true;
+                }
+                let text_w = (avail - 46.0).max(40.0);
+                if ui
+                    .add_sized([text_w, CONTROL_H], TextEdit::singleline(val).hint_text("#rrggbb"))
+                    .changed()
+                {
+                    changed = true;
+                }
+            });
+        }
+        FieldType::Point => {
+            let (mut x, mut y) = parse_point(val);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                let half = ((avail - 28.0) / 2.0).max(36.0);
+                ui.label(RichText::new("X").size(10.5).color(t.muted));
+                if ui
+                    .add_sized([half, CONTROL_H], egui::DragValue::new(&mut x))
+                    .changed()
+                {
+                    *val = format!("{x},{y}");
+                    changed = true;
+                }
+                ui.label(RichText::new("Y").size(10.5).color(t.muted));
+                if ui
+                    .add_sized([half, CONTROL_H], egui::DragValue::new(&mut y))
+                    .changed()
+                {
+                    *val = format!("{x},{y}");
+                    changed = true;
+                }
+            });
+        }
+        FieldType::Enum(enum_id) => {
+            let id_hash = egui::Id::new(salt);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                let half = ((avail - 4.0) / 2.0).max(44.0);
+                let enum_name = project
+                    .defs
+                    .enums
+                    .iter()
+                    .find(|e| e.id == *enum_id)
+                    .map(|e| e.name.as_str())
+                    .unwrap_or("(Enum)");
+                egui::ComboBox::from_id_salt(id_hash.with("def"))
+                    .selected_text(enum_name)
+                    .width(half)
+                    .height(CONTROL_H)
+                    .show_ui(ui, |ui| {
+                        for e in &project.defs.enums {
+                            if ui.selectable_label(*enum_id == e.id, &e.name).clicked() {
+                                *enum_id = e.id;
+                                *val = e
+                                    .values
+                                    .first()
+                                    .map(|v| v.id.clone())
+                                    .unwrap_or_default();
+                                changed = true;
+                            }
+                        }
+                    });
+
+                let values: Vec<String> = project
+                    .defs
+                    .enums
+                    .iter()
+                    .find(|e| e.id == *enum_id)
+                    .map(|e| e.values.iter().map(|v| v.id.clone()).collect())
+                    .unwrap_or_default();
+                egui::ComboBox::from_id_salt(id_hash.with("val"))
+                    .selected_text(if val.is_empty() { "(value)" } else { val.as_str() })
+                    .width(half)
+                    .height(CONTROL_H)
+                    .show_ui(ui, |ui| {
+                        for v in &values {
+                            if ui.selectable_label(val == v, v).clicked() {
+                                *val = v.clone();
+                                changed = true;
+                            }
+                        }
+                    });
+            });
+        }
+        FieldType::EntityRef => {
+            egui::ComboBox::from_id_salt(egui::Id::new(salt).with("entity"))
+                .selected_text(if val.is_empty() { "(entity)" } else { val.as_str() })
+                .width(avail)
+                .height(CONTROL_H)
+                .show_ui(ui, |ui| {
+                    for ent in &project.defs.entities {
+                        if ui.selectable_label(val == &ent.name, &ent.name).clicked() {
+                            *val = ent.name.clone();
+                            changed = true;
+                        }
+                    }
+                });
+        }
+        FieldType::Tile => {
+            let label = if val.is_empty() {
+                "Pick Tile...".to_string()
+            } else {
+                format!("Tile #{val}")
+            };
+            if ui
+                .add_sized(
+                    [avail, CONTROL_H],
+                    egui::Button::new(RichText::new(label).size(11.5).color(t.ink)),
+                )
+                .clicked()
+            {
+                pick_tile = true;
+            }
+        }
+        _ => {
+            if ui
+                .add_sized(
+                    [avail, CONTROL_H],
+                    TextEdit::singleline(val).hint_text("value"),
+                )
+                .changed()
+            {
+                changed = true;
+            }
+        }
+    }
+
+    (changed, pick_tile)
+}
+
+fn parse_hex_color(s: &str) -> Option<Color32> {
+    let hex = s.trim().strip_prefix('#')?;
+    if hex.len() == 6 {
+        let r = u8::from_str_radix(&hex[0..2], 16).ok()?;
+        let g = u8::from_str_radix(&hex[2..4], 16).ok()?;
+        let b = u8::from_str_radix(&hex[4..6], 16).ok()?;
+        Some(Color32::from_rgb(r, g, b))
+    } else {
+        None
+    }
+}
+
+fn parse_point(s: &str) -> (i32, i32) {
+    let mut parts = s.split(',').map(|p| p.trim().parse::<i32>().unwrap_or(0));
+    (parts.next().unwrap_or(0), parts.next().unwrap_or(0))
+}
