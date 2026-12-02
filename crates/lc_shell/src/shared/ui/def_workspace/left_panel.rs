@@ -95,6 +95,8 @@ pub struct DefItemIcon {
     pub color: Color32,
     /// Optional bound tile texture & normalized UV rectangle (rendered 1:1).
     pub tile: Option<TileIconData>,
+    /// Optional SVG icon tinted with `color` and framed with a `color` outline.
+    pub svg: Option<egui::ImageSource<'static>>,
     /// Whether the fallback color badge renders hollow (`true`) or filled (`false`).
     pub hollow: bool,
 }
@@ -105,6 +107,7 @@ impl DefItemIcon {
         Self {
             color,
             tile: None,
+            svg: None,
             hollow,
         }
     }
@@ -114,7 +117,18 @@ impl DefItemIcon {
         Self {
             color,
             tile,
+            svg: None,
             hollow,
+        }
+    }
+
+    /// Creates an SVG icon tinted with `color` and framed with a `color` outline.
+    pub fn with_svg(color: Color32, svg: egui::ImageSource<'static>) -> Self {
+        Self {
+            color,
+            tile: None,
+            svg: Some(svg),
+            hollow: false,
         }
     }
 }
@@ -167,7 +181,7 @@ pub fn def_left_panel<ID: Copy + PartialEq + std::fmt::Debug>(
     drag_state: &mut DragListState,
 ) -> Vec<DefLeftPanelAction<ID>> {
     let mut actions = Vec::new();
-    let panel_w = ui.available_width().max(DEF_PANEL_WIDTH);
+    let panel_w = ui.available_width().max(1.0);
 
     ui.allocate_ui_with_layout(
         vec2(panel_w, ui.available_height()),
@@ -360,6 +374,7 @@ fn render_def_group_list<ID: Copy + PartialEq + std::fmt::Debug>(
                     if ui.is_rect_visible(icon_rect) {
                         let p = ui.painter();
                         p.rect_filled(icon_rect, CornerRadius::ZERO, t.sunken);
+                        let mut outline_stroke = t.hairline();
                         if let Some(ref ic) = item.icon {
                             if let Some(tile) = ic.tile {
                                 p.image(
@@ -368,6 +383,23 @@ fn render_def_group_list<ID: Copy + PartialEq + std::fmt::Debug>(
                                     tile.uv,
                                     Color32::WHITE,
                                 );
+                            } else if let Some(ref svg) = ic.svg {
+                                outline_stroke = Stroke::new(1.0, ic.color);
+                                let svg_rect = icon_rect.shrink(3.0);
+                                if let Ok(egui::load::TexturePoll::Ready { texture }) =
+                                    egui::Image::new(svg.clone())
+                                        .load_for_size(ui.ctx(), svg_rect.size())
+                                {
+                                    p.image(
+                                        texture.id,
+                                        svg_rect,
+                                        egui::Rect::from_min_max(
+                                            egui::Pos2::ZERO,
+                                            egui::Pos2::new(1.0, 1.0),
+                                        ),
+                                        ic.color,
+                                    );
+                                }
                             } else if ic.hollow {
                                 p.rect_stroke(
                                     icon_rect.shrink(3.0),
@@ -382,7 +414,7 @@ fn render_def_group_list<ID: Copy + PartialEq + std::fmt::Debug>(
                         p.rect_stroke(
                             icon_rect,
                             CornerRadius::ZERO,
-                            t.hairline(),
+                            outline_stroke,
                             StrokeKind::Inside,
                         );
                     }

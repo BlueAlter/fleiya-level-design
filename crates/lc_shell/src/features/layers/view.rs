@@ -1,8 +1,6 @@
 //! Primary full-window Layer Definitions Workspace (`AppMode::Layers`, Ctrl+2).
 
-use egui::{
-    Button, Color32, CornerRadius, Frame, Id, Pos2, Rect, RichText, ScrollArea, Stroke, Ui,
-};
+use egui::{Button, Color32, CornerRadius, Frame, Id, Pos2, Rect, RichText, ScrollArea, Stroke, Ui};
 use lc_canvas::theme::Tokens;
 use lc_core::defs::LayerDef;
 use lc_core::layer::LayerKind;
@@ -12,7 +10,6 @@ use super::auto_tile_tab::render_auto_tile_tab;
 use super::i18n::{self, keys};
 use super::int_grid_editor::render_intgrid_settings_section;
 use super::left_panel::{layer_kind_label, render_left_panel};
-use super::preview::render_layer_preview_panel;
 use super::state::LayerViewState;
 use super::type_settings_card::render_type_specific_section;
 use super::visuals_card::render_display_options_section;
@@ -208,70 +205,21 @@ fn render_detail_area(
             return;
         }
 
-        const RIGHT_PREVIEW_W: f32 = 240.0;
-        const COL_GAP: f32 = 12.0;
-        let total_w = ui.available_width();
-        let avail_h = ui.available_height().max(240.0);
-
-        if total_w >= 760.0 {
-            let center_w = (total_w - RIGHT_PREVIEW_W - COL_GAP).max(400.0);
-            let row_top_rect = ui.available_rect_before_wrap();
-            let center_rect = Rect::from_min_max(
-                row_top_rect.min,
-                Pos2::new(row_top_rect.min.x + center_w, row_top_rect.max.y),
-            );
-            let right_rect = Rect::from_min_max(
-                Pos2::new(center_rect.max.x + COL_GAP, row_top_rect.min.y),
-                Pos2::new(
-                    (center_rect.max.x + COL_GAP + RIGHT_PREVIEW_W).min(row_top_rect.max.x),
-                    row_top_rect.max.y,
-                ),
-            );
-            ui.scope_builder(egui::UiBuilder::new().max_rect(center_rect), |ui| {
-                ui.set_width(center_w);
-                ui.set_max_width(center_w);
-                ScrollArea::vertical()
-                    .id_salt(("layer_detail_scroll", def.id))
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        render_general_layer_settings(app, ui, t, state, def);
-                        ui.add_space(10.0);
-                        render_display_options_section(app, ui, t, state, def);
-                        ui.add_space(10.0);
-                        if def.kind == LayerKind::IntGrid {
-                            render_intgrid_settings_section(app, ui, t, state, def);
-                        } else {
-                            render_type_specific_section(app, ui, t, state, def);
-                        }
-                        ui.add_space(16.0);
-                    });
+        ScrollArea::vertical()
+            .id_salt(("layer_detail_scroll", def.id))
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                render_general_layer_settings(app, ui, t, state, def);
+                ui.add_space(10.0);
+                render_display_options_section(app, ui, t, state, def);
+                ui.add_space(10.0);
+                if def.kind == LayerKind::IntGrid {
+                    render_intgrid_settings_section(app, ui, t, state, def);
+                } else {
+                    render_type_specific_section(app, ui, t, state, def);
+                }
+                ui.add_space(16.0);
             });
-            ui.scope_builder(egui::UiBuilder::new().max_rect(right_rect), |ui| {
-                ui.set_width(right_rect.width());
-                ui.set_max_width(right_rect.width());
-                render_layer_preview_panel(app, ui, t, def);
-            });
-            let _ = avail_h;
-        } else {
-            ScrollArea::vertical()
-                .id_salt(("layer_detail_scroll", def.id))
-                .auto_shrink([false, false])
-                .show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    render_layer_preview_panel(app, ui, t, def);
-                    ui.add_space(10.0);
-                    render_general_layer_settings(app, ui, t, state, def);
-                    ui.add_space(10.0);
-                    render_display_options_section(app, ui, t, state, def);
-                    ui.add_space(10.0);
-                    if def.kind == LayerKind::IntGrid {
-                        render_intgrid_settings_section(app, ui, t, state, def);
-                    } else {
-                        render_type_specific_section(app, ui, t, state, def);
-                    }
-                    ui.add_space(16.0);
-                });
-        }
     });
 }

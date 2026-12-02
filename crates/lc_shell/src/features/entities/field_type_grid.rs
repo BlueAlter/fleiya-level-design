@@ -9,6 +9,7 @@ use egui::{
     Rect, RichText, Sense, Stroke, StrokeKind, Ui,
 };
 use lc_canvas::theme::{self, Tokens};
+use lc_core::defs::EnumDef;
 use lc_core::fields::FieldType;
 use lc_core::id::EnumDefId;
 
@@ -144,6 +145,25 @@ pub fn render_add_field_buttons(
     left_w: f32,
     entity_id: lc_core::id::EntityDefId,
 ) -> Option<FieldType> {
+    render_add_field_buttons_for_enums(
+        ui,
+        &app.project.defs.enums,
+        t,
+        left_w,
+        ("entity_add", entity_id),
+        true,
+    )
+}
+
+/// Shared `+ SINGLE VALUE` and `+ ARRAY` colored type-grid popup trigger for Entities and Tileset Custom Data.
+pub(crate) fn render_add_field_buttons_for_enums(
+    ui: &mut Ui,
+    enums: &[EnumDef],
+    t: &Tokens,
+    left_w: f32,
+    salt: impl std::hash::Hash + Copy + std::fmt::Debug,
+    show_back: bool,
+) -> Option<FieldType> {
     let mut picked: Option<FieldType> = None;
     let gap = 6.0;
     let btn_w = ((left_w - gap) * 0.5).max(80.0);
@@ -152,25 +172,27 @@ pub fn render_add_field_buttons(
         ui.spacing_mut().item_spacing.x = gap;
         if let Some(ft) = render_grid_trigger(
             ui,
-            app,
+            enums,
             t,
-            ("entity_add_single", entity_id),
+            ("add_single", salt),
             "+ SINGLE VALUE",
             "Add a field that contains a single value.",
             false,
             btn_w,
+            show_back,
         ) {
             picked = Some(ft);
         }
         if let Some(ft) = render_grid_trigger(
             ui,
-            app,
+            enums,
             t,
-            ("entity_add_array", entity_id),
+            ("add_array", salt),
             "+ ARRAY",
             "Add a field that contains an array of multiple values.",
             true,
             btn_w,
+            show_back,
         ) {
             picked = Some(ft);
         }
@@ -212,13 +234,14 @@ fn array_value_svg_icon() -> ImageSource<'static> {
 #[allow(clippy::too_many_arguments)]
 fn render_grid_trigger(
     ui: &mut Ui,
-    app: &ShellApp,
+    enums: &[EnumDef],
     t: &Tokens,
     salt: impl egui::AsId,
     label: &str,
     tooltip: &str,
     wrap_array: bool,
     width: f32,
+    show_back: bool,
 ) -> Option<FieldType> {
     let btn_id = ui.make_persistent_id(salt);
     let popup_id = btn_id.with("type_grid_popup");
@@ -275,7 +298,7 @@ fn render_grid_trigger(
         .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
         .show(|ui| {
             let (picked_type, close_popup) =
-                render_type_grid_selector(ui, app, t, popup_id, None, true);
+                render_type_grid_selector_for_enums(ui, enums, t, popup_id, None, true, show_back);
             if let Some(ft) = picked_type {
                 chosen = Some(ft);
                 Popup::close_id(ui.ctx(), popup_id);
@@ -316,6 +339,26 @@ pub(crate) fn render_type_grid_selector(
     current_enum: Option<EnumDefId>,
     auto_single_enum: bool,
 ) -> (Option<FieldType>, bool) {
+    render_type_grid_selector_for_enums(
+        ui,
+        &app.project.defs.enums,
+        t,
+        selector_id,
+        current_enum,
+        auto_single_enum,
+        true,
+    )
+}
+
+fn render_type_grid_selector_for_enums(
+    ui: &mut Ui,
+    enums: &[EnumDef],
+    t: &Tokens,
+    selector_id: egui::Id,
+    current_enum: Option<EnumDefId>,
+    auto_single_enum: bool,
+    show_back: bool,
+) -> (Option<FieldType>, bool) {
     ui.set_min_width(404.0);
     let card_w = 74.0;
     let card_h = 66.0;
@@ -344,15 +387,15 @@ pub(crate) fn render_type_grid_selector(
                 .color(t.accent_ink),
         );
         ui.add_space(4.0);
-        if app.project.defs.enums.is_empty() {
+        if enums.is_empty() {
             ui.label(
                 RichText::new("No Enum defined yet. Create one in Enums Workspace.")
                     .size(11.5)
                     .color(t.warn),
             );
-        } else if let Some(ed_id) = render_enum_search_picker(
+        } else if let Some(ed_id) = render_enum_search_picker_for_enums(
             ui,
-            app,
+            enums,
             selector_id.with("enum_search_picker"),
             current_enum,
             just_entered_enum,
@@ -364,9 +407,11 @@ pub(crate) fn render_type_grid_selector(
             });
             should_close = true;
         }
-        ui.add_space(6.0);
-        if ui.button("<- Back to types").clicked() {
-            ui.ctx().data_mut(|d| d.insert_temp(enum_pick_id, false));
+        if show_back {
+            ui.add_space(6.0);
+            if ui.button("<- Back to types").clicked() {
+                ui.ctx().data_mut(|d| d.insert_temp(enum_pick_id, false));
+            }
         }
     } else {
         for chunk in TYPE_CARDS.chunks(5) {
@@ -382,8 +427,10 @@ pub(crate) fn render_type_grid_selector(
                             TypeCardKind::Multilines => chosen = Some(FieldType::Multilines),
                             TypeCardKind::Color => chosen = Some(FieldType::Color),
                             TypeCardKind::Enum => {
-                                if auto_single_enum && app.project.defs.enums.len() == 1 {
-                                    chosen = Some(FieldType::Enum(app.project.defs.enums[0].id));
+                                if auto_single_enum && enums.len() == 1 {
+                                    chosen = Some(FieldType::Enum(enums[0].id));
+                                } else if !show_back && enums.is_empty() {
+                                    chosen = Some(FieldType::Enum(EnumDefId(0)));
                                 } else {
                                     ui.ctx().data_mut(|d| d.insert_temp(enum_pick_id, true));
                                 }
@@ -414,10 +461,23 @@ pub(crate) fn render_enum_search_picker(
     current_enum: Option<EnumDefId>,
     just_opened: bool,
 ) -> Option<EnumDefId> {
-    let items: Vec<PickerItem<EnumDefId>> = app
-        .project
-        .defs
-        .enums
+    render_enum_search_picker_for_enums(
+        ui,
+        &app.project.defs.enums,
+        picker_id,
+        current_enum,
+        just_opened,
+    )
+}
+
+fn render_enum_search_picker_for_enums(
+    ui: &mut Ui,
+    enums: &[EnumDef],
+    picker_id: egui::Id,
+    current_enum: Option<EnumDefId>,
+    just_opened: bool,
+) -> Option<EnumDefId> {
+    let items: Vec<PickerItem<EnumDefId>> = enums
         .iter()
         .map(|ed| PickerItem::new(ed.id, ed.name.clone()).with_groups(ed.tags.clone()))
         .collect();

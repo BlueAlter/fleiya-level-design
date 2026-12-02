@@ -1,16 +1,14 @@
 //! `GENERAL LAYER SETTINGS` collapsible section matching LDtk 1.5.3 `PROJECT LAYERS`.
 
-use egui::{vec2, Button, ComboBox, CornerRadius, DragValue, RichText, Stroke, Ui};
+use egui::{vec2, Button, CornerRadius, DragValue, RichText, Stroke, Ui};
 use lc_canvas::theme::Tokens;
 use lc_core::defs::LayerDef;
 use lc_core::layer::LayerKind;
 use lc_feature_layers::{count_layer_def_usage, UpdateLayerDefCommand};
 
-use super::left_panel::{layer_kind_color, layer_kind_icon, layer_kind_label};
 use super::state::LayerViewState;
 use crate::features::editor::shell_app::ShellApp;
 use crate::shared::ui::checkbox::styled_checkbox;
-use crate::shared::ui::modal::{modal, ModalButton, ModalButtonKind, ModalSpec};
 use crate::shared::ui::section_container::SectionContainer;
 use crate::shared::ui::text_field::{text_field, validate_identifier, FieldOutline, FieldStyle};
 use crate::shared::ui::tileset_select::{tileset_select_full_width, TilesetSelectItem};
@@ -44,7 +42,6 @@ pub fn render_general_layer_settings(
     let mut draft = def.clone();
     let mut changed = false;
     let mut grid_stroke = false;
-    let mut requested_kind: Option<LayerKind> = None;
     let mut collapse = state.collapse_settings;
 
     SectionContainer::new("GENERAL LAYER SETTINGS")
@@ -56,49 +53,8 @@ pub fn render_general_layer_settings(
             |_| {},
             |ui| {
                 ui.spacing_mut().item_spacing.y = 6.0;
-                // 1. Type row (Icon badge + Label + Change Type switcher)
-                attr_row(ui, t, "Type", |ui| {
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 8.0;
-                        let kc = layer_kind_color(draft.kind);
-                        egui::Frame::new()
-                            .fill(t.sunken)
-                            .stroke(Stroke::new(1.0, kc.gamma_multiply(0.65)))
-                            .corner_radius(CornerRadius::ZERO)
-                            .inner_margin(egui::Margin::symmetric(6, 4))
-                            .show(ui, |ui| {
-                                ui.label(layer_kind_icon(draft.kind).rich(ui.ctx(), 16.0, kc));
-                            });
-                        ui.label(
-                            RichText::new(layer_kind_label(draft.kind))
-                                .size(13.0)
-                                .strong()
-                                .color(t.ink_strong),
-                        );
 
-                        ui.add_space(6.0);
-                        ComboBox::from_id_salt(("layer_type_switch", def.id))
-                            .selected_text("Change type...")
-                            .width(120.0)
-                            .show_ui(ui, |ui| {
-                                for kind in [
-                                    LayerKind::IntGrid,
-                                    LayerKind::Tiles,
-                                    LayerKind::Auto,
-                                    LayerKind::Entities,
-                                ] {
-                                    let sel = draft.kind == kind;
-                                    if ui.selectable_label(sel, layer_kind_label(kind)).clicked()
-                                        && !sel
-                                    {
-                                        requested_kind = Some(kind);
-                                    }
-                                }
-                            });
-                    });
-                });
-
-                // 2. Layer identifier
+                // 1. Layer identifier
                 attr_row(ui, t, "Layer identifier", |ui| {
                     let mut name_buf = draft.name.clone();
                     let other_names: Vec<&str> = app
@@ -342,73 +298,6 @@ pub fn render_general_layer_settings(
         );
     state.collapse_settings = collapse;
 
-    // Handle layer kind conversion (confirm if placed data exists in levels)
-    if let Some(target_kind) = requested_kind {
-        let stats = count_layer_def_usage(&app.project, def.id);
-        if stats.placed_items > 0 {
-            state.pending_kind_change = Some((
-                def.id,
-                target_kind,
-                stats.non_empty_levels,
-                stats.placed_items,
-            ));
-        } else {
-            apply_kind_conversion(&mut draft, target_kind);
-            let stroke = def.id.0.wrapping_add(0x4C59_5203);
-            app.execute_command(Box::new(UpdateLayerDefCommand::with_stroke(draft, stroke)));
-            return;
-        }
-    }
-
-    if let Some((layer_id, target_kind, level_count, item_count)) = state.pending_kind_change {
-        if layer_id == def.id {
-            #[derive(Clone, Copy, PartialEq, Eq)]
-            enum KindModalAction {
-                Cancel,
-                Convert,
-            }
-            let buttons = [
-                ModalButton::new(KindModalAction::Cancel, "Cancel", ModalButtonKind::Normal),
-                ModalButton::new(
-                    KindModalAction::Convert,
-                    "Convert Layer",
-                    ModalButtonKind::Danger,
-                ),
-            ];
-            let res = modal(
-                ui.ctx(),
-                "layer_kind_change_confirm_modal",
-                ModalSpec {
-                    title: "Convert Layer Kind?".to_string(),
-                    body: |ui| {
-                        ui.label(format!(
-                            "Changing '{}' from {} to {} will clear {item_count} placed item(s) across {level_count} level(s). You can undo this action.",
-                            def.name,
-                            layer_kind_label(def.kind),
-                            layer_kind_label(target_kind),
-                        ));
-                    },
-                    buttons: &buttons,
-                    width: 390.0,
-                    default_button: Some(KindModalAction::Cancel),
-                },
-            );
-            match res {
-                Some(KindModalAction::Cancel) => state.pending_kind_change = None,
-                Some(KindModalAction::Convert) => {
-                    state.pending_kind_change = None;
-                    apply_kind_conversion(&mut draft, target_kind);
-                    let stroke = def.id.0.wrapping_add(0x4C59_5203);
-                    app.execute_command(Box::new(UpdateLayerDefCommand::with_stroke(
-                        draft, stroke,
-                    )));
-                    return;
-                }
-                None => {}
-            }
-        }
-    }
-
     if changed && draft != *def {
         let stroke = if grid_stroke {
             def.id.0.wrapping_add(0x4C59_5202)
@@ -416,12 +305,5 @@ pub fn render_general_layer_settings(
             def.id.0.wrapping_add(0x4C59_5204)
         };
         app.execute_command(Box::new(UpdateLayerDefCommand::with_stroke(draft, stroke)));
-    }
-}
-
-fn apply_kind_conversion(draft: &mut LayerDef, target_kind: LayerKind) {
-    draft.kind = target_kind;
-    if target_kind == LayerKind::Entities {
-        draft.tileset_id = None;
     }
 }

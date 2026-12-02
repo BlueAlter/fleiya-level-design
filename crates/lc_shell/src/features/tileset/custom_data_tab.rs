@@ -244,79 +244,35 @@ pub(super) fn render_entries_footer(
     entries: &mut Vec<TileCustomDataEntry>,
     dirty: &mut bool,
 ) {
-    let add_types: &[(&str, FieldType)] = &[
-        ("String", FieldType::String),
-        ("Int", FieldType::Int),
-        ("Float", FieldType::Float),
-        ("Bool", FieldType::Bool),
-        ("Color", FieldType::Color),
-        (
-            "Enum",
-            FieldType::Enum(
-                project
-                    .defs
-                    .enums
-                    .first()
-                    .map(|e| e.id)
-                    .unwrap_or(EnumDefId(0)),
-            ),
-        ),
-        ("EntityRef", FieldType::EntityRef),
-        ("Point", FieldType::Point),
-        ("Tile", FieldType::Tile),
-    ];
+    let avail_w = ui.available_width().max(160.0);
+    let has_entries = !entries.is_empty();
+    let clear_w = if has_entries { 52.0 } else { 0.0 };
+    let btns_w = (avail_w - clear_w).max(120.0);
 
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
-        let val_btn = ui.menu_button(
-            RichText::new("     Value")
-                .size(11.5)
-                .strong()
-                .color(t.accent_ink),
-            |ui| {
-                for (label, ft) in add_types {
-                    if ui.button(*label).clicked() {
-                        let key = format!("prop_{}", entries.len() + 1);
-                        entries.push(TileCustomDataEntry::new(key, ft.clone()));
-                        *dirty = true;
-                        ui.close();
-                    }
-                }
-            },
-        );
-        let val_icon_rect = Rect::from_min_size(
-            val_btn.response.rect.left_center() + vec2(4.0, -7.0),
-            vec2(14.0, 14.0),
-        );
-        Image::new(single_value_icon())
-            .tint(t.accent_ink)
-            .paint_at(ui, val_icon_rect);
+        ui.allocate_ui(vec2(btns_w, 26.0), |ui| {
+            if let Some(ft) =
+                crate::features::entities::field_type_grid::render_add_field_buttons_for_enums(
+                    ui,
+                    &project.defs.enums,
+                    t,
+                    btns_w,
+                    "ts_cd_grid",
+                    false,
+                )
+            {
+                let key = if matches!(ft, FieldType::Array(_)) {
+                    format!("arr_{}", entries.len() + 1)
+                } else {
+                    format!("prop_{}", entries.len() + 1)
+                };
+                entries.push(TileCustomDataEntry::new(key, ft));
+                *dirty = true;
+            }
+        });
 
-        let arr_btn = ui.menu_button(
-            RichText::new("     Array").size(11.5).strong().color(t.ink),
-            |ui| {
-                for (label, ft) in add_types {
-                    if ui.button(*label).clicked() {
-                        let key = format!("arr_{}", entries.len() + 1);
-                        entries.push(TileCustomDataEntry::new(
-                            key,
-                            FieldType::Array(Box::new(ft.clone())),
-                        ));
-                        *dirty = true;
-                        ui.close();
-                    }
-                }
-            },
-        );
-        let arr_icon_rect = Rect::from_min_size(
-            arr_btn.response.rect.left_center() + vec2(4.0, -7.0),
-            vec2(14.0, 14.0),
-        );
-        Image::new(array_value_icon())
-            .tint(t.ink)
-            .paint_at(ui, arr_icon_rect);
-
-        if !entries.is_empty() && button(ui, "Clear", ButtonKind::Ghost, true).clicked() {
+        if has_entries && button(ui, "Clear", ButtonKind::Ghost, true).clicked() {
             entries.clear();
             *dirty = true;
         }

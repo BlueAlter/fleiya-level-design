@@ -1,8 +1,12 @@
 //! Left sidebar list of layer definitions with search, tag grouping, drag-reorder, and context actions.
 
-use egui::{vec2, Button, Color32, CornerRadius, RichText, Stroke, Ui};
+use std::borrow::Cow;
+use std::sync::{Arc, OnceLock};
+
+use egui::load::Bytes;
+use egui::{vec2, Color32, CornerRadius, Image, ImageSource, RichText, Stroke, StrokeKind, Ui};
 use lc_canvas::icons::Icon;
-use lc_canvas::theme::Tokens;
+use lc_canvas::theme::{self, Tokens};
 use lc_core::defs::{IntGridValueDef, LayerDef};
 use lc_core::id::LayerDefId;
 use lc_core::layer::LayerKind;
@@ -86,6 +90,60 @@ pub fn create_new_layer_def(app: &mut ShellApp) -> LayerDefId {
     create_layer_def_with_kind(app, kind)
 }
 
+fn normalize_layer_svg(raw: &str) -> Arc<[u8]> {
+    let normalized = raw
+        .replace("#000000", "#ffffff")
+        .replace("#000;", "#fff;")
+        .replace("#000}", "#fff}");
+    Arc::from(normalized.into_bytes().into_boxed_slice())
+}
+
+/// Returns the SVG asset icon for a [`LayerKind`] from `assets/Icons/`.
+pub(crate) fn layer_kind_svg(kind: LayerKind) -> ImageSource<'static> {
+    match kind {
+        LayerKind::IntGrid => {
+            static BYTES: OnceLock<Arc<[u8]>> = OnceLock::new();
+            let b = BYTES
+                .get_or_init(|| normalize_layer_svg(include_str!("../../../../../assets/Icons/IntGrid.svg")));
+            ImageSource::Bytes {
+                uri: Cow::Borrowed("bytes://layers/IntGrid.svg"),
+                bytes: Bytes::Shared(Arc::clone(b)),
+            }
+        }
+        LayerKind::Tiles => {
+            static BYTES: OnceLock<Arc<[u8]>> = OnceLock::new();
+            let b = BYTES.get_or_init(|| {
+                normalize_layer_svg(include_str!("../../../../../assets/Icons/Tilemap-Layers.svg"))
+            });
+            ImageSource::Bytes {
+                uri: Cow::Borrowed("bytes://layers/Tilemap-Layers.svg"),
+                bytes: Bytes::Shared(Arc::clone(b)),
+            }
+        }
+        LayerKind::Entities => {
+            static BYTES: OnceLock<Arc<[u8]>> = OnceLock::new();
+            let b = BYTES
+                .get_or_init(|| normalize_layer_svg(include_str!("../../../../../assets/Icons/Entity.svg")));
+            ImageSource::Bytes {
+                uri: Cow::Borrowed("bytes://layers/Entity.svg"),
+                bytes: Bytes::Shared(Arc::clone(b)),
+            }
+        }
+        LayerKind::Auto => {
+            static BYTES: OnceLock<Arc<[u8]>> = OnceLock::new();
+            let b = BYTES.get_or_init(|| {
+                normalize_layer_svg(include_str!(
+                    "../../../../../assets/Icons/Auto-Rules-Layer.svg"
+                ))
+            });
+            ImageSource::Bytes {
+                uri: Cow::Borrowed("bytes://layers/Auto-Rules-Layer.svg"),
+                bytes: Bytes::Shared(Arc::clone(b)),
+            }
+        }
+    }
+}
+
 /// Returns the semantic icon for a [`LayerKind`].
 pub(crate) const fn layer_kind_icon(kind: LayerKind) -> Icon {
     match kind {
@@ -144,13 +202,10 @@ pub fn render_left_panel(
             }
         })
         .map(|l| {
-            let color = l
-                .ui_color
-                .map(|c| Color32::from_rgba_unmultiplied(c[0], c[1], c[2], 255))
-                .unwrap_or_else(|| layer_kind_color(l.kind));
+            let color = layer_kind_color(l.kind);
             DefItem::new(l.id, l.name.clone())
                 .with_tags(l.tags.clone())
-                .with_icon(DefItemIcon::color(color, false))
+                .with_icon(DefItemIcon::with_svg(color, layer_kind_svg(l.kind)))
         })
         .collect();
     let filtered_ids: Vec<LayerDefId> = items.iter().map(|i| i.id).collect();
@@ -203,75 +258,119 @@ pub fn render_left_panel(
         }
     }
 
-    // New Layer kind picker modal (LDtk-style 4-kind creation flow)
+    // New Layer colored type-grid popup (matching Entity's Add Value popup)
     if app.layer_view_state.show_new_layer_modal {
-        #[derive(Clone, Copy, PartialEq, Eq)]
-        enum NewLayerModalAction {
-            Cancel,
-        }
+        let popup_id = egui::Id::new("layer_new_kind_grid_popup");
+        let popup_pos = ui.min_rect().left_top() + vec2(12.0, 44.0);
         let mut chosen_kind: Option<LayerKind> = None;
-        let buttons = [ModalButton::new(
-            NewLayerModalAction::Cancel,
-            "Cancel",
-            ModalButtonKind::Normal,
-        )];
-        let modal_res = modal(
-            ui.ctx(),
-            "layer_new_kind_picker_modal",
-            ModalSpec {
-                title: "Create New Layer".to_string(),
-                body: |ui| {
-                    ui.label(
-                        RichText::new("Choose the layer type (LDtk):")
-                            .size(12.0)
-                            .color(t.muted),
-                    );
-                    ui.add_space(8.0);
-                    for (kind, desc) in [
-                        (
-                            LayerKind::IntGrid,
-                            "Integer cell grid for collisions/logic (+ optional auto-tiles)",
-                        ),
-                        (
-                            LayerKind::Tiles,
-                            "Manual tilemap painted from a bound Tileset",
-                        ),
-                        (
-                            LayerKind::Auto,
-                            "Pure procedural Auto-Layer driven by an IntGrid source",
-                        ),
-                        (
-                            LayerKind::Entities,
-                            "Vector plane for entity instances and custom fields",
-                        ),
-                    ] {
-                        let col = layer_kind_color(kind);
-                        let btn = Button::new(
-                            RichText::new(format!("{} — {}", layer_kind_label(kind), desc))
-                                .size(12.0)
-                                .color(t.ink_strong),
-                        )
-                        .fill(t.sunken)
-                        .stroke(Stroke::new(1.0, col.gamma_multiply(0.7)))
-                        .corner_radius(CornerRadius::ZERO);
-                        if ui
-                            .add_sized(vec2(ui.available_width(), 32.0), btn)
-                            .clicked()
-                        {
-                            chosen_kind = Some(kind);
-                        }
-                        ui.add_space(4.0);
-                    }
-                },
-                buttons: &buttons,
-                width: 440.0,
-                default_button: Some(NewLayerModalAction::Cancel),
-            },
-        );
+        let mut close_popup = false;
+
+        let area_resp = egui::Area::new(popup_id)
+            .order(egui::Order::Foreground)
+            .fixed_pos(popup_pos)
+            .show(ui.ctx(), |ui| {
+                egui::Frame::popup(ui.style())
+                    .fill(t.panel)
+                    .stroke(t.outline())
+                    .corner_radius(CornerRadius::ZERO)
+                    .inner_margin(egui::Margin::same(10))
+                    .show(ui, |ui| {
+                        ui.label(
+                            RichText::new("NEW LAYER")
+                                .size(11.0)
+                                .strong()
+                                .color(t.accent_ink),
+                        );
+                        ui.add_space(6.0);
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 6.0;
+                            for (kind, title, hint) in [
+                                (
+                                    LayerKind::IntGrid,
+                                    "IntGrid",
+                                    "Integer cell grid for collisions/logic (+ optional auto-tiles)",
+                                ),
+                                (
+                                    LayerKind::Tiles,
+                                    "Tilemap",
+                                    "Manual tilemap painted from a bound Tileset",
+                                ),
+                                (
+                                    LayerKind::Auto,
+                                    "Auto Rules",
+                                    "Pure procedural Auto-Layer driven by an IntGrid source",
+                                ),
+                                (
+                                    LayerKind::Entities,
+                                    "Entities",
+                                    "Vector plane for entity instances and custom fields",
+                                ),
+                            ] {
+                                let col = layer_kind_color(kind);
+                                let card_size = vec2(84.0, 72.0);
+                                let (rect, mut resp) =
+                                    ui.allocate_exact_size(card_size, egui::Sense::click());
+                                resp = resp
+                                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                                    .on_hover_text(hint);
+                                if ui.is_rect_visible(rect) {
+                                    let p = ui.painter();
+                                    let bg = if resp.hovered() {
+                                        theme::tint(col, 0.92)
+                                    } else {
+                                        theme::tint(col, 0.72)
+                                    };
+                                    p.rect_filled(rect, CornerRadius::ZERO, bg);
+                                    p.rect_stroke(
+                                        rect,
+                                        CornerRadius::ZERO,
+                                        Stroke::new(1.0, col),
+                                        StrokeKind::Inside,
+                                    );
+                                    let mut child = ui.new_child(
+                                        egui::UiBuilder::new().max_rect(rect).layout(
+                                            egui::Layout::top_down(egui::Align::Center),
+                                        ),
+                                    );
+                                    child.add_space(10.0);
+                                    child.add(
+                                        Image::new(layer_kind_svg(kind))
+                                            .tint(Color32::WHITE)
+                                            .fit_to_exact_size(vec2(24.0, 24.0)),
+                                    );
+                                    child.add_space(6.0);
+                                    child.add(
+                                        egui::Label::new(
+                                            RichText::new(title)
+                                                .size(11.0)
+                                                .strong()
+                                                .color(Color32::WHITE),
+                                        )
+                                        .selectable(false),
+                                    );
+                                }
+                                if resp.clicked() {
+                                    chosen_kind = Some(kind);
+                                }
+                            }
+                        });
+                    });
+            });
+
+        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            close_popup = true;
+        } else if let Some(pointer_pos) = ui.input(|i| i.pointer.interact_pos()) {
+            if ui.input(|i| i.pointer.any_pressed())
+                && !area_resp.response.rect.contains(pointer_pos)
+            {
+                close_popup = true;
+            }
+        }
+
         if let Some(kind) = chosen_kind {
             app.layer_view_state.show_new_layer_modal = false;
             create_layer_def_with_kind(app, kind);
-        } else if matches!(modal_res, Some(NewLayerModalAction::Cancel)) {
+        } else if close_popup {
             app.layer_view_state.show_new_layer_modal = false;
         }
     }
