@@ -359,10 +359,12 @@ fn render_type_grid_selector_for_enums(
     auto_single_enum: bool,
     show_back: bool,
 ) -> (Option<FieldType>, bool) {
-    ui.set_min_width(404.0);
     let card_w = 74.0;
     let card_h = 66.0;
     let spacing = 6.0;
+    let grid_w = card_w * 5.0 + spacing * 4.0;
+    ui.set_min_width(grid_w);
+    ui.spacing_mut().item_spacing.y = 0.0;
 
     let enum_pick_id = selector_id.with("picking_enum");
     let enum_prev_id = selector_id.with("picking_enum_prev");
@@ -414,10 +416,11 @@ fn render_type_grid_selector_for_enums(
             }
         }
     } else {
-        for chunk in TYPE_CARDS.chunks(5) {
+        let chunks: Vec<_> = TYPE_CARDS.chunks(5).collect();
+        for (row_idx, chunk) in chunks.iter().enumerate() {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = spacing;
-                for spec in chunk {
+                for spec in *chunk {
                     if render_type_card(ui, t, spec, vec2(card_w, card_h)) {
                         match spec.kind {
                             TypeCardKind::Int => chosen = Some(FieldType::Int),
@@ -446,7 +449,9 @@ fn render_type_grid_selector_for_enums(
                     }
                 }
             });
-            ui.add_space(spacing);
+            if row_idx + 1 < chunks.len() {
+                ui.add_space(spacing);
+            }
         }
     }
 
