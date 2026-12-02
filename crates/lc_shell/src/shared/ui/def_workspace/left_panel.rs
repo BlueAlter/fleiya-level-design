@@ -149,16 +149,20 @@ pub fn def_left_panel<ID: Copy + PartialEq + std::fmt::Debug>(
     drag_state: &mut DragListState,
 ) -> Vec<DefLeftPanelAction<ID>> {
     let mut actions = Vec::new();
-    let panel_w = DEF_PANEL_WIDTH;
+    let split = crate::shared::ui::split_panel::ResizableSplitPanel::new("def_left_panel_split")
+        .min_left_width(DEF_PANEL_WIDTH);
+    let (measured_w, _, measured_max, total_height) = split.measure(ui);
+    let max_left = measured_max.min(440.0);
+    let panel_w = measured_w.clamp(DEF_PANEL_WIDTH, max_left);
 
     ui.allocate_ui_with_layout(
-        vec2(panel_w, ui.available_height()),
+        vec2(panel_w, total_height),
         Layout::top_down(Align::Min),
         |ui| {
             ui.set_width(panel_w);
             ui.set_max_width(panel_w);
 
-            let inner_w = DEF_PANEL_WIDTH - 2.0 * DEF_PANEL_PADDING;
+            let inner_w = panel_w - 2.0 * DEF_PANEL_PADDING;
             Frame::new()
                 .fill(t.panel)
                 .inner_margin(Margin::same(DEF_PANEL_PADDING as i8))
@@ -297,6 +301,7 @@ pub fn def_left_panel<ID: Copy + PartialEq + std::fmt::Debug>(
         },
     );
 
+    split.splitter(ui, panel_w, max_left, total_height);
     actions
 }
 
