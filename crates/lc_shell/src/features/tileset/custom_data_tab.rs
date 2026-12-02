@@ -4,7 +4,11 @@
 //! [`reorder_list`] for drag-and-drop reordering, type icons, trash delete buttons,
 //! and Entity-compatible [`FieldType`] Value / Array creation in the footer.
 
-use egui::{RichText, ScrollArea, TextEdit, Ui};
+use std::borrow::Cow;
+use std::sync::{Arc, OnceLock};
+
+use egui::load::Bytes;
+use egui::{vec2, Image, ImageSource, RichText, ScrollArea, TextEdit, Ui};
 use lc_canvas::icons::Icon;
 use lc_canvas::theme::Tokens;
 use lc_canvas::widgets::{button, ButtonKind};
@@ -16,11 +20,40 @@ use lc_core::Command;
 use lc_feature_tileset::SetTileCustomDataCommand;
 
 use super::state::TilesetViewState;
-use crate::shared::ui::icon_button::{icon_button, IconButtonStyle};
 use crate::shared::ui::reorder::reorder_item;
 use crate::shared::ui::reorder_list::{reorder_list, ListItem};
-use crate::shared::ui::reorder_row::{GhostPreview, ROW_LAYOUT_VALUES};
+use crate::shared::ui::reorder_row::{GhostPreview, ROW_LAYOUT_CARD};
 use crate::shared::ui::split_panel::{PanelSide, SidePanelShell};
+
+fn normalize_svg_for_tint(raw_svg: &str) -> Arc<[u8]> {
+    let normalized = raw_svg
+        .replace("#000000", "#ffffff")
+        .replace("#000;", "#fff;")
+        .replace("#000}", "#fff}");
+    Arc::from(normalized.into_bytes().into_boxed_slice())
+}
+
+fn single_value_icon() -> ImageSource<'static> {
+    static BYTES: OnceLock<Arc<[u8]>> = OnceLock::new();
+    let bytes = BYTES.get_or_init(|| {
+        normalize_svg_for_tint(include_str!("../../../../../assets/Icons/Single-Value.svg"))
+    });
+    ImageSource::Bytes {
+        uri: Cow::Borrowed("bytes://tileset/Single-Value.svg"),
+        bytes: Bytes::Shared(Arc::clone(bytes)),
+    }
+}
+
+fn array_value_icon() -> ImageSource<'static> {
+    static BYTES: OnceLock<Arc<[u8]>> = OnceLock::new();
+    let bytes = BYTES.get_or_init(|| {
+        normalize_svg_for_tint(include_str!("../../../../../assets/Icons/Array-Value.svg"))
+    });
+    ImageSource::Bytes {
+        uri: Cow::Borrowed("bytes://tileset/Array-Value.svg"),
+        bytes: Bytes::Shared(Arc::clone(bytes)),
+    }
+}
 
 /// A typed custom data entry stored per tile in `tileset.custom_data`.
 #[derive(Clone, Debug, PartialEq)]
@@ -252,7 +285,7 @@ pub fn render_custom_data_panel(
                             ui,
                             &mut state.custom_data_drag,
                             &list_items,
-                            ROW_LAYOUT_VALUES,
+                            ROW_LAYOUT_CARD,
                             |ui, idx, body| {
                                 let entry = &mut entries[idx];
                                 let icon = icon_for_type(&entry.field_type);
@@ -281,22 +314,14 @@ pub fn render_custom_data_panel(
                                         if render_value_editor(ui, project, entry) {
                                             *dirty = true;
                                         }
-                                        if icon_button(
-                                            ui,
-                                            Icon::Delete,
-                                            13.0,
-                                            IconButtonStyle::ghost(),
-                                        )
-                                        .on_hover_text("Delete custom data")
-                                        .clicked()
-                                        {
-                                            pending_delete = Some(idx);
-                                        }
                                     });
                                 });
                             },
                         );
 
+                        if let Some(del_idx) = events.delete_requested {
+                            pending_delete = Some(del_idx);
+                        }
                         if let Some((from, to)) = events.moved {
                             if reorder_item(entries, from, to) {
                                 *dirty = true;
@@ -341,8 +366,8 @@ pub fn render_custom_data_panel(
 
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 6.0;
-                    ui.menu_button(
-                        RichText::new("+ Value").size(11.5).strong().color(t.accent_ink),
+                    let val_btn = ui.menu_button(
+                        RichText::new("     Value").size(11.5).strong().color(t.accent_ink),
                         |ui| {
                             for (label, ft) in add_types {
                                 if ui.button(*label).clicked() {
@@ -356,8 +381,16 @@ pub fn render_custom_data_panel(
                             }
                         },
                     );
-                    ui.menu_button(
-                        RichText::new("+ Array").size(11.5).strong().color(t.ink),
+                    let val_icon_rect = egui::Rect::from_min_size(
+                        val_btn.response.rect.left_center() + vec2(4.0, -7.0),
+                        vec2(14.0, 14.0),
+                    );
+                    Image::new(single_value_icon())
+                        .tint(t.accent_ink)
+                        .paint_at(ui, val_icon_rect);
+
+                    let arr_btn = ui.menu_button(
+                        RichText::new("     Array").size(11.5).strong().color(t.ink),
                         |ui| {
                             for (label, ft) in add_types {
                                 if ui.button(*label).clicked() {
@@ -374,6 +407,14 @@ pub fn render_custom_data_panel(
                             }
                         },
                     );
+                    let arr_icon_rect = egui::Rect::from_min_size(
+                        arr_btn.response.rect.left_center() + vec2(4.0, -7.0),
+                        vec2(14.0, 14.0),
+                    );
+                    Image::new(array_value_icon())
+                        .tint(t.ink)
+                        .paint_at(ui, arr_icon_rect);
+
                     let has_entries = !cell.borrow().0.is_empty();
                     if has_entries && button(ui, "Clear", ButtonKind::Ghost, true).clicked() {
                         let mut borrow = cell.borrow_mut();

@@ -211,6 +211,23 @@ pub fn render_tileset_view(app: &mut ShellApp, ui: &mut Ui) {
         .selected_tileset_id
         .and_then(|id| app.project.defs.tileset(id).cloned());
 
+    if app.tileset_view_state.active_sub_tab == CUSTOM_DATA_SUB_TAB {
+        if let Some(ref ts) = tileset {
+            let mut commands = Vec::new();
+            super::custom_data_tab::render_custom_data_panel(
+                ui,
+                &t,
+                ts,
+                &app.project,
+                &mut app.tileset_view_state,
+                &mut commands,
+            );
+            for cmd in commands {
+                app.execute_command(cmd);
+            }
+        }
+    }
+
     egui::CentralPanel::default()
         .frame(
             Frame::new()
@@ -391,22 +408,6 @@ fn render_detail_area(
                 );
                 let mode_card_w = if show_tools_panel { 240.0 } else { 0.0 };
                 let gap = if show_tools_panel { WORKSPACE_PADDING } else { 0.0 };
-
-                if active_tab == CUSTOM_DATA_SUB_TAB {
-                    let mut commands = Vec::new();
-                    super::custom_data_tab::render_custom_data_panel(
-                        ui,
-                        t,
-                        tileset,
-                        &app.project,
-                        &mut app.tileset_view_state,
-                        &mut commands,
-                    );
-                    for cmd in commands {
-                        app.execute_command(cmd);
-                    }
-                }
-
                 let atlas_card_w = (ui.available_width() - mode_card_w - gap).max(100.0);
 
                 let (img_w, img_h) = if let Some(ref tex_handle) = tex {
