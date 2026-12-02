@@ -226,15 +226,41 @@ pub fn render_custom_data_card(
                                                     .monospace()
                                                     .color(t.muted),
                                             );
-                                            let (ev_changed, ev_pick) = render_single_value_editor(
-                                                ui,
-                                                t,
-                                                project,
-                                                inner,
-                                                elem_val,
-                                                ("ts_cd_arr_elem", idx, e_idx),
-                                                true,
-                                            );
+                                            let (ev_changed, ev_pick) = match inner.as_ref() {
+                                                FieldType::Enum(default_eid) => {
+                                                    let (mut eid, mut ev_str) =
+                                                        parse_enum_elem(elem_val, *default_eid);
+                                                    let mut elem_ft = FieldType::Enum(eid);
+                                                    let (c, p) = render_single_value_editor(
+                                                        ui,
+                                                        t,
+                                                        project,
+                                                        &mut elem_ft,
+                                                        &mut ev_str,
+                                                        ("ts_cd_arr_elem", idx, e_idx),
+                                                        true,
+                                                    );
+                                                    if c {
+                                                        if let FieldType::Enum(new_eid) = elem_ft {
+                                                            eid = new_eid;
+                                                        }
+                                                        *elem_val = format!("{}:{}", eid.0, ev_str);
+                                                    }
+                                                    (c, p)
+                                                }
+                                                other_inner => {
+                                                    let mut elem_ft = other_inner.clone();
+                                                    render_single_value_editor(
+                                                        ui,
+                                                        t,
+                                                        project,
+                                                        &mut elem_ft,
+                                                        elem_val,
+                                                        ("ts_cd_arr_elem", idx, e_idx),
+                                                        true,
+                                                    )
+                                                }
+                                            };
                                             if ev_changed {
                                                 changed = true;
                                             }
@@ -530,6 +556,15 @@ fn render_single_value_editor(
     }
 
     (changed, pick_tile)
+}
+
+fn parse_enum_elem(raw: &str, default_eid: lc_core::id::EnumDefId) -> (lc_core::id::EnumDefId, String) {
+    if let Some((left, right)) = raw.split_once(':') {
+        if let Ok(id) = left.parse::<u64>() {
+            return (lc_core::id::EnumDefId(id), right.to_string());
+        }
+    }
+    (default_eid, raw.to_string())
 }
 
 fn parse_hex_color(s: &str) -> Option<Color32> {
