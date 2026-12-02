@@ -85,6 +85,12 @@ pub fn render_entity_view(app: &mut ShellApp, ui: &mut Ui) {
         .selected_entity_id
         .and_then(|id| app.project.defs.entity(id).cloned());
 
+    if state.active_sub_tab != DOCUMENT_SUB_TAB {
+        if let Some(ref def) = selected_def {
+            render_right_preview_panel(app, ui, &t, &mut state, def);
+        }
+    }
+
     egui::CentralPanel::default()
         .frame(
             Frame::new()
@@ -200,84 +206,22 @@ fn render_detail_area(
         );
         ui.add_space(10.0);
 
-        const RIGHT_PREVIEW_W: f32 = 240.0;
-        const COL_GAP: f32 = WORKSPACE_PADDING;
-        let split_rect = ui.available_rect_before_wrap();
-        let total_w = split_rect.width();
+        let center_w = ui.available_width().max(240.0);
         let app_height = content_rect.height();
 
-        if total_w >= 760.0 {
-            let center_w = (total_w - RIGHT_PREVIEW_W - COL_GAP).max(320.0);
-            let center_rect = Rect::from_min_max(
-                split_rect.min,
-                Pos2::new(split_rect.min.x + center_w, split_rect.max.y),
-            );
-            let preview_rect = Rect::from_min_max(
-                Pos2::new(split_rect.max.x - RIGHT_PREVIEW_W, split_rect.min.y),
-                split_rect.max,
-            );
-
-            ui.scope_builder(
-                egui::UiBuilder::new()
-                    .max_rect(center_rect)
-                    .layout(egui::Layout::top_down(egui::Align::Min)),
-                |ui| {
-                    ui.set_clip_rect(center_rect.intersect(ui.clip_rect()));
-                    ui.set_width(center_w);
-                    ui.set_max_width(center_w);
-                    ScrollArea::vertical()
-                        .id_salt(("entity_detail_scroll", def.id))
-                        .auto_shrink([false, false])
-                        .show(ui, |ui| {
-                            ui.set_width(center_w);
-                            ui.set_max_width(center_w);
-                            render_entity_identifier_bar(app, ui, t, def);
-                            ui.add_space(10.0);
-                            render_entity_attributes(app, ui, t, state, def);
-                            ui.add_space(10.0);
-                            render_entity_fields_section(app, ui, t, state, def, app_height);
-                            ui.add_space(16.0);
-                        });
-                },
-            );
-
-            ui.scope_builder(
-                egui::UiBuilder::new()
-                    .max_rect(preview_rect)
-                    .layout(egui::Layout::top_down(egui::Align::Min)),
-                |ui| {
-                    ui.set_clip_rect(preview_rect.intersect(ui.clip_rect()));
-                    ui.set_width(RIGHT_PREVIEW_W);
-                    ui.set_max_width(RIGHT_PREVIEW_W);
-                    render_right_preview_panel(
-                        app,
-                        ui,
-                        t,
-                        state,
-                        def,
-                        RIGHT_PREVIEW_W,
-                        preview_rect.height(),
-                    );
-                },
-            );
-        } else {
-            let narrow_w = total_w.max(240.0);
-            ScrollArea::vertical()
-                .id_salt(("entity_detail_scroll", def.id))
-                .auto_shrink([false, false])
-                .show(ui, |ui| {
-                    ui.set_width(narrow_w);
-                    ui.set_max_width(narrow_w);
-                    render_entity_identifier_bar(app, ui, t, def);
-                    ui.add_space(10.0);
-                    render_right_preview_panel(app, ui, t, state, def, narrow_w, 300.0);
-                    ui.add_space(10.0);
-                    render_entity_attributes(app, ui, t, state, def);
-                    ui.add_space(10.0);
-                    render_entity_fields_section(app, ui, t, state, def, app_height);
-                    ui.add_space(16.0);
-                });
-        }
+        ScrollArea::vertical()
+            .id_salt(("entity_detail_scroll", def.id))
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.set_width(center_w);
+                ui.set_max_width(center_w);
+                render_entity_identifier_bar(app, ui, t, def);
+                ui.add_space(10.0);
+                render_entity_attributes(app, ui, t, state, def);
+                ui.add_space(10.0);
+                render_entity_fields_section(app, ui, t, state, def, app_height);
+                ui.add_space(16.0);
+            });
     });
 }
 
