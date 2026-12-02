@@ -122,7 +122,7 @@ pub fn render_tile_overlay(
             draw_all_markers(painter, ctx, &t, tile_rect, &tags, cx.enum_def, cx);
         }
         if has_custom_data {
-            draw_custom_data_badge(painter, &t, tile_rect);
+            draw_custom_data_badge(painter, ctx, &t, tile_rect);
         }
         return;
     }
@@ -135,7 +135,7 @@ pub fn render_tile_overlay(
             draw_all_markers(painter, ctx, &t, tile_rect, &tags, Some(enum_def), cx);
 
             if has_custom_data {
-                draw_custom_data_badge(painter, &t, tile_rect);
+                draw_custom_data_badge(painter, ctx, &t, tile_rect);
             }
         } else if let Some(sel_id) = cx.selected_val_id {
             // When an enum value is selected: ONLY show marker if this tile has that enum value!
@@ -282,8 +282,13 @@ fn draw_marker_icon(
 }
 
 /// Draws a subtle custom data indicator badge in the bottom-right corner of the tile.
-fn draw_custom_data_badge(painter: &egui::Painter, t: &Tokens, tile_rect: Rect) {
-    let badge_size = (tile_rect.width() * 0.35).round().max(4.0);
+fn draw_custom_data_badge(
+    painter: &egui::Painter,
+    ctx: &egui::Context,
+    t: &Tokens,
+    tile_rect: Rect,
+) {
+    let badge_size = (tile_rect.width() * 0.35).round().clamp(10.0, 18.0);
     if tile_rect.width() < badge_size || tile_rect.height() < badge_size {
         return;
     }
@@ -301,6 +306,13 @@ fn draw_custom_data_badge(painter: &egui::Painter, t: &Tokens, tile_rect: Rect) 
         CornerRadius::ZERO,
         Stroke::new(1.0, t.accent_ink),
         StrokeKind::Inside,
+    );
+    painter.text(
+        badge_rect.center(),
+        Align2::CENTER_CENTER,
+        lc_canvas::icons::Icon::Code.glyph(),
+        FontId::new(badge_size * 0.65, lc_canvas::icons::family(ctx)),
+        t.accent_ink,
     );
 }
 
