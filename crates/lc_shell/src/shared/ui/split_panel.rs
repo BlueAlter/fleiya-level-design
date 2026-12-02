@@ -45,7 +45,7 @@ impl ResizableSplitPanel {
         let max_left = (total_width - self.min_right_width - SPLITTER_WIDTH).max(self.min_left_width);
         let left_width = ui
             .ctx()
-            .data(|d| d.get_temp::<f32>(self.id))
+            .data_mut(|d| d.get_persisted::<f32>(self.id))
             .unwrap_or(self.default_left_width)
             .clamp(self.min_left_width, max_left);
         let right_width = (total_width - left_width - SPLITTER_WIDTH).max(1.0);
@@ -64,7 +64,7 @@ impl ResizableSplitPanel {
         if splitter_resp.dragged() {
             let new_width = (left_width + splitter_resp.drag_delta().x)
                 .clamp(self.min_left_width, max_left);
-            ui.ctx().data_mut(|d| d.insert_temp(self.id, new_width));
+            ui.ctx().data_mut(|d| d.insert_persisted(self.id, new_width));
         }
 
         let active = splitter_resp.hovered() || splitter_resp.dragged();
