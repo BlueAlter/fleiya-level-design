@@ -553,45 +553,10 @@ fn render_enum_window_contents(app: &mut ShellApp, ui: &mut Ui, t: &Tokens) {
                         }
                     });
 
-                // Ghost row for dragged enum card
-                if let Some(drag_idx) = state.dragging_enum_idx {
+                // Live-reorder enum card in the list while dragging (no ghost area).
+                if let Some(from) = state.dragging_enum_idx {
                     ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
-                    if let Some(dragged_enum) = filtered.get(drag_idx) {
-                        if let Some(pos) = ui.input(|i| i.pointer.hover_pos().or_else(|| i.pointer.interact_pos())) {
-                            let ghost_pos = pos - state.grab_enum_offset;
-                            egui::Area::new(Id::new("enum_card_drag_ghost"))
-                                .order(egui::Order::Tooltip)
-                                .current_pos(ghost_pos)
-                                .interactable(false)
-                                .show(ui.ctx(), |ui| {
-                                    Frame::new()
-                                        .fill(t.sunken)
-                                        .stroke(Stroke::new(1.5, t.accent))
-                                        .shadow(egui::epaint::Shadow {
-                                            offset: [0, 4],
-                                            blur: 10,
-                                            spread: 1,
-                                            color: Color32::from_black_alpha(140),
-                                        })
-                                        .corner_radius(CornerRadius::same(4))
-                                        .inner_margin(Margin::symmetric(8, 6))
-                                        .show(ui, |ui| {
-                                            ui.set_width(200.0);
-                                            ui.horizontal(|ui| {
-                                                ui.label(Icon::Drag.rich(ui.ctx(), 13.0, t.accent_ink));
-                                                ui.label(RichText::new(&dragged_enum.name).strong().color(t.ink_strong));
-                                            });
-                                        });
-                                });
-                        }
-                    }
-                }
-
-                if ui.input(|i| i.pointer.any_released()) {
-                    if let (Some(from), Some(to)) = (
-                        state.dragging_enum_idx.take(),
-                        state.drag_target_enum_idx.take(),
-                    ) {
+                    if let Some(to) = state.drag_target_enum_idx {
                         if from != to && from < filtered.len() && to < filtered.len() {
                             let from_id = filtered[from].id;
                             let to_id = filtered[to].id;
@@ -604,9 +569,15 @@ fn render_enum_window_contents(app: &mut ShellApp, ui: &mut Ui, t: &Tokens) {
                                 let moved = ids.remove(p_from);
                                 ids.insert(p_to, moved);
                                 pending_enum_reorder = Some(ids);
+                                state.dragging_enum_idx = Some(to);
                             }
                         }
                     }
+                }
+
+                if ui.input(|i| i.pointer.any_released()) {
+                    state.dragging_enum_idx = None;
+                    state.drag_target_enum_idx = None;
                 }
             },
         );
@@ -1177,45 +1148,10 @@ fn render_enum_window_contents(app: &mut ShellApp, ui: &mut Ui, t: &Tokens) {
                         }
                     }
 
-                    // Ghost row for table value dragging
-                    if let Some(drag_idx) = state.dragging_val_idx {
+                    // Live-reorder value row in the list while dragging (no ghost area).
+                    if let Some(from) = state.dragging_val_idx {
                         ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
-                        if let Some(dragged_val) = enum_def.values.get(drag_idx) {
-                            if let Some(pos) = ui.input(|i| i.pointer.hover_pos().or_else(|| i.pointer.interact_pos())) {
-                                let ghost_pos = pos - state.grab_val_offset;
-                                egui::Area::new(Id::new("val_row_drag_ghost"))
-                                    .order(egui::Order::Tooltip)
-                                    .current_pos(ghost_pos)
-                                    .interactable(false)
-                                    .show(ui.ctx(), |ui| {
-                                        Frame::new()
-                                            .fill(t.panel)
-                                            .stroke(Stroke::new(1.5, t.accent))
-                                            .shadow(egui::epaint::Shadow {
-                                                offset: [0, 4],
-                                                blur: 10,
-                                                spread: 1,
-                                                color: Color32::from_black_alpha(140),
-                                            })
-                                            .corner_radius(CornerRadius::same(4))
-                                            .inner_margin(Margin::symmetric(12, 6))
-                                            .show(ui, |ui| {
-                                                ui.horizontal(|ui| {
-                                                    ui.label(Icon::Drag.rich(ui.ctx(), 13.0, t.accent_ink));
-                                                    ui.label(RichText::new(&dragged_val.id).strong().color(t.ink_strong));
-                                                    ui.label(RichText::new(format!("({})", dragged_val.name)).color(t.muted));
-                                                });
-                                            });
-                                    });
-                            }
-                        }
-                    }
-
-                    if ui.input(|i| i.pointer.any_released()) {
-                        if let (Some(from), Some(to)) = (
-                            state.dragging_val_idx.take(),
-                            state.drag_target_val_idx.take(),
-                        ) {
+                        if let Some(to) = state.drag_target_val_idx {
                             if from != to
                                 && from < enum_def.values.len()
                                 && to < enum_def.values.len()
@@ -1225,8 +1161,14 @@ fn render_enum_window_contents(app: &mut ShellApp, ui: &mut Ui, t: &Tokens) {
                                 let moved = new_order.remove(from);
                                 new_order.insert(to, moved);
                                 pending_value_reorder = Some(new_order);
+                                state.dragging_val_idx = Some(to);
                             }
                         }
+                    }
+
+                    if ui.input(|i| i.pointer.any_released()) {
+                        state.dragging_val_idx = None;
+                        state.drag_target_val_idx = None;
                     }
                 });
 
