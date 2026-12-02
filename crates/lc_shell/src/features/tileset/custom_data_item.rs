@@ -244,18 +244,33 @@ pub fn render_custom_data_card(
 
 pub fn split_array_values(raw: &str) -> Vec<String> {
     if raw.is_empty() || raw == "[]" {
-        Vec::new()
-    } else {
-        raw.split(ARRAY_SEP).map(ToString::to_string).collect()
+        return Vec::new();
     }
+    let mut parts = raw.split(ARRAY_SEP);
+    if let Some(first) = parts.next() {
+        if let Ok(count) = first.parse::<usize>() {
+            let mut out: Vec<String> = parts.take(count).map(ToString::to_string).collect();
+            while out.len() < count {
+                out.push(String::new());
+            }
+            return out;
+        }
+    }
+    raw.split(ARRAY_SEP).map(ToString::to_string).collect()
 }
 
 pub fn join_array_values(elems: &[String]) -> String {
-    elems
+    if elems.is_empty() {
+        return String::new();
+    }
+    let mut out = format!("{}{}", elems.len(), ARRAY_SEP);
+    let body = elems
         .iter()
         .map(|s| s.replace(ARRAY_SEP, " "))
         .collect::<Vec<_>>()
-        .join(&ARRAY_SEP.to_string())
+        .join(&ARRAY_SEP.to_string());
+    out.push_str(&body);
+    out
 }
 
 /// Renders a single value editor with uniform 22px height. Returns `(changed, tile_pick_clicked)`.
