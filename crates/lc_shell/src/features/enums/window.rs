@@ -260,15 +260,17 @@ fn render_enum_window_contents(app: &mut ShellApp, ui: &mut Ui, t: &Tokens) {
             .or_else(|| enums.first().map(|e| e.id));
     }
 
-    ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
-        // ==========================================
-        // LEFT PANE: ENUM CARDS & DEFINITIONS (width 220)
-        // ==========================================
+    let split = crate::shared::ui::split_panel::ResizableSplitPanel::new("enum_workspace_split")
+        .min_left_width(220.0);
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        let (left_width, right_width, max_left, total_height) = split.measure(ui);
+
         ui.allocate_ui_with_layout(
-            egui::vec2(220.0, ui.available_height().max(560.0)),
+            egui::vec2(left_width, total_height.max(560.0)),
             egui::Layout::top_down(egui::Align::Min),
             |ui| {
-                ui.set_width(220.0);
+                ui.set_width(left_width);
 
                 // 1. Top action buttons: + New Enum & Import (50% each with small gap)
                 let gap = 6.0;
@@ -582,7 +584,13 @@ fn render_enum_window_contents(app: &mut ShellApp, ui: &mut Ui, t: &Tokens) {
             },
         );
 
-        ui.separator();
+        split.splitter(ui, left_width, max_left, total_height);
+
+        ui.allocate_ui_with_layout(
+            egui::vec2(right_width, total_height),
+            egui::Layout::top_down(egui::Align::Min),
+            |ui| {
+                ui.set_width(right_width);
 
         // ==========================================
         // RIGHT PANE: ENUM DETAILS (matching picture-3)
@@ -1183,6 +1191,8 @@ fn render_enum_window_contents(app: &mut ShellApp, ui: &mut Ui, t: &Tokens) {
         }
 
         ui.allocate_rect(right_rect, egui::Sense::hover());
+            },
+        );
     });
 
     // Execute state mutations after render loop finishes
