@@ -33,6 +33,17 @@ fn normalize_svg_for_tint(raw_svg: &str) -> Arc<[u8]> {
     Arc::from(normalized.into_bytes().into_boxed_slice())
 }
 
+fn custom_data_svg_icon() -> ImageSource<'static> {
+    static BYTES: OnceLock<Arc<[u8]>> = OnceLock::new();
+    let bytes = BYTES.get_or_init(|| {
+        normalize_svg_for_tint(include_str!("../../../../../assets/Icons/Custom-Data.svg"))
+    });
+    ImageSource::Bytes {
+        uri: Cow::Borrowed("bytes://tileset/Custom-Data.svg"),
+        bytes: Bytes::Shared(Arc::clone(bytes)),
+    }
+}
+
 fn single_value_icon() -> ImageSource<'static> {
     static BYTES: OnceLock<Arc<[u8]>> = OnceLock::new();
     let bytes = BYTES.get_or_init(|| {
@@ -226,6 +237,11 @@ pub fn render_custom_data_panel(
             t.line,
             |ui| {
                 ui.horizontal(|ui| {
+                    ui.add(
+                        Image::new(custom_data_svg_icon())
+                            .tint(t.accent_ink)
+                            .fit_to_exact_size(vec2(14.0, 14.0)),
+                    );
                     ui.label(
                         RichText::new("CUSTOM DATA")
                             .size(11.5)
@@ -298,7 +314,7 @@ pub fn render_custom_data_panel(
                                     let key_w = (ui.available_width() * 0.42).clamp(48.0, 96.0);
                                     if ui
                                         .add_sized(
-                                            [key_w, 20.0],
+                                            [key_w, 22.0],
                                             TextEdit::singleline(&mut entry.key).hint_text("key"),
                                         )
                                         .changed()

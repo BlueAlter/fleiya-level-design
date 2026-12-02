@@ -169,6 +169,33 @@ pub fn render_right_panel(
                     .inner_margin(Margin::symmetric(8, 2))
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
+                        ui.horizontal(|ui| {
+                            static MARK_BYTES: std::sync::OnceLock<std::sync::Arc<[u8]>> =
+                                std::sync::OnceLock::new();
+                            let bytes = MARK_BYTES.get_or_init(|| {
+                                let raw = include_str!("../../../../../assets/Icons/Custom-Data.svg")
+                                    .replace("#000000", "#ffffff")
+                                    .replace("#000;", "#fff;")
+                                    .replace("#000}", "#fff}");
+                                std::sync::Arc::from(raw.into_bytes().into_boxed_slice())
+                            });
+                            let src = egui::ImageSource::Bytes {
+                                uri: std::borrow::Cow::Borrowed("bytes://tileset/Mark-Custom-Data.svg"),
+                                bytes: egui::load::Bytes::Shared(std::sync::Arc::clone(bytes)),
+                            };
+                            ui.add(
+                                egui::Image::new(src)
+                                    .tint(t.accent_ink)
+                                    .fit_to_exact_size(vec2(14.0, 14.0)),
+                            );
+                            ui.label(
+                                RichText::new("Marking")
+                                    .size(11.5)
+                                    .strong()
+                                    .color(t.ink_strong),
+                            );
+                        });
+                        ui.add_space(4.0);
                         ui.label(
                             RichText::new(tr(keys::FIELD_MARKING_ENUM))
                                 .font(FontId::new(10.5, theme::mono_bold_for(ui.ctx())))
