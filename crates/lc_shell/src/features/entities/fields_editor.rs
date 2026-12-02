@@ -53,10 +53,7 @@ fn compact_type_badge(field: &FieldDef) -> String {
     }
 }
 
-/// Renders the collapsible `ENTITY VALUES` section with LDtk's 2-column fixed-width split.
-///
-/// Column widths are determined strictly from the parent workspace width (never from child content),
-/// and column heights track `app_height` so child widgets scroll cleanly inside without shifting panels.
+/// Renders the center `FIELD EDITOR` section (General / Display / Constraints for the selected field).
 pub fn render_entity_fields_section(
     app: &mut ShellApp,
     ui: &mut Ui,
@@ -75,11 +72,12 @@ pub fn render_entity_fields_section(
     }
 
     let field_count = def.fields.len();
-    let header_title = format!("ENTITY VALUES ({field_count} DEFINED)");
-
-    let mut add_type: Option<FieldType> = None;
-    let mut delete_name: Option<String> = None;
-    let mut reorder_pair: Option<(usize, usize)> = None;
+    let header_title = if let Some(field) = state.selected_field_idx.and_then(|i| def.fields.get(i))
+    {
+        format!("FIELD EDITOR — {}", field.name)
+    } else {
+        format!("FIELD EDITOR ({field_count} DEFINED)")
+    };
 
     let mut collapsed = state.collapse_fields;
     let container = SectionContainer::new(&header_title).use_toggle_collapse(true);
@@ -87,78 +85,10 @@ pub fn render_entity_fields_section(
     state.collapse_fields = collapsed;
 
     container.show_body(ui, t, &header, |ui| {
-        let total_w = ui.available_width().max(320.0);
-        let col_gap = 12.0;
-        let left_w = (total_w * 0.36).clamp(220.0, 270.0);
-        let right_w = (total_w - left_w - col_gap).max(200.0);
+        let total_w = ui.available_width().max(240.0);
         let card_h = (app_height - 368.0).clamp(MIN_CARD_H, MAX_CARD_H);
-        let list_body_h = (card_h - CONTROL_HEIGHT_COMPACT - 8.0).max(160.0);
 
-        let (row_rect, _) = ui.allocate_exact_size(vec2(total_w, card_h), Sense::hover());
-        let left_rect = Rect::from_min_size(row_rect.min, vec2(left_w, card_h));
-        let right_rect = Rect::from_min_size(
-            Pos2::new(left_rect.max.x + col_gap, row_rect.min.y),
-            vec2(right_w, card_h),
-        );
-
-        // LEFT COLUMN: Equal-width + SINGLE VALUE / + ARRAY buttons + outline-only fixed card list
-        ui.scope_builder(
-            egui::UiBuilder::new()
-                .max_rect(left_rect)
-                .layout(egui::Layout::top_down(egui::Align::Min)),
-            |ui| {
-                ui.set_clip_rect(left_rect.intersect(ui.clip_rect()));
-                ui.set_width(left_w);
-                ui.set_max_width(left_w);
-                if let Some(ft) = render_add_field_buttons(ui, app, t, left_w, def.id) {
-                    add_type = Some(ft);
-                }
-                ui.add_space(8.0);
-
-                // Outline-only container (`use_custom_color = false` -> transparent fill + 1px hairline border)
-                Frame::new()
-                    .fill(Color32::TRANSPARENT)
-                    .stroke(t.hairline())
-                    .corner_radius(CornerRadius::ZERO)
-                    .inner_margin(Margin::same(6))
-                    .show(ui, |ui| {
-                        let inner_w = (left_w - 14.0).max(160.0);
-                        ui.set_width(inner_w);
-                        ui.set_max_width(inner_w);
-                        ui.set_min_height(list_body_h - 14.0);
-                        ui.set_max_height(list_body_h - 14.0);
-
-                        ScrollArea::vertical()
-                            .id_salt(("entity_field_list_scroll", def.id))
-                            .auto_shrink([false, false])
-                            .show(ui, |ui| {
-                                ui.set_width(inner_w);
-                                ui.set_max_width(inner_w);
-                                if def.fields.is_empty() {
-                                    ui.add_space(12.0);
-                                    ui.label(
-                                        RichText::new(
-                                            "No fields yet.\nUse + SINGLE VALUE or + ARRAY.",
-                                        )
-                                        .size(11.5)
-                                        .color(t.muted),
-                                    );
-                                } else {
-                                    render_field_list(
-                                        ui,
-                                        t,
-                                        state,
-                                        def,
-                                        &mut delete_name,
-                                        &mut reorder_pair,
-                                    );
-                                }
-                            });
-                    });
-            },
-        );
-
-        // RIGHT COLUMN: Strict fixed-width card (`right_w`, never driven by child content) + internal ScrollArea
+        let (right_rect, _) = ui.allocate_exact_size(vec2(total_w, card_h), Sense::hover());
         let inner_rect = right_rect.shrink(12.0);
         let inner_w = inner_rect.width().max(160.0);
         ui.painter().rect(
@@ -195,15 +125,118 @@ pub fn render_entity_fields_section(
                         } else {
                             ui.add_space(12.0);
                             ui.label(
-                                RichText::new("Select or add a field on the left to configure it.")
-                                    .size(12.0)
-                                    .color(t.muted),
+                                RichText::new(
+                                    "Select or add a field in the right panel to configure it.",
+                                )
+                                .size(12.0)
+                                .color(t.muted),
                             );
                         }
                     });
             },
         );
     });
+}
+
+/// Renders the `ENTITY VALUES` list panel (header, scrollable field items, and `+ SINGLE VALUE` / `+ ARRAY` footer)
+/// inside the bottom-right resizable panel.
+pub(super) fn render_entity_values_list_panel(
+    app: &mut ShellApp,
+    ui: &mut Ui,
+    t: &Tokens,
+    state: &mut EntityViewState,
+    def: &EntityDef,
+) {
+    if def.fields.is_empty() {
+        state.selected_field_idx = None;
+    } else if state
+        .selected_field_idx
+        .is_none_or(|idx| idx >= def.fields.len())
+    {
+        state.selected_field_idx = Some(0);
+    }
+
+    let mut add_type: Option<FieldType> = None;
+    let mut delete_name: Option<String> = None;
+    let mut reorder_pair: Option<(usize, usize)> = None;
+
+    // Header
+    Frame::new()
+        .inner_margin(Margin::symmetric(10, 8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new("ENTITY VALUES")
+                        .size(11.5)
+                        .strong()
+                        .color(t.ink_strong),
+                );
+                ui.label(
+                    RichText::new(format!("({})", def.fields.len()))
+                        .size(10.5)
+                        .color(t.muted),
+                );
+            });
+        });
+    ui.painter().hline(
+        ui.available_rect_before_wrap().x_range(),
+        ui.cursor().min.y,
+        egui::Stroke::new(1.0, t.line),
+    );
+
+    // Footer: + SINGLE VALUE / + ARRAY buttons
+    egui::Panel::bottom("entity_values_panel_footer")
+        .frame(
+            Frame::new()
+                .fill(t.panel)
+                .inner_margin(Margin::symmetric(10, 8)),
+        )
+        .show(ui, |ui| {
+            ui.painter().hline(
+                ui.max_rect().x_range(),
+                ui.max_rect().top(),
+                egui::Stroke::new(1.0, t.line),
+            );
+            let footer_w = ui.available_width().max(160.0);
+            if let Some(ft) = render_add_field_buttons(ui, app, t, footer_w, def.id) {
+                add_type = Some(ft);
+            }
+        });
+
+    // Body: Scrollable field list
+    Frame::new()
+        .inner_margin(Margin::symmetric(10, 8))
+        .show(ui, |ui| {
+            let inner_w = ui.available_width().max(140.0);
+            ui.set_max_width(inner_w);
+
+            if def.fields.is_empty() {
+                ui.add_space(12.0);
+                ui.label(
+                    RichText::new("No fields yet.\nUse + SINGLE VALUE or + ARRAY below.")
+                        .size(11.5)
+                        .color(t.muted),
+                );
+            } else {
+                ScrollArea::vertical()
+                    .id_salt(("entity_field_list_scroll", def.id))
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        let scroll_w = (ui.available_width() - 8.0).max(120.0);
+                        ui.set_width(scroll_w);
+                        ui.set_max_width(scroll_w);
+                        render_field_list(
+                            ui,
+                            t,
+                            state,
+                            def,
+                            &mut delete_name,
+                            &mut reorder_pair,
+                        );
+                    });
+            }
+        });
 
     if let Some(ty) = add_type {
         let mut idx = def.fields.len() + 1;
