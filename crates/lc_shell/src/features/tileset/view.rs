@@ -191,25 +191,15 @@ pub fn render_tileset_view(app: &mut ShellApp, ui: &mut Ui) {
             .unwrap_or_default()
     });
 
-    let split = crate::shared::ui::split_panel::ResizableSplitPanel::new("def_left_panel_split")
-        .min_left_width(def_panel_width());
-    let (measured_w, _, measured_max, total_height) = split.measure(ui);
-    let max_left = measured_max.min(440.0);
-    let left_w = measured_w.clamp(def_panel_width(), max_left);
-    let left_rect = Rect::from_min_max(
-        full_rect.min,
-        Pos2::new(full_rect.min.x + left_w, full_rect.max.y),
-    );
-    ui.scope_builder(egui::UiBuilder::new().max_rect(left_rect), |ui| {
-        render_left_panel(app, ui, &t, dialog_mgr.as_ref(), &mut drag_state);
-    });
-    let splitter_rect = Rect::from_min_size(
-        Pos2::new(left_rect.max.x, full_rect.min.y),
-        egui::vec2(6.0, total_height),
-    );
-    ui.scope_builder(egui::UiBuilder::new().max_rect(splitter_rect), |ui| {
-        split.splitter(ui, left_w, max_left, total_height);
-    });
+    egui::Panel::left("tileset_mode_left_panel")
+        .default_size(def_panel_width())
+        .min_size(def_panel_width())
+        .max_size(440.0)
+        .resizable(true)
+        .frame(Frame::new().fill(t.panel))
+        .show(ui, |ui| {
+            render_left_panel(app, ui, &t, dialog_mgr.as_ref(), &mut drag_state);
+        });
 
     ui.ctx()
         .data_mut(|d| d.insert_temp(drag_state_id, drag_state));
@@ -219,19 +209,16 @@ pub fn render_tileset_view(app: &mut ShellApp, ui: &mut Ui) {
         .selected_tileset_id
         .and_then(|id| app.project.defs.tileset(id).cloned());
 
-    let content_bottom = full_rect.max.y - WORKSPACE_PADDING;
-
-    let content_rect = Rect::from_min_max(
-        Pos2::new(
-            left_rect.max.x + WORKSPACE_PADDING,
-            full_rect.min.y + WORKSPACE_PADDING,
-        ),
-        Pos2::new(full_rect.max.x - WORKSPACE_PADDING, content_bottom),
-    );
-
-    ui.scope_builder(egui::UiBuilder::new().max_rect(content_rect), |ui| {
-        render_detail_area(app, ui, &t, &dialog_mgr, tileset.as_ref(), content_rect);
-    });
+    egui::CentralPanel::default()
+        .frame(
+            Frame::new()
+                .fill(t.bg)
+                .inner_margin(Margin::same(WORKSPACE_PADDING as i8)),
+        )
+        .show(ui, |ui| {
+            let content_rect = ui.available_rect_before_wrap();
+            render_detail_area(app, ui, &t, &dialog_mgr, tileset.as_ref(), content_rect);
+        });
 }
 
 /// Renders the main content area to the right of the tileset list.
