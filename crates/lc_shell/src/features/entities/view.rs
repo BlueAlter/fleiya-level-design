@@ -81,6 +81,11 @@ pub fn render_entity_view(app: &mut ShellApp, ui: &mut Ui) {
     ui.ctx()
         .data_mut(|d| d.insert_temp(drag_state_id, drag_state));
 
+    // Flush left-panel commands (e.g. AddEntityDefCommand) immediately so CentralPanel never flashes empty.
+    app.entity_view_state = state;
+    app.process_commands_and_events();
+    state = std::mem::take(&mut app.entity_view_state);
+
     let selected_def = state
         .selected_entity_id
         .and_then(|id| app.project.defs.entity(id).cloned());

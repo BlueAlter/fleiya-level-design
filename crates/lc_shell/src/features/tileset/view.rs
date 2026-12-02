@@ -208,6 +208,9 @@ pub fn render_tileset_view(app: &mut ShellApp, ui: &mut Ui) {
     ui.ctx()
         .data_mut(|d| d.insert_temp(drag_state_id, drag_state));
 
+    // Flush left-panel / file-dialog commands (e.g. AddTilesetDefCommand) immediately so CentralPanel never flashes empty.
+    app.process_commands_and_events();
+
     let tileset = app
         .tileset_view_state
         .selected_tileset_id
