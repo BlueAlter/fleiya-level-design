@@ -389,6 +389,7 @@ fn render_all_shapes_list(
                                     ui.add_space(4.0);
                                     ui.horizontal(|ui| {
                                         ui.spacing_mut().item_spacing.x = 6.0;
+                                        ui.spacing_mut().interact_size.y = 22.0;
                                         ui.label(RichText::new("Dir:").size(10.5).color(t.muted));
 
                                         let preset_label = match local_angle.round() as i32 {
@@ -407,7 +408,6 @@ fn render_all_shapes_list(
                                             ))
                                             .selected_text(preset_label)
                                             .width(combo_w)
-                                            .height(22.0)
                                             .truncate()
                                             .show_ui(
                                                 ui,

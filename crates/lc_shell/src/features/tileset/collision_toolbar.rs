@@ -138,6 +138,7 @@ pub fn render_collision_toolbar(app: &mut ShellApp, ui: &mut Ui, t: &Tokens, til
                 t.ink_strong
             },
         ))
+        .min_size(egui::vec2(0.0, 22.0))
         .corner_radius(egui::CornerRadius::ZERO);
 
         if ui

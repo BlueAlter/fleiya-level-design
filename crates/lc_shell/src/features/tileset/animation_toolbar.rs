@@ -54,8 +54,8 @@ pub fn render_animation_toolbar(app: &mut ShellApp, ui: &mut Ui, t: &Tokens, til
                 AnimationPlayMode::Once => "Once",
             };
 
+            ui.spacing_mut().interact_size.y = 22.0;
             egui::ComboBox::from_id_salt("anim_play_mode_combo")
-                .height(22.0)
                 .selected_text(RichText::new(mode_label).size(11.0).color(t.ink_strong))
                 .show_ui(ui, |ui| {
                     if ui
