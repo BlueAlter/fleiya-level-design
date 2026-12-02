@@ -480,28 +480,30 @@ fn render_single_value_editor(
                     .find(|e| e.id == *enum_id)
                     .map(|e| e.name.as_str())
                     .unwrap_or("Pick Enum");
-                egui::ComboBox::from_id_salt(id_hash.with("def"))
-                    .selected_text(enum_name)
-                    .width(half)
-                    .height(CONTROL_H)
-                    .truncate()
-                    .show_ui(ui, |ui| {
-                        if project.defs.enums.is_empty() {
-                            ui.label(RichText::new("No enums defined").color(t.muted));
-                        } else {
-                            for e in &project.defs.enums {
-                                if ui.selectable_label(*enum_id == e.id, &e.name).clicked() {
-                                    *enum_id = e.id;
-                                    *val = e
-                                        .values
-                                        .first()
-                                        .map(|v| v.id.clone())
-                                        .unwrap_or_default();
-                                    changed = true;
+                ui.allocate_ui(egui::vec2(half, CONTROL_H), |ui| {
+                    egui::ComboBox::from_id_salt(id_hash.with("def"))
+                        .selected_text(enum_name)
+                        .width(half)
+                        .height(CONTROL_H)
+                        .truncate()
+                        .show_ui(ui, |ui| {
+                            if project.defs.enums.is_empty() {
+                                ui.label(RichText::new("No enums defined").color(t.muted));
+                            } else {
+                                for e in &project.defs.enums {
+                                    if ui.selectable_label(*enum_id == e.id, &e.name).clicked() {
+                                        *enum_id = e.id;
+                                        *val = e
+                                            .values
+                                            .first()
+                                            .map(|v| v.id.clone())
+                                            .unwrap_or_default();
+                                        changed = true;
+                                    }
                                 }
                             }
-                        }
-                    });
+                        });
+                });
 
                 let values: Vec<String> = project
                     .defs
@@ -510,35 +512,39 @@ fn render_single_value_editor(
                     .find(|e| e.id == *enum_id)
                     .map(|e| e.values.iter().map(|v| v.id.clone()).collect())
                     .unwrap_or_default();
-                egui::ComboBox::from_id_salt(id_hash.with("val"))
-                    .selected_text(if val.is_empty() { "(value)" } else { val.as_str() })
-                    .width(half)
+                ui.allocate_ui(egui::vec2(half, CONTROL_H), |ui| {
+                    egui::ComboBox::from_id_salt(id_hash.with("val"))
+                        .selected_text(if val.is_empty() { "(value)" } else { val.as_str() })
+                        .width(half)
+                        .height(CONTROL_H)
+                        .truncate()
+                        .show_ui(ui, |ui| {
+                            for v in &values {
+                                if ui.selectable_label(val == v, v).clicked() {
+                                    *val = v.clone();
+                                    changed = true;
+                                }
+                            }
+                        });
+                });
+            });
+        }
+        FieldType::EntityRef => {
+            ui.allocate_ui(egui::vec2(avail, CONTROL_H), |ui| {
+                egui::ComboBox::from_id_salt(egui::Id::new(salt).with("entity"))
+                    .selected_text(if val.is_empty() { "(entity)" } else { val.as_str() })
+                    .width(avail)
                     .height(CONTROL_H)
                     .truncate()
                     .show_ui(ui, |ui| {
-                        for v in &values {
-                            if ui.selectable_label(val == v, v).clicked() {
-                                *val = v.clone();
+                        for ent in &project.defs.entities {
+                            if ui.selectable_label(val == &ent.name, &ent.name).clicked() {
+                                *val = ent.name.clone();
                                 changed = true;
                             }
                         }
                     });
             });
-        }
-        FieldType::EntityRef => {
-            egui::ComboBox::from_id_salt(egui::Id::new(salt).with("entity"))
-                .selected_text(if val.is_empty() { "(entity)" } else { val.as_str() })
-                .width(avail)
-                .height(CONTROL_H)
-                .truncate()
-                .show_ui(ui, |ui| {
-                    for ent in &project.defs.entities {
-                        if ui.selectable_label(val == &ent.name, &ent.name).clicked() {
-                            *val = ent.name.clone();
-                            changed = true;
-                        }
-                    }
-                });
         }
         FieldType::Tile => {
             let label = if val.is_empty() {
