@@ -2,7 +2,7 @@
 //! (`Left RULES` + `Center [Rule Editor | Auto-Layer Rules Assistant]` + `Right LIVE SANDBOX PREVIEW`).
 
 use egui::{
-    vec2, Button, ComboBox, CornerRadius, Frame, Id, Margin, RichText, ScrollArea, Sense, Stroke,
+    vec2, Color32, ComboBox, CornerRadius, Frame, Id, Margin, RichText, ScrollArea, Sense, Stroke,
     TextureHandle, Ui,
 };
 use lc_canvas::theme::Tokens;
@@ -16,10 +16,9 @@ use super::auto_tile_modifiers::{render_auto_rule_tile_picker, render_rule_modif
 use super::auto_tile_pattern_col::render_pattern_and_output_col;
 use super::left_panel::layer_kind_label;
 use super::rule_wizard::render_center_rules_assistant;
-use super::state::{CenterAutoMode, LayerViewState, RulesAssistantState};
+use super::state::{CenterAutoMode, LayerViewState};
 use crate::features::editor::shell_app::ShellApp;
 use crate::shared::ui::info_banner::info_banner;
-use crate::shared::ui::workspace_metrics::CONTROL_HEIGHT_COMPACT;
 
 struct AutoTileResolved {
     interactive: bool,
@@ -158,7 +157,9 @@ pub(super) fn render_auto_tile_left_panel(
                 .show(ui, |ui| {
                     ui.set_max_width(ui.available_width());
                     let body_rect = ui.available_rect_before_wrap();
-                    ui.add_enabled_ui(ctx.interactive, |ui| {
+                    let wizard_open = state.center_auto_mode == CenterAutoMode::RulesAssistant;
+                    let enabled = ctx.interactive && !wizard_open;
+                    ui.add_enabled_ui(enabled, |ui| {
                         render_groups_and_rules_col(
                             app,
                             ui,
@@ -169,10 +170,10 @@ pub(super) fn render_auto_tile_left_panel(
                             &ctx.source_groups,
                             ctx.tileset.as_ref(),
                             ctx.tileset_tex.as_ref(),
-                            ctx.interactive,
+                            enabled,
                         );
                     });
-                    if !ctx.interactive {
+                    if !enabled {
                         let _ = ui.interact(
                             body_rect,
                             Id::new(("auto_tile_left_lock_guard", def.id)),
@@ -240,17 +241,21 @@ pub(super) fn render_auto_tile_right_panel(
                         ui.max_rect().top(),
                         Stroke::new(1.0, t.line),
                     );
-                    render_right_modifiers_col(
-                        app,
-                        ui,
-                        t,
-                        state,
-                        def,
-                        &ctx.source_values,
-                        ctx.tileset.as_ref(),
-                        ctx.tileset_tex.as_ref(),
-                        ctx.interactive,
-                    );
+                    let wizard_open = state.center_auto_mode == CenterAutoMode::RulesAssistant;
+                    let enabled = ctx.interactive && !wizard_open;
+                    ui.add_enabled_ui(enabled, |ui| {
+                        render_right_modifiers_col(
+                            app,
+                            ui,
+                            t,
+                            state,
+                            def,
+                            &ctx.source_values,
+                            ctx.tileset.as_ref(),
+                            ctx.tileset_tex.as_ref(),
+                            enabled,
+                        );
+                    });
                 });
 
             // Remaining Top Area: Target Layer ComboBox (IntGrid & Auto Rules layers)
@@ -359,7 +364,8 @@ pub fn render_auto_tile_tab(
     }
 
     let body_rect = ui.available_rect_before_wrap();
-    ui.add_enabled_ui(ctx.interactive, |ui| {
+    let wizard_open = ctx.interactive && state.center_auto_mode == CenterAutoMode::RulesAssistant;
+    ui.add_enabled_ui(ctx.interactive && !wizard_open, |ui| {
         render_auto_tile_body(
             app,
             ui,
@@ -373,7 +379,7 @@ pub fn render_auto_tile_tab(
             ctx.tileset_tex.as_ref(),
             ctx.icon_tileset.as_ref(),
             ctx.icon_tex.as_ref(),
-            ctx.interactive,
+            ctx.interactive && !wizard_open,
         );
     });
 
@@ -383,6 +389,58 @@ pub fn render_auto_tile_tab(
             Id::new(("auto_tile_uninteractable_guard", def.id)),
             Sense::click_and_drag(),
         );
+    } else if wizard_open {
+        let _lock_guard = ui.interact(
+            body_rect,
+            Id::new(("auto_tile_wizard_lock_guard", def.id)),
+            Sense::click_and_drag(),
+        );
+
+        let screen_rect = ui.ctx().content_rect();
+        egui::Area::new(Id::new("auto_rules_assistant_backdrop"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(screen_rect.min)
+            .show(ui.ctx(), |ui| {
+                let (_, bg_resp) =
+                    ui.allocate_exact_size(screen_rect.size(), Sense::click_and_drag());
+                ui.painter()
+                    .rect_filled(bg_resp.rect, CornerRadius::ZERO, Color32::from_black_alpha(150));
+            });
+
+        let mut open = true;
+        let win_w = (screen_rect.width() * 0.78).clamp(620.0, 960.0);
+        let win_h = (screen_rect.height() * 0.78).clamp(480.0, 720.0);
+        egui::Window::new("AUTO-LAYER RULES ASSISTANT")
+            .id(Id::new("auto_rules_assistant_dialog"))
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(true)
+            .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0))
+            .default_size([win_w, win_h])
+            .frame(
+                Frame::window(ui.style())
+                    .fill(t.panel)
+                    .stroke(t.outline())
+                    .corner_radius(CornerRadius::ZERO)
+                    .inner_margin(Margin::same(12)),
+            )
+            .show(ui.ctx(), |ui| {
+                render_center_rules_assistant(
+                    app,
+                    ui,
+                    t,
+                    state,
+                    def,
+                    &ctx.source_values,
+                    ctx.tileset.as_ref(),
+                    ctx.tileset_tex.as_ref(),
+                    true,
+                );
+            });
+
+        if !open || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            state.center_auto_mode = CenterAutoMode::RuleEditor;
+        }
     } else {
         render_auto_rule_tile_picker(app, ui, state, def);
     }
@@ -404,81 +462,18 @@ fn render_auto_tile_body(
     icon_tex: Option<&TextureHandle>,
     interactive: bool,
 ) {
-    // 1. Top Toolbar: Source info + Center Mode Switcher [Rule Editor | Rules Assistant]
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing.x = 6.0;
-        let src_text = match def.kind {
-            LayerKind::Auto => source_layer
-                .map(|l| format!("Source: {}", l.name))
-                .unwrap_or_else(|| "Source: (Unbound IntGrid)".to_string()),
-            LayerKind::IntGrid => format!("Source: {} (Self)", def.name),
-            _ => "Source: N/A".to_string(),
-        };
-        ui.label(RichText::new(src_text).size(11.5).color(t.muted));
-
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let asst_active = state.center_auto_mode == CenterAutoMode::RulesAssistant;
-            let asst_btn = Button::new(RichText::new("RULES ASSISTANT").size(11.0).strong().color(
-                if asst_active {
-                    t.invert_fg
-                } else {
-                    t.ink_strong
-                },
-            ))
-            .fill(if asst_active { t.accent } else { t.sunken })
-            .stroke(t.hairline())
-            .corner_radius(CornerRadius::ZERO);
-            if ui
-                .add_sized([128.0, CONTROL_HEIGHT_COMPACT], asst_btn)
-                .clicked()
-                && interactive
-            {
-                if state.assistant.layer_id != def.id {
-                    let dv = source_values.first().map(|v| v.value).unwrap_or(1);
-                    let dn = source_values
-                        .first()
-                        .map(|v| v.name.clone())
-                        .filter(|s| !s.is_empty())
-                        .unwrap_or_else(|| "AutoTerrain".to_string());
-                    state.assistant = RulesAssistantState::for_layer(def.id, dv, &dn);
-                }
-                state.center_auto_mode = CenterAutoMode::RulesAssistant;
-            }
-
-            let ed_active = state.center_auto_mode == CenterAutoMode::RuleEditor;
-            let ed_btn = Button::new(
-                RichText::new("RULE EDITOR")
-                    .size(11.0)
-                    .strong()
-                    .color(if ed_active { t.invert_fg } else { t.ink_strong }),
-            )
-            .fill(if ed_active { t.accent } else { t.sunken })
-            .stroke(t.hairline())
-            .corner_radius(CornerRadius::ZERO);
-            if ui
-                .add_sized([106.0, CONTROL_HEIGHT_COMPACT], ed_btn)
-                .clicked()
-                && interactive
-            {
-                state.center_auto_mode = CenterAutoMode::RuleEditor;
-            }
-        });
-    });
-
     if interactive && def.kind == LayerKind::Auto && (source_layer.is_none() || tileset.is_none()) {
-        ui.add_space(6.0);
         info_banner::<fn(&mut Ui)>(
             ui,
             t,
             "Assign both an Auto-Layer source and Auto-layer tileset in LAYERS DEF so Auto-Layer rules can match IntGrid values.",
             None,
         );
+        ui.add_space(6.0);
     }
 
-    ui.add_space(8.0);
-
-    // 2. Center Wizard / Rule Editor fills the entire center area
-    render_center_workbench(
+    // Center Rule Editor fills the entire center area
+    render_pattern_and_output_col(
         app,
         ui,
         t,
@@ -492,50 +487,6 @@ fn render_auto_tile_body(
         icon_tex,
         interactive,
     );
-}
-
-#[allow(clippy::too_many_arguments)]
-fn render_center_workbench(
-    app: &mut ShellApp,
-    ui: &mut Ui,
-    t: &Tokens,
-    state: &mut LayerViewState,
-    def: &LayerDef,
-    source_values: &[IntGridValueDef],
-    source_groups: &[IntGridValueGroupDef],
-    tileset: Option<&TilesetDef>,
-    tileset_tex: Option<&TextureHandle>,
-    icon_tileset: Option<&TilesetDef>,
-    icon_tex: Option<&TextureHandle>,
-    interactive: bool,
-) {
-    match state.center_auto_mode {
-        CenterAutoMode::RuleEditor => render_pattern_and_output_col(
-            app,
-            ui,
-            t,
-            state,
-            def,
-            source_values,
-            source_groups,
-            tileset,
-            tileset_tex,
-            icon_tileset,
-            icon_tex,
-            interactive,
-        ),
-        CenterAutoMode::RulesAssistant => render_center_rules_assistant(
-            app,
-            ui,
-            t,
-            state,
-            def,
-            source_values,
-            tileset,
-            tileset_tex,
-            interactive,
-        ),
-    }
 }
 
 #[allow(clippy::too_many_arguments)]
