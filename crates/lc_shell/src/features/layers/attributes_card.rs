@@ -11,10 +11,7 @@ use crate::features::editor::shell_app::ShellApp;
 use crate::shared::ui::checkbox::styled_checkbox;
 use crate::shared::ui::section_container::SectionContainer;
 use crate::shared::ui::text_field::{text_field, validate_identifier, FieldOutline, FieldStyle};
-use crate::shared::ui::tileset_select::{tileset_select_full_width, TilesetSelectItem};
-use crate::shared::ui::workspace_metrics::{
-    card_label, CONTROL_HEIGHT_COMPACT, CONTROL_HEIGHT_FORM,
-};
+use crate::shared::ui::workspace_metrics::{card_label, CONTROL_HEIGHT_COMPACT};
 
 /// Shared aligned attribute row with `FORM_LABEL_COL_W` label column.
 pub(crate) fn attr_row<R>(
@@ -99,43 +96,29 @@ pub fn render_general_layer_settings(
                     }
                 });
 
-                // 4. Default tileset (for Tiles layers, matching LDtk screenshot 7)
+                // 4. Tilesets (for Tiles layers — multi-tileset supported)
                 if draft.kind == LayerKind::Tiles {
-                    attr_row(ui, t, "Default tileset", |ui| {
-                        let ts_items: Vec<TilesetSelectItem<_>> = app
-                            .project
-                            .defs
-                            .tilesets
-                            .iter()
-                            .map(|ts| TilesetSelectItem::new(ts.id, ts.name.clone()))
-                            .collect();
-                        let mut sel_ts = draft.tileset_id;
-                        let combo_w = (ui.available_width() - 95.0).max(160.0);
-                        ui.horizontal(|ui| {
-                            ui.allocate_ui(vec2(combo_w, CONTROL_HEIGHT_FORM), |ui| {
-                                if tileset_select_full_width(ui, &ts_items, &mut sel_ts, true) {
-                                    draft.tileset_id = sel_ts;
-                                    if let Some(ts_id) = sel_ts {
-                                        if let Some(ts) = app.project.defs.tileset(ts_id) {
-                                            let stats = count_layer_def_usage(&app.project, def.id);
-                                            if stats.placed_items == 0 {
-                                                draft.grid_size = ts.tile_size;
-                                            }
+                    attr_row(ui, t, "Tilesets", |ui| {
+                        let prev_primary = draft.primary_tileset_id();
+                        if render_multi_tileset_editor(
+                            app,
+                            ui,
+                            t,
+                            &mut draft,
+                            ("tiles_layer_multi_ts", def.id),
+                        ) {
+                            if prev_primary.is_none() {
+                                if let Some(ts_id) = draft.primary_tileset_id() {
+                                    if let Some(ts) = app.project.defs.tileset(ts_id) {
+                                        let stats = count_layer_def_usage(&app.project, def.id);
+                                        if stats.placed_items == 0 {
+                                            draft.grid_size = ts.tile_size;
                                         }
                                     }
-                                    changed = true;
                                 }
-                            });
-                            if let Some(ts) =
-                                draft.tileset_id.and_then(|id| app.project.defs.tileset(id))
-                            {
-                                ui.label(
-                                    RichText::new(format!("{}px tiles", ts.tile_size.x))
-                                        .size(11.0)
-                                        .color(t.muted),
-                                );
                             }
-                        });
+                            changed = true;
+                        }
                     });
                 }
 
@@ -306,4 +289,102 @@ pub fn render_general_layer_settings(
         };
         app.execute_command(Box::new(UpdateLayerDefCommand::with_stroke(draft, stroke)));
     }
+}
+
+/// Renders a multi-tileset chip list + `+ Add tileset` picker for `Tiles`, `IntGrid`, and `Auto` layers.
+pub(super) fn render_multi_tileset_editor(
+    app: &ShellApp,
+    ui: &mut Ui,
+    t: &Tokens,
+    draft: &mut LayerDef,
+    id_salt: (&str, lc_core::id::LayerDefId),
+) -> bool {
+    let mut changed = false;
+    let bound = draft.effective_tileset_ids();
+
+    if !bound.is_empty() {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(6.0, 4.0);
+            for (idx, ts_id) in bound.iter().enumerate() {
+                let ts_opt = app.project.defs.tileset(*ts_id);
+                let label = ts_opt
+                    .map(|ts| {
+                        if idx == 0 {
+                            format!("{} ({}px, Default)", ts.name, ts.tile_size.x)
+                        } else {
+                            format!("{} ({}px)", ts.name, ts.tile_size.x)
+                        }
+                    })
+                    .unwrap_or_else(|| format!("Tileset #{}", ts_id.0));
+
+                egui::Frame::new()
+                    .fill(t.sunken)
+                    .stroke(if idx == 0 {
+                        egui::Stroke::new(1.0, t.accent)
+                    } else {
+                        t.hairline()
+                    })
+                    .corner_radius(CornerRadius::ZERO)
+                    .inner_margin(egui::Margin::symmetric(6, 3))
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 6.0;
+                            ui.label(RichText::new(label).size(11.0).color(t.ink_strong));
+                            if ui
+                                .add(
+                                    egui::Button::new(
+                                        RichText::new("×").size(11.5).color(t.muted),
+                                    )
+                                    .frame(false),
+                                )
+                                .on_hover_text("Remove tileset from this layer")
+                                .clicked()
+                            {
+                                draft.remove_tileset(*ts_id);
+                                changed = true;
+                            }
+                        });
+                    });
+            }
+        });
+        ui.add_space(4.0);
+    }
+
+    let available: Vec<&lc_core::defs::TilesetDef> = app
+        .project
+        .defs
+        .tilesets
+        .iter()
+        .filter(|ts| !bound.contains(&ts.id))
+        .collect();
+
+    if !available.is_empty() {
+        let prompt = if bound.is_empty() {
+            "-- Select tileset --"
+        } else {
+            "+ Add tileset..."
+        };
+        egui::ComboBox::from_id_salt(id_salt)
+            .selected_text(prompt)
+            .width(200.0)
+            .show_ui(ui, |ui| {
+                for ts in available {
+                    if ui
+                        .selectable_label(false, format!("{} ({}px)", ts.name, ts.tile_size.x))
+                        .clicked()
+                    {
+                        draft.add_tileset(ts.id);
+                        changed = true;
+                    }
+                }
+            });
+    } else if bound.is_empty() {
+        ui.label(
+            RichText::new("No tilesets in project yet.")
+                .size(11.0)
+                .color(t.muted),
+        );
+    }
+
+    changed
 }

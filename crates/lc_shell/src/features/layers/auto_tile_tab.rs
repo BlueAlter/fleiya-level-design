@@ -63,8 +63,15 @@ fn prepare_auto_tile_context(
         .map(|l| l.int_grid_value_groups.clone())
         .unwrap_or_default();
 
-    let tileset: Option<TilesetDef> = def
-        .tileset_id
+    let bound_ts = def.effective_tileset_ids();
+    if state
+        .active_auto_tileset_id
+        .is_none_or(|id| !bound_ts.contains(&id))
+    {
+        state.active_auto_tileset_id = bound_ts.first().copied();
+    }
+    let active_ts_id = state.active_auto_tileset_id.or_else(|| def.primary_tileset_id());
+    let tileset: Option<TilesetDef> = active_ts_id
         .and_then(|tid| app.project.defs.tileset(tid))
         .cloned();
     let tileset_tex: Option<TextureHandle> = tileset
@@ -74,7 +81,7 @@ fn prepare_auto_tile_context(
     let icon_tileset: Option<TilesetDef> = source_layer
         .as_ref()
         .and_then(|src| src.effective_int_grid_icons_tileset())
-        .or(def.tileset_id)
+        .or(active_ts_id)
         .and_then(|tid| app.project.defs.tileset(tid))
         .cloned();
     let icon_tex: Option<TextureHandle> = icon_tileset
@@ -244,8 +251,6 @@ pub(super) fn render_auto_tile_right_panel(
                                 state,
                                 def,
                                 &ctx.source_values,
-                                ctx.tileset.as_ref(),
-                                ctx.tileset_tex.as_ref(),
                                 right_enabled,
                             );
                         });
@@ -536,7 +541,7 @@ fn render_auto_tile_body(
     icon_tex: Option<&TextureHandle>,
     interactive: bool,
 ) {
-    if interactive && def.kind == LayerKind::Auto && (source_layer.is_none() || tileset.is_none()) {
+    if interactive && def.kind == LayerKind::Auto && (source_layer.is_none() || !def.has_any_tileset()) {
         info_banner::<fn(&mut Ui)>(
             ui,
             t,
@@ -855,8 +860,6 @@ fn render_right_modifiers_col(
     state: &mut LayerViewState,
     def: &LayerDef,
     source_values: &[IntGridValueDef],
-    tileset: Option<&TilesetDef>,
-    tileset_tex: Option<&TextureHandle>,
     interactive: bool,
 ) {
     let selected_group = state
@@ -895,13 +898,12 @@ fn render_right_modifiers_col(
                 .show(ui, |ui| match state.right_auto_bottom_tab {
                     RightAutoBottomTab::Preview => {
                         render_right_preview_tab(
+                            app,
                             ui,
                             t,
                             state,
                             def,
                             source_values,
-                            tileset,
-                            tileset_tex,
                             interactive,
                         );
                     }

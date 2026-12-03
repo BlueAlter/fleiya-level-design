@@ -253,23 +253,20 @@ pub(crate) fn render_autolayer_bindings(
         ui.add_space(6.0);
     }
 
-    // Auto-layer tileset + EDIT RULES jump button
-    attr_row(ui, t, "Auto-layer tileset", |ui| {
-        let ts_items: Vec<TilesetSelectItem<_>> = app
-            .project
-            .defs
-            .tilesets
-            .iter()
-            .map(|ts| TilesetSelectItem::new(ts.id, ts.name.clone()))
-            .collect();
+    // Auto-layer tilesets + EDIT RULES jump button (multi-tileset supported)
+    attr_row(ui, t, "Auto-layer tilesets", |ui| {
         let edit_btn_w = 104.0;
-        let combo_w = (ui.available_width() - edit_btn_w - 8.0).max(160.0);
-        ui.horizontal(|ui| {
+        let left_w = (ui.available_width() - edit_btn_w - 8.0).max(160.0);
+        ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
-            ui.allocate_ui(vec2(combo_w, CONTROL_HEIGHT_FORM), |ui| {
-                let mut sel_ts = draft.tileset_id;
-                if tileset_select_full_width(ui, &ts_items, &mut sel_ts, true) {
-                    draft.tileset_id = sel_ts;
+            ui.allocate_ui(vec2(left_w, CONTROL_HEIGHT_FORM), |ui| {
+                if super::attributes_card::render_multi_tileset_editor(
+                    app,
+                    ui,
+                    t,
+                    draft,
+                    ("auto_layer_multi_ts", draft.id),
+                ) {
                     *changed = true;
                 }
             });

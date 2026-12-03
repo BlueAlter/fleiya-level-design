@@ -167,6 +167,8 @@ pub struct LayerViewState {
     pub right_auto_bottom_tab: RightAutoBottomTab,
     /// Active modal dialog for Modulo / Perlin noise editing.
     pub active_rule_modal: Option<(AutoRuleGroupId, AutoRuleId, AutoRuleModalKind)>,
+    /// Currently active tileset ID in the `AUTO TILE` tab (for multi-tileset layers).
+    pub active_auto_tileset_id: Option<lc_core::id::TilesetDefId>,
     /// Group currently being renamed inline in the left `AUTO RULES` panel.
     pub renaming_group_id: Option<AutoRuleGroupId>,
     /// Transient text buffer for inline group renaming.
@@ -218,6 +220,7 @@ impl Default for LayerViewState {
             right_auto_top_tab: RightAutoTopTab::AutoLayer,
             right_auto_bottom_tab: RightAutoBottomTab::Preview,
             active_rule_modal: None,
+            active_auto_tileset_id: None,
             renaming_group_id: None,
             group_rename_buf: String::new(),
         }

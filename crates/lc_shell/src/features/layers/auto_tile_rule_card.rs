@@ -9,6 +9,7 @@ use lc_canvas::theme::Tokens;
 use lc_core::auto_rules::{AutoLayerRuleDef, AutoLayerRuleGroup};
 use lc_core::defs::{LayerDef, TilesetDef};
 use lc_feature_layers::{RemoveAutoRuleCommand, UpdateAutoRuleCommand};
+use lc_ui_api::AssetService;
 
 use super::auto_tile_groups_col::render_switch_pill;
 use super::rule_pattern_widget::draw_tile_in_rect;
@@ -104,11 +105,12 @@ pub(crate) fn render_compact_rule_card(
                     );
                     {
                         let p = ui.painter().with_clip_rect(tiles_rect);
-                        let all_tiles: Vec<u32> = rule
+                        let all_tiles: Vec<(Option<lc_core::id::TilesetDefId>, u32)> = rule
                             .tile_rects
                             .iter()
-                            .flat_map(|tr| tr.tiles.iter().copied())
+                            .flat_map(|tr| tr.tiles.iter().map(move |&tid| (tr.tileset_id, tid)))
                             .collect();
+                        let fallback_ts_id = def.primary_tileset_id();
                         let tile_sz = 32.0;
                         let tint = if rule.active && !group_locked {
                             Color32::WHITE
@@ -131,7 +133,7 @@ pub(crate) fn render_compact_rule_card(
                         } else {
                             let mut cur_x = tiles_rect.min.x;
                             let mut drawn = 0usize;
-                            for (idx, &tid) in all_tiles.iter().enumerate() {
+                            for (idx, &(tr_ts_id, tid)) in all_tiles.iter().enumerate() {
                                 if cur_x + tile_sz > tiles_rect.max.x - 2.0 {
                                     let rem = all_tiles.len().saturating_sub(idx);
                                     if rem > 0 {
@@ -150,11 +152,17 @@ pub(crate) fn render_compact_rule_card(
                                     vec2(tile_sz, tile_sz),
                                 );
                                 p.rect_filled(r, CornerRadius::ZERO, t.canvas);
+                                let tr_ts = tr_ts_id
+                                    .or(fallback_ts_id)
+                                    .and_then(|id| app.project.defs.tileset(id));
+                                let tr_tex = tr_ts.and_then(|ts| {
+                                    app.assets.load_texture(ui.ctx(), &ts.path).ok()
+                                });
                                 draw_tile_in_rect(
                                     &p,
                                     r.shrink(1.0),
-                                    tileset,
-                                    tileset_tex,
+                                    tr_ts.or(tileset),
+                                    tr_tex.as_ref().or(tileset_tex),
                                     tid,
                                     rule.flip_x,
                                     rule.flip_y,
@@ -173,7 +181,9 @@ pub(crate) fn render_compact_rule_card(
                     }
 
                     if tiles_resp.double_clicked() && interactive && !group_locked {
-                        if let Some(ts_id) = def.tileset_id {
+                        if let Some(ts_id) =
+                            state.active_auto_tileset_id.or_else(|| def.primary_tileset_id())
+                        {
                             let mut picker = TilePicker::new();
                             picker.open(None, Some(ts_id), None);
                             state.auto_tile_picker = Some((def.id, grp.id, rule.id, picker));
@@ -200,7 +210,10 @@ pub(crate) fn render_compact_rule_card(
                                     ui.close();
                                 }
                                 if ui.button("Pick Output Tile").clicked() {
-                                    if let Some(ts_id) = def.tileset_id {
+                                    if let Some(ts_id) = state
+                                        .active_auto_tileset_id
+                                        .or_else(|| def.primary_tileset_id())
+                                    {
                                         let mut picker = TilePicker::new();
                                         picker.open(None, Some(ts_id), None);
                                         state.auto_tile_picker =

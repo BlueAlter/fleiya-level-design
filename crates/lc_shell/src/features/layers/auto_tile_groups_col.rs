@@ -152,21 +152,62 @@ pub fn render_groups_and_rules_col(
     }
 
     ui.add_space(4.0);
-    let ts_label = tileset
-        .map(|ts| format!("{} (DEFAULT)", ts.name))
-        .unwrap_or_else(|| "No tileset bound".to_string());
-    Frame::new()
-        .fill(t.sunken)
-        .stroke(t.hairline())
-        .corner_radius(CornerRadius::ZERO)
-        .outer_margin(Margin::symmetric(1, 0))
-        .inner_margin(Margin::symmetric(8, 4))
-        .show(ui, |ui| {
-            let ts_inner_w = (full_w - 18.0).max(120.0);
-            ui.set_width(ts_inner_w);
-            ui.set_max_width(ts_inner_w);
-            ui.label(RichText::new(ts_label).size(11.0).color(t.muted));
-        });
+    let bound_ts = def.effective_tileset_ids();
+    if bound_ts.len() > 1 {
+        let active_ts_id = state
+            .active_auto_tileset_id
+            .filter(|id| bound_ts.contains(id))
+            .or_else(|| bound_ts.first().copied());
+        let active_label = active_ts_id
+            .and_then(|id| app.project.defs.tileset(id))
+            .map(|ts| {
+                if Some(ts.id) == def.primary_tileset_id() {
+                    format!("{} (DEFAULT)", ts.name)
+                } else {
+                    ts.name.clone()
+                }
+            })
+            .unwrap_or_else(|| "Select tileset...".to_string());
+        ui.spacing_mut().interact_size.y = 22.0;
+        egui::ComboBox::from_id_salt(("auto_rules_tileset_switcher", def.id))
+            .selected_text(active_label)
+            .width(full_w)
+            .truncate()
+            .show_ui(ui, |ui| {
+                for ts_id in &bound_ts {
+                    if let Some(ts) = app.project.defs.tileset(*ts_id) {
+                        let lbl = if Some(ts.id) == def.primary_tileset_id() {
+                            format!("{} (DEFAULT)", ts.name)
+                        } else {
+                            ts.name.clone()
+                        };
+                        if ui
+                            .selectable_label(active_ts_id == Some(ts.id), lbl)
+                            .clicked()
+                            && interactive
+                        {
+                            state.active_auto_tileset_id = Some(ts.id);
+                        }
+                    }
+                }
+            });
+    } else {
+        let ts_label = tileset
+            .map(|ts| format!("{} (DEFAULT)", ts.name))
+            .unwrap_or_else(|| "No tileset bound".to_string());
+        Frame::new()
+            .fill(t.sunken)
+            .stroke(t.hairline())
+            .corner_radius(CornerRadius::ZERO)
+            .outer_margin(Margin::symmetric(1, 0))
+            .inner_margin(Margin::symmetric(8, 4))
+            .show(ui, |ui| {
+                let ts_inner_w = (full_w - 18.0).max(120.0);
+                ui.set_width(ts_inner_w);
+                ui.set_max_width(ts_inner_w);
+                ui.label(RichText::new(ts_label).size(11.0).color(t.muted));
+            });
+    }
     ui.add_space(6.0);
 
     if def.auto_rule_groups.is_empty() {

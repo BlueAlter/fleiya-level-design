@@ -42,7 +42,7 @@ impl Command for BakeAutoLayerCommand {
                 "Only Auto-Layers or IntGrid layers with a bound Tileset can be baked.".into(),
             ));
         }
-        let tileset_id = def.tileset_id.ok_or_else(|| {
+        let tileset_id = def.primary_tileset_id().ok_or_else(|| {
             CoreError::DefNotFound("Layer must have a bound Tileset to bake auto-tiles.".into())
         })?;
         let source_id = match def.kind {
@@ -98,7 +98,7 @@ impl Command for BakeAutoLayerCommand {
                                 gx,
                                 gy,
                                 Some(TileRef {
-                                    tileset_id,
+                                    tileset_id: et.tileset_id.unwrap_or(tileset_id),
                                     tile_id: et.tile_id,
                                     flip_x: et.flip_x,
                                     flip_y: et.flip_y,

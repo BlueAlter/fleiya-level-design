@@ -363,13 +363,12 @@ pub fn draw_tileset_rect_in_rect(
 /// Renders the interactive 7x7 Live Auto-Rule Sandbox Preview with optional purple match highlight.
 #[allow(clippy::too_many_arguments)]
 pub fn render_sandbox_preview(
+    app: &mut ShellApp,
     ui: &mut Ui,
     t: &Tokens,
     state: &mut LayerViewState,
     def: &LayerDef,
     source_values: &[IntGridValueDef],
-    tileset: Option<&TilesetDef>,
-    tileset_tex: Option<&TextureHandle>,
     interactive: bool,
 ) {
     let biomes: Vec<String> = state
@@ -479,7 +478,8 @@ pub fn render_sandbox_preview(
         }
     }
 
-    // Paint generated Auto-Tiles
+    // Paint generated Auto-Tiles (resolving each tile's source tileset for multi-tileset layers)
+    let fallback_ts_id = def.primary_tileset_id();
     for tile in &tiles {
         if tile.x < 0 || tile.x >= 7 || tile.y < 0 || tile.y >= 7 {
             continue;
@@ -492,11 +492,16 @@ pub fn render_sandbox_preview(
             vec2(cell_px, cell_px),
         );
         let alpha = (tile.alpha.clamp(0.0, 1.0) * 255.0).round() as u8;
+        let ts_def = tile
+            .tileset_id
+            .or(fallback_ts_id)
+            .and_then(|id| app.project.defs.tileset(id));
+        let ts_tex = ts_def.and_then(|ts| app.assets.load_texture(ui.ctx(), &ts.path).ok());
         draw_tile_in_rect(
             ui.painter(),
             r,
-            tileset,
-            tileset_tex,
+            ts_def,
+            ts_tex.as_ref(),
             tile.tile_id,
             tile.flip_x,
             tile.flip_y,

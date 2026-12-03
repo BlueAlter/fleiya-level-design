@@ -342,8 +342,11 @@ pub struct LayerDef {
     pub kind: LayerKind,
     /// Grid cell dimensions in pixels.
     pub grid_size: UVec2,
-    /// Optional tileset reference (for Tiles, Auto, or IntGrid with auto-rules).
+    /// Optional primary tileset reference (for Tiles, Auto, or IntGrid with auto-rules).
     pub tileset_id: Option<TilesetDefId>,
+    /// Additional tileset references for multi-tileset layers (Tiles, Auto, or IntGrid).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tileset_ids: Vec<TilesetDefId>,
     /// Optional separate tileset used to render `Values interface icons` in IntGrid settings & rules.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub int_grid_icons_tileset_id: Option<TilesetDefId>,
@@ -425,6 +428,7 @@ impl Default for LayerDef {
             kind: LayerKind::Tiles,
             grid_size: UVec2::new(16, 16),
             tileset_id: None,
+            tileset_ids: Vec::new(),
             int_grid_icons_tileset_id: None,
             int_grid_values: Vec::new(),
             tags: Vec::new(),
@@ -465,14 +469,61 @@ impl LayerDef {
     }
 
     /// Returns `true` if this layer uses Auto-Layer rules (`LayerKind::Auto` or `IntGrid` with a bound tileset).
-    pub const fn uses_auto_rules(&self) -> bool {
+    pub fn uses_auto_rules(&self) -> bool {
         matches!(self.kind, LayerKind::Auto)
-            || (matches!(self.kind, LayerKind::IntGrid) && self.tileset_id.is_some())
+            || (matches!(self.kind, LayerKind::IntGrid) && self.has_any_tileset())
     }
 
-    /// Returns the effective tileset ID for IntGrid value interface icons (`int_grid_icons_tileset_id` or fallback `tileset_id`).
+    /// Returns all unique tileset IDs bound to this layer (`tileset_id` first, then `tileset_ids`).
+    pub fn effective_tileset_ids(&self) -> Vec<TilesetDefId> {
+        let mut out = Vec::new();
+        if let Some(id) = self.tileset_id {
+            out.push(id);
+        }
+        for &id in &self.tileset_ids {
+            if !out.contains(&id) {
+                out.push(id);
+            }
+        }
+        out
+    }
+
+    /// Returns `true` if at least one tileset is bound to this layer.
+    pub fn has_any_tileset(&self) -> bool {
+        self.tileset_id.is_some() || !self.tileset_ids.is_empty()
+    }
+
+    /// Returns the primary tileset ID (`tileset_id` or first entry in `tileset_ids`).
+    pub fn primary_tileset_id(&self) -> Option<TilesetDefId> {
+        self.tileset_id.or_else(|| self.tileset_ids.first().copied())
+    }
+
+    /// Adds a tileset to this layer if not already bound.
+    pub fn add_tileset(&mut self, id: TilesetDefId) {
+        if self.tileset_id.is_none() {
+            self.tileset_id = Some(id);
+        } else if self.tileset_id != Some(id) && !self.tileset_ids.contains(&id) {
+            self.tileset_ids.push(id);
+        }
+    }
+
+    /// Removes a tileset from this layer, promoting the next tileset to primary if needed.
+    pub fn remove_tileset(&mut self, id: TilesetDefId) {
+        if self.tileset_id == Some(id) {
+            self.tileset_id = if self.tileset_ids.is_empty() {
+                None
+            } else {
+                Some(self.tileset_ids.remove(0))
+            };
+        } else {
+            self.tileset_ids.retain(|&x| x != id);
+        }
+    }
+
+    /// Returns the effective tileset ID for IntGrid value interface icons (`int_grid_icons_tileset_id` or fallback primary `tileset_id`).
     pub fn effective_int_grid_icons_tileset(&self) -> Option<TilesetDefId> {
-        self.int_grid_icons_tileset_id.or(self.tileset_id)
+        self.int_grid_icons_tileset_id
+            .or_else(|| self.primary_tileset_id())
     }
 
     /// Finds an auto-rule group by ID.

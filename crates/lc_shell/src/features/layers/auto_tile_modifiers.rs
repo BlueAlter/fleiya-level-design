@@ -362,13 +362,12 @@ pub fn render_group_properties_tab(
 /// Renders ONLY the Live 7x7 Sandbox Preview for the selected rule (`Preview` tab).
 #[allow(clippy::too_many_arguments)]
 pub fn render_right_preview_tab(
+    app: &mut ShellApp,
     ui: &mut Ui,
     t: &Tokens,
     state: &mut LayerViewState,
     def: &LayerDef,
     source_values: &[IntGridValueDef],
-    tileset: Option<&TilesetDef>,
-    tileset_tex: Option<&TextureHandle>,
     interactive: bool,
 ) {
     ui.horizontal(|ui| {
@@ -414,13 +413,12 @@ pub fn render_right_preview_tab(
     }
 
     render_sandbox_preview(
+        app,
         ui,
         t,
         state,
         def,
         source_values,
-        tileset,
-        tileset_tex,
         interactive,
     );
 }
@@ -755,7 +753,9 @@ pub fn render_auto_rule_tile_picker(
                 let mut updated = rule;
                 if tile_rect.w <= 1 && tile_rect.h <= 1 {
                     let tid = tile_rect.row * cols + tile_rect.col;
-                    updated.tile_rects.push(AutoTileRect::single(tid));
+                    updated
+                        .tile_rects
+                        .push(AutoTileRect::single_in_tileset(tid, ts_id));
                 } else {
                     let mut stamp_tiles = Vec::new();
                     for dy in 0..tile_rect.h {
@@ -765,10 +765,11 @@ pub fn render_auto_rule_tile_picker(
                         }
                     }
                     updated.tile_mode = AutoRuleTileMode::Stamp;
-                    updated.tile_rects.push(AutoTileRect::stamp(
+                    updated.tile_rects.push(AutoTileRect::stamp_in_tileset(
                         stamp_tiles,
                         tile_rect.w,
                         tile_rect.h,
+                        ts_id,
                     ));
                 }
                 app.execute_command(Box::new(UpdateAutoRuleCommand::new(

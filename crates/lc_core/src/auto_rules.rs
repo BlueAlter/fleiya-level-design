@@ -131,6 +131,9 @@ pub struct AutoTileRect {
     /// Stamp height in tiles (`1` in `Single` mode).
     #[serde(default = "default_one_u32", skip_serializing_if = "is_one_u32")]
     pub h: u32,
+    /// Optional source tileset for multi-tileset auto-layers (`None` = layer's primary tileset).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tileset_id: Option<crate::id::TilesetDefId>,
 }
 
 impl AutoTileRect {
@@ -140,6 +143,17 @@ impl AutoTileRect {
             tiles: vec![tile_id],
             w: 1,
             h: 1,
+            tileset_id: None,
+        }
+    }
+
+    /// Creates a single-tile candidate from a specific tileset.
+    pub fn single_in_tileset(tile_id: u32, tileset_id: crate::id::TilesetDefId) -> Self {
+        Self {
+            tiles: vec![tile_id],
+            w: 1,
+            h: 1,
+            tileset_id: Some(tileset_id),
         }
     }
 
@@ -149,6 +163,22 @@ impl AutoTileRect {
             tiles,
             w: w.max(1),
             h: h.max(1),
+            tileset_id: None,
+        }
+    }
+
+    /// Creates a rectangular stamp candidate from a specific tileset.
+    pub fn stamp_in_tileset(
+        tiles: Vec<u32>,
+        w: u32,
+        h: u32,
+        tileset_id: crate::id::TilesetDefId,
+    ) -> Self {
+        Self {
+            tiles,
+            w: w.max(1),
+            h: h.max(1),
+            tileset_id: Some(tileset_id),
         }
     }
 
@@ -424,6 +454,8 @@ pub struct EvaluatedAutoTile {
     pub y: i32,
     /// Resolved tile ID in the layer's tileset.
     pub tile_id: u32,
+    /// Optional source tileset ID (`None` = layer's primary tileset).
+    pub tileset_id: Option<crate::id::TilesetDefId>,
     /// Horizontal flip flag.
     pub flip_x: bool,
     /// Vertical flip flag.

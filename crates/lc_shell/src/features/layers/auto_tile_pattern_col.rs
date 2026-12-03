@@ -8,6 +8,7 @@ use lc_canvas::theme::Tokens;
 use lc_core::auto_rules::{AutoRuleTileMode, IntGridValueGroupDef};
 use lc_core::defs::{IntGridValueDef, LayerDef, TilesetDef};
 use lc_feature_layers::{UpdateAutoRuleCommand, UpdateAutoRuleGroupCommand};
+use lc_ui_api::AssetService;
 
 use super::rule_pattern_widget::{draw_tile_in_rect, render_pattern_matrix};
 use super::state::LayerViewState;
@@ -168,7 +169,17 @@ pub fn render_pattern_and_output_col(
                             } else {
                                 let mut cur_x = slot_rect.min.x + 4.0;
                                 let tile_sz = 30.0;
+                                let fallback_ts_id = def.primary_tileset_id();
                                 for tr in &draft.tile_rects {
+                                    let tr_ts = tr
+                                        .tileset_id
+                                        .or(fallback_ts_id)
+                                        .and_then(|id| app.project.defs.tileset(id));
+                                    let tr_tex = tr_ts.and_then(|ts| {
+                                        app.assets.load_texture(ui.ctx(), &ts.path).ok()
+                                    });
+                                    let use_ts = tr_ts.or(tileset);
+                                    let use_tex = tr_tex.as_ref().or(tileset_tex);
                                     for &tid in &tr.tiles {
                                         if cur_x + tile_sz > slot_rect.max.x - 4.0 {
                                             break;
@@ -180,8 +191,8 @@ pub fn render_pattern_and_output_col(
                                         draw_tile_in_rect(
                                             &p,
                                             r,
-                                            tileset,
-                                            tileset_tex,
+                                            use_ts,
+                                            use_tex,
                                             tid,
                                             false,
                                             false,
@@ -204,7 +215,9 @@ pub fn render_pattern_and_output_col(
                             );
                         }
                         if slot_resp.clicked() && interactive {
-                            if let Some(ts_id) = def.tileset_id {
+                            if let Some(ts_id) =
+                                state.active_auto_tileset_id.or_else(|| def.primary_tileset_id())
+                            {
                                 let mut picker = TilePicker::new();
                                 picker.open(None, Some(ts_id), None);
                                 state.auto_tile_picker = Some((def.id, group.id, rule.id, picker));
