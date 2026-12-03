@@ -159,9 +159,10 @@ pub fn render_groups_and_rules_col(
         .fill(t.sunken)
         .stroke(t.hairline())
         .corner_radius(CornerRadius::ZERO)
+        .outer_margin(Margin::symmetric(1, 0))
         .inner_margin(Margin::symmetric(8, 4))
         .show(ui, |ui| {
-            let ts_inner_w = (full_w - 16.0).max(120.0);
+            let ts_inner_w = (full_w - 18.0).max(120.0);
             ui.set_width(ts_inner_w);
             ui.set_max_width(ts_inner_w);
             ui.label(RichText::new(ts_label).size(11.0).color(t.muted));
@@ -302,9 +303,10 @@ fn render_colored_group_block(
                 },
             ))
             .corner_radius(CornerRadius::ZERO)
+            .outer_margin(Margin::symmetric(1, 0))
             .inner_margin(Margin::symmetric(6, 4))
             .show(ui, |ui| {
-                let inner_w = (list_w - 12.0).max(120.0);
+                let inner_w = (list_w - 14.0).max(120.0);
                 ui.set_width(inner_w);
                 ui.set_max_width(inner_w);
                 ui.allocate_ui_with_layout(

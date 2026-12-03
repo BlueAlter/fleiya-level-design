@@ -48,9 +48,10 @@ pub(crate) fn render_compact_rule_card(
         .fill(card_bg)
         .stroke(card_stroke)
         .corner_radius(CornerRadius::ZERO)
+        .outer_margin(Margin::symmetric(1, 0))
         .inner_margin(Margin::symmetric(5, 4))
         .show(ui, |ui| {
-            let inner_w = (list_w - 10.0).max(120.0);
+            let inner_w = (list_w - 12.0).max(120.0);
             ui.set_width(inner_w);
             ui.set_max_width(inner_w);
             ui.spacing_mut().interact_size = vec2(0.0, 18.0);
