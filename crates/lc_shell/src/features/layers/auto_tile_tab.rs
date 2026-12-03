@@ -125,62 +125,64 @@ pub(super) fn render_auto_tile_left_panel(
         .resizable(true)
         .frame(Frame::new().fill(t.panel))
         .show(ui, |ui| {
-            let panel_w = ui.available_width();
-            ui.set_max_width(panel_w);
+            crate::shared::ui::split_panel::lock_panel_content_width(ui, |ui| {
+                let panel_w = ui.available_width();
+                ui.set_max_width(panel_w);
 
-            Frame::new()
-                .inner_margin(Margin::symmetric(10, 8))
-                .show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.horizontal(|ui| {
-                        ui.label(
-                            RichText::new("AUTO RULES")
-                                .size(11.5)
-                                .strong()
-                                .color(t.ink_strong),
-                        );
-                        ui.label(
-                            RichText::new(format!("({})", def.auto_rule_groups.len()))
-                                .size(10.5)
-                                .color(t.muted),
-                        );
+                Frame::new()
+                    .inner_margin(Margin::symmetric(10, 8))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.horizontal(|ui| {
+                            ui.label(
+                                RichText::new("AUTO RULES")
+                                    .size(11.5)
+                                    .strong()
+                                    .color(t.ink_strong),
+                            );
+                            ui.label(
+                                RichText::new(format!("({})", def.auto_rule_groups.len()))
+                                    .size(10.5)
+                                    .color(t.muted),
+                            );
+                        });
                     });
-                });
-            ui.painter().hline(
-                ui.available_rect_before_wrap().x_range(),
-                ui.cursor().min.y,
-                Stroke::new(1.0, t.line),
-            );
+                ui.painter().hline(
+                    ui.available_rect_before_wrap().x_range(),
+                    ui.cursor().min.y,
+                    Stroke::new(1.0, t.line),
+                );
 
-            Frame::new()
-                .inner_margin(Margin::symmetric(10, 8))
-                .show(ui, |ui| {
-                    ui.set_max_width(ui.available_width());
-                    let body_rect = ui.available_rect_before_wrap();
-                    let wizard_open = state.center_auto_mode == CenterAutoMode::RulesAssistant;
-                    let enabled = ctx.interactive && !wizard_open;
-                    ui.add_enabled_ui(enabled, |ui| {
-                        render_groups_and_rules_col(
-                            app,
-                            ui,
-                            t,
-                            state,
-                            def,
-                            &ctx.source_values,
-                            &ctx.source_groups,
-                            ctx.tileset.as_ref(),
-                            ctx.tileset_tex.as_ref(),
-                            enabled,
-                        );
+                Frame::new()
+                    .inner_margin(Margin::symmetric(10, 8))
+                    .show(ui, |ui| {
+                        ui.set_max_width(ui.available_width());
+                        let body_rect = ui.available_rect_before_wrap();
+                        let wizard_open = state.center_auto_mode == CenterAutoMode::RulesAssistant;
+                        let enabled = ctx.interactive && !wizard_open;
+                        ui.add_enabled_ui(enabled, |ui| {
+                            render_groups_and_rules_col(
+                                app,
+                                ui,
+                                t,
+                                state,
+                                def,
+                                &ctx.source_values,
+                                &ctx.source_groups,
+                                ctx.tileset.as_ref(),
+                                ctx.tileset_tex.as_ref(),
+                                enabled,
+                            );
+                        });
+                        if !enabled {
+                            let _ = ui.interact(
+                                body_rect,
+                                Id::new(("auto_tile_left_lock_guard", def.id)),
+                                Sense::click_and_drag(),
+                            );
+                        }
                     });
-                    if !enabled {
-                        let _ = ui.interact(
-                            body_rect,
-                            Id::new(("auto_tile_left_lock_guard", def.id)),
-                            Sense::click_and_drag(),
-                        );
-                    }
-                });
+            });
         });
 }
 

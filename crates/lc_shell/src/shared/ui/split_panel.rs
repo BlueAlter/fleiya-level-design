@@ -81,6 +81,22 @@ impl ResizableSplitPanel {
     }
 }
 
+/// Locks a panel's inner content to its allocated `available_size()` so
+/// overflowing children or scrollbar reservations never cause a resizable
+/// `egui::Panel` to auto-widen on subsequent frames.
+pub fn lock_panel_content_width(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui)) {
+    let avail = ui.available_size();
+    let (rect, _) = ui.allocate_exact_size(avail, Sense::hover());
+    let mut child = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(rect)
+            .layout(egui::Layout::top_down(egui::Align::Min)),
+    );
+    child.set_clip_rect(rect.intersect(ui.clip_rect()));
+    child.set_max_width(rect.width());
+    add_contents(&mut child);
+}
+
 /// Side placement for [`SidePanelShell`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PanelSide {
@@ -161,46 +177,48 @@ impl SidePanelShell {
             .resizable(true)
             .frame(egui::Frame::new().fill(fill))
             .show(ui, |ui| {
-                let panel_w = ui.available_width();
-                ui.set_max_width(panel_w);
-                if self.use_header {
+                lock_panel_content_width(ui, |ui| {
+                    let panel_w = ui.available_width();
+                    ui.set_max_width(panel_w);
+                    if self.use_header {
+                        egui::Frame::new()
+                            .inner_margin(egui::Margin::symmetric(10, 8))
+                            .show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                header_fn(ui);
+                            });
+                        ui.painter().hline(
+                            ui.available_rect_before_wrap().x_range(),
+                            ui.cursor().min.y,
+                            egui::Stroke::new(1.0, stroke_color),
+                        );
+                    }
+
+                    if self.use_footer {
+                        egui::Panel::bottom(self.id.with("footer"))
+                            .frame(
+                                egui::Frame::new()
+                                    .fill(fill)
+                                    .inner_margin(egui::Margin::symmetric(10, 8)),
+                            )
+                            .show(ui, |ui| {
+                                ui.painter().hline(
+                                    ui.max_rect().x_range(),
+                                    ui.max_rect().top(),
+                                    egui::Stroke::new(1.0, stroke_color),
+                                );
+                                footer_fn(ui);
+                            });
+                    }
+
                     egui::Frame::new()
+                        .fill(fill)
                         .inner_margin(egui::Margin::symmetric(10, 8))
                         .show(ui, |ui| {
-                            ui.set_width(ui.available_width());
-                            header_fn(ui);
+                            ui.set_max_width(ui.available_width());
+                            body_fn(ui);
                         });
-                    ui.painter().hline(
-                        ui.available_rect_before_wrap().x_range(),
-                        ui.cursor().min.y,
-                        egui::Stroke::new(1.0, stroke_color),
-                    );
-                }
-
-                if self.use_footer {
-                    egui::Panel::bottom(self.id.with("footer"))
-                        .frame(
-                            egui::Frame::new()
-                                .fill(fill)
-                                .inner_margin(egui::Margin::symmetric(10, 8)),
-                        )
-                        .show(ui, |ui| {
-                            ui.painter().hline(
-                                ui.max_rect().x_range(),
-                                ui.max_rect().top(),
-                                egui::Stroke::new(1.0, stroke_color),
-                            );
-                            footer_fn(ui);
-                        });
-                }
-
-                egui::Frame::new()
-                    .fill(fill)
-                    .inner_margin(egui::Margin::symmetric(10, 8))
-                    .show(ui, |ui| {
-                        ui.set_max_width(ui.available_width());
-                        body_fn(ui);
-                    });
+                });
             });
     }
 }
