@@ -253,22 +253,14 @@ pub(crate) fn render_autolayer_bindings(
         ui.add_space(6.0);
     }
 
-    // Auto-layer tilesets + EDIT RULES jump button (multi-tileset supported)
+    // Auto-layer tilesets + EDIT RULES jump button (multi-tileset modal)
     attr_row(ui, t, "Auto-layer tilesets", |ui| {
         let edit_btn_w = 104.0;
         let left_w = (ui.available_width() - edit_btn_w - 8.0).max(160.0);
-        ui.horizontal_top(|ui| {
+        ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
             ui.allocate_ui(vec2(left_w, CONTROL_HEIGHT_FORM), |ui| {
-                if super::attributes_card::render_multi_tileset_editor(
-                    app,
-                    ui,
-                    t,
-                    draft,
-                    ("auto_layer_multi_ts", draft.id),
-                ) {
-                    *changed = true;
-                }
+                super::attributes_card::render_select_tilesets_button(app, ui, t, state, draft);
             });
             let can_edit = draft.uses_auto_rules();
             let btn = Button::new(

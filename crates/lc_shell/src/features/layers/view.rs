@@ -81,6 +81,7 @@ pub fn render_layer_view(app: &mut ShellApp, ui: &mut Ui) {
             state = std::mem::take(&mut app.layer_view_state);
         }
     } else {
+        let left_enabled = state.multi_tileset_modal.is_none();
         app.layer_view_state = state.clone();
         egui::Panel::left("layer_mode_left_panel")
             .default_size(def_panel_width())
@@ -89,7 +90,9 @@ pub fn render_layer_view(app: &mut ShellApp, ui: &mut Ui) {
             .resizable(true)
             .frame(Frame::new().fill(t.panel))
             .show(ui, |ui| {
-                render_left_panel(app, ui, &t, &mut drag_state);
+                ui.add_enabled_ui(left_enabled, |ui| {
+                    render_left_panel(app, ui, &t, &mut drag_state);
+                });
             });
         state = std::mem::take(&mut app.layer_view_state);
         ui.ctx()
@@ -105,6 +108,7 @@ pub fn render_layer_view(app: &mut ShellApp, ui: &mut Ui) {
         .selected_layer_id
         .and_then(|id| app.project.defs.layer(id).cloned());
 
+    let modal_open = state.multi_tileset_modal.is_some();
     egui::CentralPanel::default()
         .frame(
             Frame::new()
@@ -112,8 +116,14 @@ pub fn render_layer_view(app: &mut ShellApp, ui: &mut Ui) {
                 .inner_margin(egui::Margin::same(WORKSPACE_PADDING as i8)),
         )
         .show(ui, |ui| {
-            render_detail_area(app, ui, &t, &mut state, selected_def.as_ref());
+            ui.add_enabled_ui(!modal_open, |ui| {
+                render_detail_area(app, ui, &t, &mut state, selected_def.as_ref());
+            });
         });
+
+    if modal_open {
+        super::attributes_card::render_multi_tileset_modal(app, ui, &t, &mut state);
+    }
 
     app.layer_view_state = state;
 }

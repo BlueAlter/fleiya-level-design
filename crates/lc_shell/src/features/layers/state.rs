@@ -169,6 +169,12 @@ pub struct LayerViewState {
     pub active_rule_modal: Option<(AutoRuleGroupId, AutoRuleId, AutoRuleModalKind)>,
     /// Currently active tileset ID in the `AUTO TILE` tab (for multi-tileset layers).
     pub active_auto_tileset_id: Option<lc_core::id::TilesetDefId>,
+    /// Layer ID whose `Select Tilesets` modal dialog is currently open.
+    pub multi_tileset_modal: Option<LayerDefId>,
+    /// Search query inside the `Select Tilesets` modal left panel.
+    pub multi_tileset_search: String,
+    /// Pending confirmation to remove a tileset that still has tiles used in the layer `(layer_id, tileset_id, usage_count)`.
+    pub pending_remove_tileset: Option<(LayerDefId, lc_core::id::TilesetDefId, usize)>,
     /// Group currently being renamed inline in the left `AUTO RULES` panel.
     pub renaming_group_id: Option<AutoRuleGroupId>,
     /// Transient text buffer for inline group renaming.
@@ -221,6 +227,9 @@ impl Default for LayerViewState {
             right_auto_bottom_tab: RightAutoBottomTab::Preview,
             active_rule_modal: None,
             active_auto_tileset_id: None,
+            multi_tileset_modal: None,
+            multi_tileset_search: String::new(),
+            pending_remove_tileset: None,
             renaming_group_id: None,
             group_rename_buf: String::new(),
         }
