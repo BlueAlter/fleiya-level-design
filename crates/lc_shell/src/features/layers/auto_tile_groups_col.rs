@@ -184,13 +184,17 @@ pub fn render_groups_and_rules_col(
         return;
     }
 
+    let mut scroll = egui::style::ScrollStyle::thin();
+    scroll.floating_allocated_width = 0.0;
+    ui.style_mut().spacing.scroll = scroll;
+
     let max_h = ui.available_height().max(120.0);
     ScrollArea::vertical()
         .id_salt(("auto_rules_stack_scroll", def.id))
         .max_height(max_h)
         .auto_shrink([false, false])
         .show(ui, |ui| {
-            let list_w = ui.available_width().max(140.0);
+            let list_w = full_w;
             ui.set_width(list_w);
             ui.set_max_width(list_w);
             let group_drag_id = ui.make_persistent_id(("auto_rule_groups_drag", def.id));

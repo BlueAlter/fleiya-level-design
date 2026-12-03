@@ -130,7 +130,10 @@ pub(super) fn render_auto_tile_left_panel(
                 ui.set_max_width(panel_w);
 
                 Frame::new()
-                    .inner_margin(Margin::symmetric(10, 8))
+                    .inner_margin(Margin::symmetric(
+                        crate::shared::ui::workspace_metrics::WORKSPACE_PADDING as i8,
+                        8,
+                    ))
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         ui.horizontal(|ui| {
@@ -154,9 +157,13 @@ pub(super) fn render_auto_tile_left_panel(
                 );
 
                 Frame::new()
-                    .inner_margin(Margin::symmetric(10, 8))
+                    .inner_margin(Margin::same(
+                        crate::shared::ui::workspace_metrics::WORKSPACE_PADDING as i8,
+                    ))
                     .show(ui, |ui| {
-                        ui.set_max_width(ui.available_width());
+                        let body_w = ui.available_width();
+                        ui.set_width(body_w);
+                        ui.set_max_width(body_w);
                         let body_rect = ui.available_rect_before_wrap();
                         let wizard_open = state.center_auto_mode == CenterAutoMode::RulesAssistant;
                         let enabled = ctx.interactive && !wizard_open;
