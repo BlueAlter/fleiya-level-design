@@ -129,31 +129,17 @@ pub(super) fn render_auto_tile_left_panel(
                 let panel_w = ui.available_width();
                 ui.set_max_width(panel_w);
 
-                Frame::new()
-                    .inner_margin(Margin::symmetric(
-                        crate::shared::ui::workspace_metrics::WORKSPACE_PADDING as i8,
-                        8,
-                    ))
-                    .show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        ui.horizontal(|ui| {
-                            ui.label(
-                                RichText::new("AUTO RULES")
-                                    .size(11.5)
-                                    .strong()
-                                    .color(t.ink_strong),
-                            );
-                            ui.label(
-                                RichText::new(format!("({})", def.auto_rule_groups.len()))
-                                    .size(10.5)
-                                    .color(t.muted),
-                            );
-                        });
-                    });
-                ui.painter().hline(
-                    ui.available_rect_before_wrap().x_range(),
-                    ui.cursor().min.y,
-                    Stroke::new(1.0, t.line),
+                crate::shared::ui::split_panel::render_panel_title_bar(
+                    ui,
+                    t,
+                    "AUTO RULES",
+                    |ui| {
+                        ui.label(
+                            RichText::new(format!("({})", def.auto_rule_groups.len()))
+                                .size(10.5)
+                                .color(t.muted),
+                        );
+                    },
                 );
 
                 Frame::new()

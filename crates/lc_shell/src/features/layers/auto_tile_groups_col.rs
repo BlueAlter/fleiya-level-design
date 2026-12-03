@@ -56,7 +56,8 @@ pub fn render_groups_and_rules_col(
                     .color(t.invert_fg),
             )
             .fill(t.accent)
-            .corner_radius(CornerRadius::ZERO);
+            .corner_radius(CornerRadius::ZERO)
+            .min_size(vec2(half_w, CONTROL_HEIGHT_COMPACT));
             let grp_resp = ui.add_sized([half_w, CONTROL_HEIGHT_COMPACT], grp_btn);
             if interactive {
                 Popup::menu(&grp_resp).show(|ui| {
@@ -98,7 +99,8 @@ pub fn render_groups_and_rules_col(
                     .color(t.ink_strong),
             )
             .fill(t.accent.gamma_multiply(0.75))
-            .corner_radius(CornerRadius::ZERO);
+            .corner_radius(CornerRadius::ZERO)
+            .min_size(vec2(half_w, CONTROL_HEIGHT_COMPACT));
             if ui
                 .add_sized([half_w, CONTROL_HEIGHT_COMPACT], rand_btn)
                 .on_hover_text("Reroll auto-layer randomization seed")
@@ -138,7 +140,8 @@ pub fn render_groups_and_rules_col(
     )
     .fill(render_fill)
     .stroke(render_stroke)
-    .corner_radius(CornerRadius::ZERO);
+    .corner_radius(CornerRadius::ZERO)
+    .min_size(vec2(full_w, CONTROL_HEIGHT_COMPACT));
     if ui
         .add_sized([full_w, CONTROL_HEIGHT_COMPACT], render_btn)
         .on_hover_text("Toggle live auto-rule render preview")

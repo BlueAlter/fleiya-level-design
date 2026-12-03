@@ -97,6 +97,42 @@ pub fn lock_panel_content_width(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui))
     add_contents(&mut child);
 }
 
+/// Renders a dialog-window-style title bar header for panels (`t.sunken` fill,
+/// `WORKSPACE_PADDING` horizontal margin, bold title, optional right-side content,
+/// and a crisp bottom separator line).
+pub fn render_panel_title_bar(
+    ui: &mut Ui,
+    t: &lc_canvas::theme::Tokens,
+    title: &str,
+    right_fn: impl FnOnce(&mut Ui),
+) {
+    let h_pad = super::workspace_metrics::WORKSPACE_PADDING as i8;
+    let frame_resp = egui::Frame::new()
+        .fill(t.sunken)
+        .inner_margin(egui::Margin::symmetric(h_pad, 7))
+        .show(ui, |ui| {
+            let w = ui.available_width();
+            ui.set_width(w);
+            ui.set_max_width(w);
+            ui.horizontal(|ui| {
+                ui.label(
+                    egui::RichText::new(title)
+                        .size(12.0)
+                        .strong()
+                        .color(t.ink_strong),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    right_fn(ui);
+                });
+            });
+        });
+    ui.painter().hline(
+        frame_resp.response.rect.x_range(),
+        frame_resp.response.rect.bottom(),
+        egui::Stroke::new(1.0, t.line_strong),
+    );
+}
+
 /// Side placement for [`SidePanelShell`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PanelSide {
