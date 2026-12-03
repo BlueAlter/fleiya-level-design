@@ -53,13 +53,16 @@ pub(crate) fn render_compact_rule_card(
             let inner_w = (list_w - 10.0).max(120.0);
             ui.set_width(inner_w);
             ui.set_max_width(inner_w);
+            ui.spacing_mut().interact_size = vec2(0.0, 18.0);
+            ui.spacing_mut().button_padding = vec2(2.0, 0.0);
+
             ui.allocate_ui_with_layout(
-                vec2(inner_w, 36.0),
+                vec2(inner_w, 39.0),
                 egui::Layout::left_to_right(egui::Align::Center),
                 |ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
                     let (handle_rect, handle_resp) =
-                        ui.allocate_exact_size(vec2(12.0, 36.0), Sense::drag());
+                        ui.allocate_exact_size(vec2(12.0, 39.0), Sense::drag());
                     let handle_color = if handle_resp.hovered() || handle_resp.dragged() {
                         t.ink_strong
                     } else {
@@ -121,186 +124,192 @@ pub(crate) fn render_compact_rule_card(
                         }
                     }
 
-                    // 2-row micro-badges strip (Phosphor Icons), locked to remaining width
-                    let strip_w = (ui.available_width() - 20.0).max(116.0);
+                    // 2-row micro-badges strip (Phosphor Icons), strictly sized to remaining width
+                    let strip_w = (ui.available_width() - 18.0).max(108.0);
                     let mut draft = rule.clone();
                     let mut changed = false;
                     ui.allocate_ui_with_layout(
-                        vec2(strip_w, 36.0),
+                        vec2(strip_w, 39.0),
                         egui::Layout::top_down(egui::Align::Min),
                         |ui| {
-                            ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
+                            ui.spacing_mut().item_spacing = vec2(2.0, 3.0);
+                            ui.spacing_mut().interact_size = vec2(0.0, 18.0);
                             ui.spacing_mut().button_padding = vec2(1.0, 0.0);
 
-                            // Row 1: Chance, Alpha, Break-on-match
-                            ui.allocate_ui_with_layout(
-                                vec2(strip_w, 17.0),
-                                egui::Layout::left_to_right(egui::Align::Center),
-                                |ui| {
-                                    ui.spacing_mut().item_spacing.x = 2.0;
-                                    let brk_w = 20.0;
-                                    let icon_w = 12.0;
-                                    let dv_w = ((strip_w - brk_w - icon_w * 2.0 - 8.0) * 0.5)
-                                        .floor()
-                                        .max(26.0);
+                            // Row 1: Chance, Alpha, Break-on-match (all 18px tall)
+                            ui.horizontal(|ui| {
+                                ui.set_width(strip_w);
+                                ui.set_height(18.0);
+                                ui.spacing_mut().item_spacing.x = 2.0;
+                                let brk_w = 20.0;
+                                let icon_w = 12.0;
+                                let dv_w = ((strip_w - brk_w - icon_w * 2.0 - 8.0) * 0.5)
+                                    .floor()
+                                    .max(24.0);
 
-                                    ui.add_sized(
-                                        [icon_w, 17.0],
-                                        egui::Label::new(Icon::Dice.rich(ui.ctx(), 11.5, t.muted)),
-                                    );
-                                    let mut pct = (draft.chance * 100.0).round() as i32;
-                                    if ui
-                                        .add_sized(
-                                            [dv_w, 17.0],
-                                            DragValue::new(&mut pct).range(0..=100).speed(1.0),
-                                        )
-                                        .on_hover_text("Chance (%)")
-                                        .changed()
-                                    {
-                                        draft.chance = (pct.clamp(0, 100) as f32) / 100.0;
-                                        changed = true;
-                                    }
+                                ui.allocate_ui_with_layout(
+                                    vec2(icon_w, 18.0),
+                                    egui::Layout::centered_and_justified(
+                                        egui::Direction::TopDown,
+                                    ),
+                                    |ui| {
+                                        ui.label(Icon::Dice.rich(ui.ctx(), 11.5, t.muted));
+                                    },
+                                );
+                                let mut pct = (draft.chance * 100.0).round() as i32;
+                                if ui
+                                    .add_sized(
+                                        [dv_w, 18.0],
+                                        DragValue::new(&mut pct).range(0..=100).speed(1.0),
+                                    )
+                                    .on_hover_text("Chance (%)")
+                                    .changed()
+                                {
+                                    draft.chance = (pct.clamp(0, 100) as f32) / 100.0;
+                                    changed = true;
+                                }
 
-                                    ui.add_sized(
-                                        [icon_w, 17.0],
-                                        egui::Label::new(Icon::Drop.rich(ui.ctx(), 11.0, t.muted)),
-                                    );
-                                    if ui
-                                        .add_sized(
-                                            [dv_w, 17.0],
-                                            DragValue::new(&mut draft.alpha)
-                                                .range(0.0..=1.0)
-                                                .speed(0.02),
-                                        )
-                                        .on_hover_text("Tile opacity (alpha)")
-                                        .changed()
-                                    {
-                                        draft.alpha = draft.alpha.clamp(0.0, 1.0);
-                                        changed = true;
-                                    }
+                                ui.allocate_ui_with_layout(
+                                    vec2(icon_w, 18.0),
+                                    egui::Layout::centered_and_justified(
+                                        egui::Direction::TopDown,
+                                    ),
+                                    |ui| {
+                                        ui.label(Icon::Drop.rich(ui.ctx(), 11.0, t.muted));
+                                    },
+                                );
+                                if ui
+                                    .add_sized(
+                                        [dv_w, 18.0],
+                                        DragValue::new(&mut draft.alpha)
+                                            .range(0.0..=1.0)
+                                            .speed(0.02),
+                                    )
+                                    .on_hover_text("Tile opacity (alpha)")
+                                    .changed()
+                                {
+                                    draft.alpha = draft.alpha.clamp(0.0, 1.0);
+                                    changed = true;
+                                }
 
-                                    let brk_fill = if draft.break_on_match {
-                                        Color32::from_rgb(70, 130, 210)
-                                    } else {
-                                        t.canvas
+                                let brk_fill = if draft.break_on_match {
+                                    Color32::from_rgb(70, 130, 210)
+                                } else {
+                                    t.canvas
+                                };
+                                let brk_fg = if draft.break_on_match {
+                                    Color32::WHITE
+                                } else {
+                                    t.faint
+                                };
+                                let brk_btn = Button::new(Icon::HandPalm.rich(
+                                    ui.ctx(),
+                                    11.0,
+                                    brk_fg,
+                                ))
+                                .fill(brk_fill)
+                                .stroke(t.hairline())
+                                .corner_radius(CornerRadius::ZERO)
+                                .min_size(vec2(brk_w, 18.0));
+                                if ui
+                                    .add_sized([brk_w, 18.0], brk_btn)
+                                    .on_hover_text("Break on match (stop cascade if matched)")
+                                    .clicked()
+                                    && interactive
+                                {
+                                    draft.break_on_match = !draft.break_on_match;
+                                    changed = true;
+                                }
+                            });
+
+                            // Row 2: Flip X, Flip Y, Checker, Modulo, Perlin (all 18px tall)
+                            ui.horizontal(|ui| {
+                                ui.set_width(strip_w);
+                                ui.set_height(18.0);
+                                ui.spacing_mut().item_spacing.x = 2.0;
+                                let btn_w = ((strip_w - 28.0 - 8.0) / 4.0).floor().max(20.0);
+                                let mod_w = (strip_w - 8.0 - btn_w * 4.0).max(24.0);
+
+                                if micro_icon_toggle(
+                                    ui,
+                                    t,
+                                    btn_w,
+                                    Icon::FlipX,
+                                    "X",
+                                    draft.flip_x,
+                                    false,
+                                    "Flip X symmetry",
+                                ) && interactive
+                                {
+                                    draft.flip_x = !draft.flip_x;
+                                    changed = true;
+                                }
+                                if micro_icon_toggle(
+                                    ui,
+                                    t,
+                                    btn_w,
+                                    Icon::FlipY,
+                                    "Y",
+                                    draft.flip_y,
+                                    false,
+                                    "Flip Y symmetry",
+                                ) && interactive
+                                {
+                                    draft.flip_y = !draft.flip_y;
+                                    changed = true;
+                                }
+                                let checker_on = draft.checker != AutoRuleCheckerMode::None;
+                                if micro_icon_toggle(
+                                    ui,
+                                    t,
+                                    btn_w,
+                                    Icon::Checker,
+                                    "",
+                                    checker_on,
+                                    false,
+                                    "Cycle Checkerboard mode (None / H / V)",
+                                ) && interactive
+                                {
+                                    draft.checker = match draft.checker {
+                                        AutoRuleCheckerMode::None => {
+                                            AutoRuleCheckerMode::Horizontal
+                                        }
+                                        AutoRuleCheckerMode::Horizontal => {
+                                            AutoRuleCheckerMode::Vertical
+                                        }
+                                        AutoRuleCheckerMode::Vertical => AutoRuleCheckerMode::None,
                                     };
-                                    let brk_fg = if draft.break_on_match {
-                                        Color32::WHITE
-                                    } else {
-                                        t.faint
-                                    };
-                                    let brk_btn = Button::new(Icon::HandPalm.rich(
-                                        ui.ctx(),
-                                        11.0,
-                                        brk_fg,
-                                    ))
-                                    .fill(brk_fill)
-                                    .stroke(t.hairline())
-                                    .corner_radius(CornerRadius::ZERO);
-                                    if ui
-                                        .add_sized([brk_w, 17.0], brk_btn)
-                                        .on_hover_text("Break on match (stop cascade if matched)")
-                                        .clicked()
-                                        && interactive
-                                    {
-                                        draft.break_on_match = !draft.break_on_match;
-                                        changed = true;
-                                    }
-                                },
-                            );
-
-                            // Row 2: Flip X, Flip Y, Checker, Modulo, Perlin
-                            ui.allocate_ui_with_layout(
-                                vec2(strip_w, 17.0),
-                                egui::Layout::left_to_right(egui::Align::Center),
-                                |ui| {
-                                    ui.spacing_mut().item_spacing.x = 2.0;
-                                    let btn_w = ((strip_w - 28.0 - 8.0) / 4.0).floor().max(20.0);
-                                    let mod_w = (strip_w - 8.0 - btn_w * 4.0).max(24.0);
-
-                                    if micro_icon_toggle(
-                                        ui,
-                                        t,
-                                        btn_w,
-                                        Icon::FlipX,
-                                        "X",
-                                        draft.flip_x,
-                                        false,
-                                        "Flip X symmetry",
-                                    ) && interactive
-                                    {
-                                        draft.flip_x = !draft.flip_x;
-                                        changed = true;
-                                    }
-                                    if micro_icon_toggle(
-                                        ui,
-                                        t,
-                                        btn_w,
-                                        Icon::FlipY,
-                                        "Y",
-                                        draft.flip_y,
-                                        false,
-                                        "Flip Y symmetry",
-                                    ) && interactive
-                                    {
-                                        draft.flip_y = !draft.flip_y;
-                                        changed = true;
-                                    }
-                                    let checker_on = draft.checker != AutoRuleCheckerMode::None;
-                                    if micro_icon_toggle(
-                                        ui,
-                                        t,
-                                        btn_w,
-                                        Icon::Checker,
-                                        "",
-                                        checker_on,
-                                        false,
-                                        "Cycle Checkerboard mode (None / H / V)",
-                                    ) && interactive
-                                    {
-                                        draft.checker = match draft.checker {
-                                            AutoRuleCheckerMode::None => {
-                                                AutoRuleCheckerMode::Horizontal
-                                            }
-                                            AutoRuleCheckerMode::Horizontal => {
-                                                AutoRuleCheckerMode::Vertical
-                                            }
-                                            AutoRuleCheckerMode::Vertical => {
-                                                AutoRuleCheckerMode::None
-                                            }
-                                        };
-                                        changed = true;
-                                    }
-                                    let mod_lbl = format!("{}-{}", draft.x_modulo, draft.y_modulo);
-                                    let mod_on = draft.x_modulo > 1 || draft.y_modulo > 1;
-                                    if micro_text_badge(
-                                        ui,
-                                        t,
-                                        mod_w,
-                                        &mod_lbl,
-                                        mod_on,
-                                        "Modulo filter (edit X/Y in right panel)",
-                                    ) && interactive
-                                    {
-                                        state.selected_group_id = Some(grp.id);
-                                        state.selected_rule_id = Some(rule.id);
-                                    }
-                                    if micro_icon_toggle(
-                                        ui,
-                                        t,
-                                        btn_w,
-                                        Icon::Perlin,
-                                        "P",
-                                        draft.perlin_active,
-                                        true,
-                                        "Toggle Perlin noise filter",
-                                    ) && interactive
-                                    {
-                                        draft.perlin_active = !draft.perlin_active;
-                                        changed = true;
-                                    }
-                                },
-                            );
+                                    changed = true;
+                                }
+                                let mod_lbl = format!("{}-{}", draft.x_modulo, draft.y_modulo);
+                                let mod_on = draft.x_modulo > 1 || draft.y_modulo > 1;
+                                if micro_text_badge(
+                                    ui,
+                                    t,
+                                    mod_w,
+                                    &mod_lbl,
+                                    mod_on,
+                                    "Modulo filter (edit X/Y in right panel)",
+                                ) && interactive
+                                {
+                                    state.selected_group_id = Some(grp.id);
+                                    state.selected_rule_id = Some(rule.id);
+                                }
+                                if micro_icon_toggle(
+                                    ui,
+                                    t,
+                                    btn_w,
+                                    Icon::Perlin,
+                                    "P",
+                                    draft.perlin_active,
+                                    true,
+                                    "Toggle Perlin noise filter",
+                                ) && interactive
+                                {
+                                    draft.perlin_active = !draft.perlin_active;
+                                    changed = true;
+                                }
+                            });
                         },
                     );
 
@@ -390,8 +399,9 @@ fn micro_icon_toggle(
     )
     .fill(fill)
     .stroke(t.hairline())
-    .corner_radius(CornerRadius::ZERO);
-    ui.add_sized([width, 17.0], btn)
+    .corner_radius(CornerRadius::ZERO)
+    .min_size(vec2(width, 18.0));
+    ui.add_sized([width, 18.0], btn)
         .on_hover_text(tooltip)
         .clicked()
 }
@@ -413,8 +423,9 @@ fn micro_text_badge(
     let btn = Button::new(RichText::new(label).size(9.5).color(fg))
         .fill(fill)
         .stroke(t.hairline())
-        .corner_radius(CornerRadius::ZERO);
-    ui.add_sized([width, 17.0], btn)
+        .corner_radius(CornerRadius::ZERO)
+        .min_size(vec2(width, 18.0));
+    ui.add_sized([width, 18.0], btn)
         .on_hover_text(tooltip)
         .clicked()
 }
