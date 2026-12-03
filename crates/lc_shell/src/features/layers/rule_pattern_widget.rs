@@ -140,13 +140,10 @@ pub fn render_pattern_matrix(
     let mut changed = false;
     let sz = rule.size.clamp(1, 7) as usize;
     let half = sz / 2;
-    let cell_px = match sz {
-        1 => 46.0,
-        3 => 40.0,
-        5 => 34.0,
-        _ => 29.0,
-    };
     let gap = 2.0;
+    let avail = ui.available_size();
+    let fit_side = (avail.x.min(avail.y) - 16.0 - gap * (sz.saturating_sub(1)) as f32).max(140.0);
+    let cell_px = (fit_side / sz as f32).floor().clamp(36.0, 68.0);
     let total = cell_px * sz as f32 + gap * (sz.saturating_sub(1)) as f32;
     let (grid_rect, _) = ui.allocate_exact_size(vec2(total, total), Sense::hover());
 

@@ -129,19 +129,6 @@ pub(super) fn render_auto_tile_left_panel(
                 let panel_w = ui.available_width();
                 ui.set_max_width(panel_w);
 
-                crate::shared::ui::split_panel::render_panel_title_bar(
-                    ui,
-                    t,
-                    "AUTO RULES",
-                    |ui| {
-                        ui.label(
-                            RichText::new(format!("({})", def.auto_rule_groups.len()))
-                                .size(10.5)
-                                .color(t.muted),
-                        );
-                    },
-                );
-
                 Frame::new()
                     .inner_margin(Margin::same(
                         crate::shared::ui::workspace_metrics::WORKSPACE_PADDING as i8,
@@ -504,45 +491,83 @@ fn render_right_modifiers_col(
         .and_then(|g| state.selected_rule_id.and_then(|rid| g.rule(rid)))
         .cloned();
 
-    // Dialog-style tabbar header: Preview | Placeholder
-    let hdr_resp = Frame::new()
-        .fill(t.sunken)
-        .inner_margin(Margin::symmetric(
-            crate::shared::ui::workspace_metrics::WORKSPACE_PADDING as i8,
-            5,
-        ))
-        .show(ui, |ui| {
-            let w = ui.available_width();
-            ui.set_width(w);
-            ui.set_max_width(w);
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
-                for (tab, label) in [
-                    (RightAutoBottomTab::Preview, "Preview"),
-                    (RightAutoBottomTab::Placeholder, "Placeholder"),
-                ] {
-                    let active = state.right_auto_bottom_tab == tab;
-                    let fill = if active { t.accent } else { t.panel };
-                    let fg = if active { t.invert_fg } else { t.muted };
-                    let btn = egui::Button::new(RichText::new(label).size(11.0).strong().color(fg))
-                        .fill(fill)
-                        .stroke(if active {
-                            Stroke::NONE
-                        } else {
-                            t.hairline()
-                        })
-                        .corner_radius(CornerRadius::ZERO);
-                    if ui.add_sized([88.0, 22.0], btn).clicked() {
-                        state.right_auto_bottom_tab = tab;
-                    }
-                }
-            });
-        });
+    // Dock-tab header strip: Preview | Placeholder (2 dock tabs, not buttons)
+    let hdr_h = 28.0;
+    let total_w = ui.available_width().max(120.0);
+    let (hdr_rect, _) = ui.allocate_exact_size(vec2(total_w, hdr_h), Sense::hover());
+    ui.painter().rect_filled(hdr_rect, CornerRadius::ZERO, t.sunken);
     ui.painter().hline(
-        hdr_resp.response.rect.x_range(),
-        hdr_resp.response.rect.bottom(),
+        hdr_rect.x_range(),
+        hdr_rect.bottom(),
         Stroke::new(1.0, t.line_strong),
     );
+
+    let tabs = [
+        (RightAutoBottomTab::Preview, "Preview"),
+        (RightAutoBottomTab::Placeholder, "Placeholder"),
+    ];
+    let tab_w = (total_w * 0.5).floor();
+    for (idx, (tab, label)) in tabs.iter().enumerate() {
+        let x0 = hdr_rect.min.x + idx as f32 * tab_w;
+        let x1 = if idx + 1 == tabs.len() {
+            hdr_rect.max.x
+        } else {
+            x0 + tab_w
+        };
+        let tab_rect = egui::Rect::from_min_max(egui::pos2(x0, hdr_rect.min.y), egui::pos2(x1, hdr_rect.max.y));
+        let resp = ui
+            .interact(
+                tab_rect,
+                Id::new(("auto_right_dock_tab", def.id, idx)),
+                Sense::click(),
+            )
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
+        let active = state.right_auto_bottom_tab == *tab;
+        if active {
+            // Seamlessly merge active dock tab with t.panel body below + top accent indicator
+            ui.painter().rect_filled(
+                egui::Rect::from_min_max(tab_rect.min, egui::pos2(tab_rect.max.x, tab_rect.max.y + 1.0)),
+                CornerRadius::ZERO,
+                t.panel,
+            );
+            ui.painter().hline(
+                tab_rect.x_range(),
+                tab_rect.min.y + 1.0,
+                Stroke::new(2.0, t.accent),
+            );
+            if idx > 0 {
+                ui.painter().vline(
+                    tab_rect.min.x,
+                    tab_rect.y_range(),
+                    Stroke::new(1.0, t.line_strong),
+                );
+            }
+            if idx + 1 < tabs.len() {
+                ui.painter().vline(
+                    tab_rect.max.x,
+                    tab_rect.y_range(),
+                    Stroke::new(1.0, t.line_strong),
+                );
+            }
+        }
+        let fg = if active {
+            t.ink_strong
+        } else if resp.hovered() {
+            t.ink
+        } else {
+            t.muted
+        };
+        ui.painter().text(
+            tab_rect.center(),
+            egui::Align2::CENTER_CENTER,
+            *label,
+            egui::FontId::proportional(11.5),
+            fg,
+        );
+        if resp.clicked() {
+            state.right_auto_bottom_tab = *tab;
+        }
+    }
 
     Frame::new()
         .inner_margin(Margin::symmetric(10, 8))
