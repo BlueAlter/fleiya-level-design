@@ -390,26 +390,62 @@ fn render_colored_group_block(
                         }
 
                         let name_w = (ui.available_width() - 44.0).max(32.0);
-                        let name_resp = ui
-                            .allocate_ui(vec2(name_w, 20.0), |ui| {
-                                ui.add(
-                                    egui::Label::new(
-                                        RichText::new(&grp.name)
-                                            .size(12.0)
-                                            .strong()
-                                            .color(if grp.active { t.ink_strong } else { t.muted }),
+                        if state.renaming_group_id == Some(grp.id) && interactive {
+                            let edit_resp = ui
+                                .allocate_ui(vec2(name_w, 20.0), |ui| {
+                                    let te = egui::TextEdit::singleline(&mut state.group_rename_buf)
+                                        .desired_width(name_w);
+                                    ui.add(te)
+                                })
+                                .inner;
+                            if !edit_resp.has_focus() {
+                                edit_resp.request_focus();
+                            }
+                            let enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
+                            let esc = ui.input(|i| i.key_pressed(egui::Key::Escape));
+                            if esc {
+                                state.renaming_group_id = None;
+                            } else if enter || edit_resp.lost_focus() {
+                                let trimmed = state.group_rename_buf.trim();
+                                if !trimmed.is_empty() && trimmed != grp.name {
+                                    let mut upd = grp.clone();
+                                    upd.name = trimmed.to_string();
+                                    app.execute_command(Box::new(
+                                        UpdateAutoRuleGroupCommand::new(def.id, upd),
+                                    ));
+                                }
+                                state.renaming_group_id = None;
+                            }
+                        } else {
+                            let name_resp = ui
+                                .allocate_ui(vec2(name_w, 20.0), |ui| {
+                                    ui.add(
+                                        egui::Label::new(
+                                            RichText::new(&grp.name)
+                                                .size(12.0)
+                                                .strong()
+                                                .color(if grp.active {
+                                                    t.ink_strong
+                                                } else {
+                                                    t.muted
+                                                }),
+                                        )
+                                        .truncate()
+                                        .sense(Sense::click()),
                                     )
-                                    .truncate()
-                                    .sense(Sense::click()),
-                                )
-                            })
-                            .inner;
-                        if name_resp.clicked() && interactive {
-                            state.selected_group_id = Some(grp.id);
-                            if is_collapsed {
-                                state.collapsed_rule_groups.remove(&grp.id);
-                            } else {
-                                state.collapsed_rule_groups.insert(grp.id);
+                                })
+                                .inner;
+                            if name_resp.double_clicked() && interactive {
+                                state.selected_group_id = Some(grp.id);
+                                state.renaming_group_id = Some(grp.id);
+                                state.group_rename_buf = grp.name.clone();
+                            } else if name_resp.clicked() && interactive {
+                                state.selected_group_id = Some(grp.id);
+                                if is_collapsed {
+                                    state.collapsed_rule_groups.remove(&grp.id);
+                                } else {
+                                    state.collapsed_rule_groups.insert(grp.id);
+                                }
                             }
                         }
 
@@ -425,6 +461,12 @@ fn render_colored_group_block(
                                 Popup::menu(&menu_btn).show(|ui| {
                                     if ui.button("Add Rule").clicked() {
                                         add_rule_to_group(app, state, def, grp.id, source_values);
+                                        ui.close();
+                                    }
+                                    if ui.button("Rename Group").clicked() {
+                                        state.selected_group_id = Some(grp.id);
+                                        state.renaming_group_id = Some(grp.id);
+                                        state.group_rename_buf = grp.name.clone();
                                         ui.close();
                                     }
                                     let opt_lbl = if grp.is_optional {
@@ -572,8 +614,9 @@ fn add_rule_to_group(
             .saturating_add(1),
     );
     let mut rule = AutoLayerRuleDef::new(rid);
+    rule.resize_pattern(7);
     let dv = source_values.first().map(|v| v.value).unwrap_or(1);
-    rule.set_pattern_at(1, 1, dv);
+    rule.set_pattern_at(3, 3, dv);
     app.execute_command(Box::new(AddAutoRuleCommand::new(def.id, gid, rule)));
     state.selected_group_id = Some(gid);
     state.selected_rule_id = Some(rid);

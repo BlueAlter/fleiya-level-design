@@ -1,15 +1,21 @@
 //! Right-column `LIVE SANDBOX PREVIEW`, fine numeric Rule Modifiers, and TilePicker modal for `AUTO TILE`.
 
-use egui::{ComboBox, DragValue, RichText, TextEdit, TextureHandle, Ui};
+use egui::{
+    pos2, vec2, Align2, Button, Color32, ComboBox, CornerRadius, DragValue, FontId, Rect,
+    RichText, Sense, Stroke, StrokeKind, TextEdit, TextureHandle, Ui,
+};
 use lc_canvas::theme::Tokens;
 use lc_core::auto_rules::{
     AutoLayerRuleDef, AutoLayerRuleGroup, AutoRuleCheckerMode, AutoRuleTileMode, AutoTileRect,
+    BiomeRequirementMode, IntGridValueGroupDef, ANY_NON_ZERO_PATTERN, GROUP_PATTERN_BASE,
 };
 use lc_core::defs::{IntGridValueDef, LayerDef, TilesetDef};
-use lc_feature_layers::UpdateAutoRuleCommand;
+use lc_feature_layers::{UpdateAutoRuleCommand, UpdateAutoRuleGroupCommand};
 use lc_ui_api::AssetService;
 
-use super::rule_pattern_widget::render_sandbox_preview;
+use super::rule_pattern_widget::{
+    draw_diagonal_hatch, paint_intgrid_value_visual, render_sandbox_preview,
+};
 use super::state::LayerViewState;
 use crate::features::editor::shell_app::ShellApp;
 use crate::shared::ui::checkbox::styled_checkbox;
@@ -26,8 +32,11 @@ pub fn render_rule_modifiers_and_preview(
     selected_group: Option<&AutoLayerRuleGroup>,
     selected_rule: Option<&AutoLayerRuleDef>,
     source_values: &[IntGridValueDef],
+    source_groups: &[IntGridValueGroupDef],
     tileset: Option<&TilesetDef>,
     tileset_tex: Option<&TextureHandle>,
+    icon_tileset: Option<&TilesetDef>,
+    icon_tex: Option<&TextureHandle>,
     interactive: bool,
 ) {
     // 1. Live Mini Sandbox Preview pinned first
@@ -87,7 +96,184 @@ pub fn render_rule_modifiers_and_preview(
     ui.separator();
     ui.add_space(6.0);
 
-    // 2. Numeric rule modifiers (Modulo, Offset, Perlin, Pivot)
+    // 2. Group Settings (Rename, Optional, Biome filter)
+    if let Some(group) = selected_group {
+        ui.label(
+            RichText::new("GROUP SETTINGS")
+                .size(11.0)
+                .strong()
+                .color(t.accent_ink),
+        );
+        ui.add_space(4.0);
+        let mut grp_draft = group.clone();
+        let mut grp_changed = false;
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Name:").size(11.0).color(t.muted));
+            let name_w = (ui.available_width() - 4.0).max(80.0);
+            if ui
+                .add(TextEdit::singleline(&mut grp_draft.name).desired_width(name_w))
+                .changed()
+                && interactive
+            {
+                grp_changed = true;
+            }
+        });
+        ui.add_space(3.0);
+        ui.horizontal_wrapped(|ui| {
+            if styled_checkbox(ui, t, &mut grp_draft.is_optional, "Optional").changed()
+                && interactive
+            {
+                grp_changed = true;
+            }
+            let mut bio_buf = grp_draft.required_biome_values.join(", ");
+            if ui
+                .add(
+                    TextEdit::singleline(&mut bio_buf)
+                        .hint_text("Biome values...")
+                        .desired_width(110.0),
+                )
+                .changed()
+                && interactive
+            {
+                grp_draft.required_biome_values = bio_buf
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToString::to_string)
+                    .collect();
+                grp_changed = true;
+            }
+            if !grp_draft.required_biome_values.is_empty() {
+                let mode_lbl = match grp_draft.biome_requirement_mode {
+                    BiomeRequirementMode::Require => "Require",
+                    BiomeRequirementMode::Exclude => "Exclude",
+                };
+                if ui.button(mode_lbl).clicked() && interactive {
+                    grp_draft.biome_requirement_mode = match grp_draft.biome_requirement_mode {
+                        BiomeRequirementMode::Require => BiomeRequirementMode::Exclude,
+                        BiomeRequirementMode::Exclude => BiomeRequirementMode::Require,
+                    };
+                    grp_changed = true;
+                }
+            }
+        });
+        if grp_changed && grp_draft != *group {
+            let stroke = group.id.0.wrapping_add(0x4155_4701);
+            app.execute_command(Box::new(UpdateAutoRuleGroupCommand::with_stroke(
+                def.id, grp_draft, stroke,
+            )));
+        }
+        ui.add_space(8.0);
+        ui.separator();
+        ui.add_space(6.0);
+    }
+
+    // 3. IntGrid Value Palette (for painting the 7x7 pattern matrix in Center)
+    ui.label(
+        RichText::new("INTGRID VALUE")
+            .size(11.0)
+            .strong()
+            .color(t.accent_ink),
+    );
+    ui.add_space(4.0);
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(5.0, 5.0);
+        for val in source_values {
+            let active = state.pattern_brush_value == val.value;
+            let vc = Color32::from_rgba_unmultiplied(val.color[0], val.color[1], val.color[2], 255);
+            let card_sz = vec2(58.0, 54.0);
+            let (cr, resp) = ui.allocate_exact_size(card_sz, Sense::click());
+            if ui.is_rect_visible(cr) {
+                let cp = ui.painter().with_clip_rect(cr);
+                cp.rect_filled(cr, CornerRadius::ZERO, t.sunken);
+                let top_r = Rect::from_min_max(cr.min, pos2(cr.max.x, cr.max.y - 16.0));
+                paint_intgrid_value_visual(
+                    &cp,
+                    top_r,
+                    val.value,
+                    source_values,
+                    source_groups,
+                    icon_tileset,
+                    icon_tex,
+                    false,
+                );
+                let bot_r = Rect::from_min_max(pos2(cr.min.x, cr.max.y - 16.0), cr.max);
+                cp.rect_filled(bot_r, CornerRadius::ZERO, vc.gamma_multiply(0.85));
+                cp.text(
+                    bot_r.center(),
+                    Align2::CENTER_CENTER,
+                    if val.name.is_empty() {
+                        format!("#{}", val.value)
+                    } else {
+                        val.name.chars().take(8).collect()
+                    },
+                    FontId::proportional(9.5),
+                    Color32::WHITE,
+                );
+                let b = if active {
+                    Stroke::new(2.0, t.ink_strong)
+                } else {
+                    t.hairline()
+                };
+                cp.rect_stroke(cr, CornerRadius::ZERO, b, StrokeKind::Inside);
+            }
+            if resp.clicked() && interactive {
+                state.pattern_brush_value = val.value;
+            }
+        }
+    });
+    ui.add_space(5.0);
+    let active_any = state.pattern_brush_value == ANY_NON_ZERO_PATTERN;
+    let any_w = ui.available_width().max(120.0);
+    let (any_r, any_resp) = ui.allocate_exact_size(vec2(any_w, 26.0), Sense::click());
+    if ui.is_rect_visible(any_r) {
+        let ap = ui.painter().with_clip_rect(any_r);
+        ap.rect_filled(any_r, CornerRadius::ZERO, t.canvas);
+        draw_diagonal_hatch(&ap, any_r, Color32::from_white_alpha(18));
+        ap.text(
+            any_r.center(),
+            Align2::CENTER_CENTER,
+            "\"Any value\" / \"No value\"",
+            FontId::proportional(10.5),
+            t.ink_strong,
+        );
+        ap.rect_stroke(
+            any_r,
+            CornerRadius::ZERO,
+            if active_any {
+                Stroke::new(1.5, t.accent)
+            } else {
+                t.hairline()
+            },
+            StrokeKind::Inside,
+        );
+    }
+    if any_resp.clicked() && interactive {
+        state.pattern_brush_value = ANY_NON_ZERO_PATTERN;
+    }
+    if !source_groups.is_empty() {
+        ui.add_space(4.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
+            for g in source_groups {
+                let gcode = GROUP_PATTERN_BASE + g.uid as i32;
+                let act = state.pattern_brush_value == gcode;
+                let btn = Button::new(RichText::new(format!("G:{}", g.name)).size(10.5).color(t.ink_strong))
+                    .fill(if act { t.accent } else { t.sunken })
+                    .stroke(t.hairline())
+                    .corner_radius(CornerRadius::ZERO);
+                if ui.add(btn).clicked() && interactive {
+                    state.pattern_brush_value = gcode;
+                }
+            }
+        });
+    }
+
+    ui.add_space(10.0);
+    ui.separator();
+    ui.add_space(6.0);
+
+    // 4. Numeric rule modifiers (Out-of-bounds, Modulo, Offset, Perlin, Pivot)
     let (Some(group), Some(rule)) = (selected_group, selected_rule) else {
         ui.label(
             RichText::new("Select a rule on the left to inspect Modulo / Perlin / Pivot.")
@@ -112,6 +298,56 @@ pub fn render_rule_modifiers_and_preview(
         .num_columns(2)
         .spacing([8.0, 5.0])
         .show(ui, |ui| {
+            ui.label(RichText::new("Out-of-bounds").size(11.0).color(t.muted));
+            let oob_label = match draft.out_of_bounds_value {
+                None => "Ignore outside bounds".to_string(),
+                Some(0) => "Empty cells".to_string(),
+                Some(v) => {
+                    let name = source_values
+                        .iter()
+                        .find(|ig| ig.value == v)
+                        .map(|ig| ig.name.as_str())
+                        .unwrap_or("Value");
+                    format!("{v} - {name}")
+                }
+            };
+            ComboBox::from_id_salt(("rule_oob_policy", rule.id))
+                .selected_text(oob_label)
+                .width(146.0)
+                .truncate()
+                .show_ui(ui, |ui| {
+                    if ui
+                        .selectable_label(
+                            draft.out_of_bounds_value.is_none(),
+                            "Ignore outside bounds (default)",
+                        )
+                        .clicked()
+                    {
+                        draft.out_of_bounds_value = None;
+                        changed = true;
+                    }
+                    if ui
+                        .selectable_label(draft.out_of_bounds_value == Some(0), "Empty cells")
+                        .clicked()
+                    {
+                        draft.out_of_bounds_value = Some(0);
+                        changed = true;
+                    }
+                    for v in source_values {
+                        if ui
+                            .selectable_label(
+                                draft.out_of_bounds_value == Some(v.value),
+                                format!("{} - {}", v.value, v.name),
+                            )
+                            .clicked()
+                        {
+                            draft.out_of_bounds_value = Some(v.value);
+                            changed = true;
+                        }
+                    }
+                });
+            ui.end_row();
+
             ui.label(RichText::new("Modulo X/Y").size(11.0).color(t.muted));
             ui.horizontal(|ui| {
                 if ui
