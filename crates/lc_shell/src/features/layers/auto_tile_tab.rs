@@ -412,6 +412,7 @@ pub fn render_auto_tile_tab(
         let win_h = (screen_rect.height() * 0.78).clamp(480.0, 720.0);
         egui::Window::new("AUTO-LAYER RULES ASSISTANT")
             .id(Id::new("auto_rules_assistant_dialog"))
+            .order(egui::Order::Foreground)
             .open(&mut open)
             .collapsible(false)
             .resizable(true)

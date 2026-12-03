@@ -39,8 +39,9 @@ pub fn render_groups_and_rules_col(
 ) {
     state.hovered_rule_id = None;
 
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
+        ui.spacing_mut().item_spacing.y = 4.0;
         let grp_btn = Button::new(
             RichText::new(format!("{} GROUP", Icon::Add.glyph()))
                 .font(FontId::new(11.5, lc_canvas::icons::family(ui.ctx())))
@@ -49,7 +50,7 @@ pub fn render_groups_and_rules_col(
         )
         .fill(t.accent)
         .corner_radius(CornerRadius::ZERO);
-        let grp_resp = ui.add_sized([86.0, CONTROL_HEIGHT_COMPACT], grp_btn);
+        let grp_resp = ui.add_sized([84.0, CONTROL_HEIGHT_COMPACT], grp_btn);
         if interactive {
             Popup::menu(&grp_resp).show(|ui| {
                 if ui
@@ -92,7 +93,7 @@ pub fn render_groups_and_rules_col(
         .fill(t.accent.gamma_multiply(0.75))
         .corner_radius(CornerRadius::ZERO);
         if ui
-            .add_sized([92.0, CONTROL_HEIGHT_COMPACT], rand_btn)
+            .add_sized([90.0, CONTROL_HEIGHT_COMPACT], rand_btn)
             .on_hover_text("Reroll auto-layer randomization seed")
             .clicked()
             && interactive
@@ -137,12 +138,15 @@ pub fn render_groups_and_rules_col(
         return;
     }
 
-    let max_h = (ui.available_height() - 8.0).max(260.0);
+    let max_h = ui.available_height().max(120.0);
     ScrollArea::vertical()
         .id_salt(("auto_rules_stack_scroll", def.id))
         .max_height(max_h)
         .auto_shrink([false, false])
         .show(ui, |ui| {
+            let list_w = (ui.available_width() - 6.0).max(140.0);
+            ui.set_width(list_w);
+            ui.set_max_width(list_w);
             let group_count = def.auto_rule_groups.len();
             for (g_idx, grp) in def.auto_rule_groups.iter().enumerate() {
                 render_colored_group_block(
@@ -160,7 +164,7 @@ pub fn render_groups_and_rules_col(
                     tileset_tex,
                     interactive,
                 );
-                ui.add_space(5.0);
+                ui.add_space(6.0);
             }
         });
 }
@@ -248,14 +252,22 @@ fn render_colored_group_block(
                     draw_tileset_rect_in_rect(app, ui.ctx(), ui.painter(), thumb_r, None, grp_col);
                 }
 
-                let label_btn = Button::new(
-                    RichText::new(&grp.name)
-                        .size(12.0)
-                        .strong()
-                        .color(if grp.active { t.ink_strong } else { t.muted }),
-                )
-                .frame(false);
-                if ui.add(label_btn).clicked() && interactive {
+                let name_w = (ui.available_width() - 48.0).max(40.0);
+                let name_resp = ui
+                    .allocate_ui(vec2(name_w, 20.0), |ui| {
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(&grp.name)
+                                    .size(12.0)
+                                    .strong()
+                                    .color(if grp.active { t.ink_strong } else { t.muted }),
+                            )
+                            .truncate()
+                            .sense(Sense::click()),
+                        )
+                    })
+                    .inner;
+                if name_resp.clicked() && interactive {
                     state.selected_group_id = Some(grp.id);
                     if is_collapsed {
                         state.collapsed_rule_groups.remove(&grp.id);
