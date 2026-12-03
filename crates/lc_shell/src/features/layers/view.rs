@@ -6,7 +6,9 @@ use lc_core::defs::LayerDef;
 use lc_core::layer::LayerKind;
 
 use super::attributes_card::render_general_layer_settings;
-use super::auto_tile_tab::render_auto_tile_tab;
+use super::auto_tile_tab::{
+    render_auto_tile_left_panel, render_auto_tile_right_panel, render_auto_tile_tab,
+};
 use super::i18n::{self, keys};
 use super::int_grid_editor::render_intgrid_settings_section;
 use super::left_panel::{layer_kind_label, render_left_panel};
@@ -65,24 +67,39 @@ pub fn render_layer_view(app: &mut ShellApp, ui: &mut Ui) {
             .unwrap_or_default()
     });
 
-    app.layer_view_state = state.clone();
-    egui::Panel::left("layer_mode_left_panel")
-        .default_size(def_panel_width())
-        .min_size(200.0)
-        .max_size(440.0)
-        .resizable(true)
-        .frame(Frame::new().fill(t.panel))
-        .show(ui, |ui| {
-            render_left_panel(app, ui, &t, &mut drag_state);
-        });
-    state = std::mem::take(&mut app.layer_view_state);
-    ui.ctx()
-        .data_mut(|d| d.insert_temp(drag_state_id, drag_state));
+    let active_def = state
+        .selected_layer_id
+        .and_then(|id| app.project.defs.layer(id).cloned());
 
-    // Flush left-panel commands (e.g. AddLayerDefCommand) immediately so CentralPanel never flashes empty.
-    app.layer_view_state = state;
-    app.process_commands_and_events();
-    state = std::mem::take(&mut app.layer_view_state);
+    if state.active_sub_tab == AUTO_TILE_SUB_TAB {
+        if let Some(ref def) = active_def {
+            app.layer_view_state = state.clone();
+            render_auto_tile_left_panel(app, ui, &t, &mut state, def);
+            render_auto_tile_right_panel(app, ui, &t, &mut state, def);
+            app.layer_view_state = state;
+            app.process_commands_and_events();
+            state = std::mem::take(&mut app.layer_view_state);
+        }
+    } else {
+        app.layer_view_state = state.clone();
+        egui::Panel::left("layer_mode_left_panel")
+            .default_size(def_panel_width())
+            .min_size(200.0)
+            .max_size(440.0)
+            .resizable(true)
+            .frame(Frame::new().fill(t.panel))
+            .show(ui, |ui| {
+                render_left_panel(app, ui, &t, &mut drag_state);
+            });
+        state = std::mem::take(&mut app.layer_view_state);
+        ui.ctx()
+            .data_mut(|d| d.insert_temp(drag_state_id, drag_state));
+
+        // Flush left-panel commands (e.g. AddLayerDefCommand) immediately so CentralPanel never flashes empty.
+        app.layer_view_state = state;
+        app.process_commands_and_events();
+        state = std::mem::take(&mut app.layer_view_state);
+    }
 
     let selected_def = state
         .selected_layer_id

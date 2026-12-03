@@ -1,7 +1,10 @@
 //! `AUTO TILE` tab coordinator with strict uninteractable guard + 3-zone LDtk workbench
 //! (`Left RULES` + `Center [Rule Editor | Auto-Layer Rules Assistant]` + `Right LIVE SANDBOX PREVIEW`).
 
-use egui::{vec2, Button, CornerRadius, Id, RichText, ScrollArea, Sense, TextureHandle, Ui};
+use egui::{
+    vec2, Button, ComboBox, CornerRadius, Frame, Id, Margin, RichText, ScrollArea, Sense, Stroke,
+    TextureHandle, Ui,
+};
 use lc_canvas::theme::Tokens;
 use lc_core::auto_rules::IntGridValueGroupDef;
 use lc_core::defs::{IntGridValueDef, LayerDef, TilesetDef};
@@ -11,41 +14,32 @@ use lc_ui_api::AssetService;
 use super::auto_tile_groups_col::render_groups_and_rules_col;
 use super::auto_tile_modifiers::{render_auto_rule_tile_picker, render_rule_modifiers_and_preview};
 use super::auto_tile_pattern_col::render_pattern_and_output_col;
+use super::left_panel::layer_kind_label;
 use super::rule_wizard::render_center_rules_assistant;
 use super::state::{CenterAutoMode, LayerViewState, RulesAssistantState};
 use crate::features::editor::shell_app::ShellApp;
 use crate::shared::ui::info_banner::info_banner;
-use crate::shared::ui::section_container::SectionContainer;
-use crate::shared::ui::workspace_metrics::{CONTROL_HEIGHT_COMPACT, WORKSPACE_PADDING};
+use crate::shared::ui::workspace_metrics::CONTROL_HEIGHT_COMPACT;
 
-/// Renders the `AUTO TILE` tab for `def` (locked & uninteractable when `!def.uses_auto_rules()`).
-pub fn render_auto_tile_tab(
-    app: &mut ShellApp,
-    ui: &mut Ui,
-    t: &Tokens,
+struct AutoTileResolved {
+    interactive: bool,
+    source_layer: Option<LayerDef>,
+    source_values: Vec<IntGridValueDef>,
+    source_groups: Vec<IntGridValueGroupDef>,
+    tileset: Option<TilesetDef>,
+    tileset_tex: Option<TextureHandle>,
+    icon_tileset: Option<TilesetDef>,
+    icon_tex: Option<TextureHandle>,
+}
+
+fn prepare_auto_tile_context(
+    app: &ShellApp,
+    ui: &Ui,
     state: &mut LayerViewState,
     def: &LayerDef,
-) {
+) -> AutoTileResolved {
     let interactive = def.uses_auto_rules();
 
-    if !interactive {
-        let lock_reason = match def.kind {
-            LayerKind::Tiles => {
-                "Auto-Tile Rules are disabled for Tiles layers. Switch tabs or bind/select an Auto-Layer or IntGrid layer with a tileset."
-            }
-            LayerKind::Entities => {
-                "Auto-Tile Rules are disabled for Entities layers. This tab is locked (uninteractable)."
-            }
-            LayerKind::IntGrid => {
-                "This IntGrid layer has no bound Tileset. Bind an Auto-layer tileset in LAYERS DEF -> INTGRID SETTINGS to unlock Auto-Tile Rules."
-            }
-            LayerKind::Auto => "Auto-Layer locked.",
-        };
-        info_banner::<fn(&mut Ui)>(ui, t, lock_reason, None);
-        ui.add_space(6.0);
-    }
-
-    // Resolve source IntGrid values + groups (self if IntGrid, or source layer if Auto)
     let source_layer: Option<LayerDef> = match def.kind {
         LayerKind::IntGrid => Some(def.clone()),
         LayerKind::Auto => def
@@ -81,7 +75,6 @@ pub fn render_auto_tile_tab(
         .as_ref()
         .and_then(|ts| app.assets.load_texture(ui.ctx(), &ts.path).ok());
 
-    // Keep selected_group_id / selected_rule_id valid
     if let Some(first_grp) = def.auto_rule_groups.first() {
         let grp_valid = state
             .selected_group_id
@@ -104,26 +97,287 @@ pub fn render_auto_tile_tab(
         state.selected_rule_id = None;
     }
 
+    AutoTileResolved {
+        interactive,
+        source_layer,
+        source_values,
+        source_groups,
+        tileset,
+        tileset_tex,
+        icon_tileset,
+        icon_tex,
+    }
+}
+
+/// Renders the left resizable `AUTO RULES` panel when inside the `AUTO TILE` tab.
+pub(super) fn render_auto_tile_left_panel(
+    app: &mut ShellApp,
+    ui: &mut Ui,
+    t: &Tokens,
+    state: &mut LayerViewState,
+    def: &LayerDef,
+) {
+    let ctx = prepare_auto_tile_context(app, ui, state, def);
+
+    egui::Panel::left("layer_auto_rules_left_panel")
+        .default_size(278.0)
+        .min_size(220.0)
+        .max_size(440.0)
+        .resizable(true)
+        .frame(Frame::new().fill(t.panel))
+        .show(ui, |ui| {
+            let panel_w = ui.available_width();
+            ui.set_max_width(panel_w);
+
+            Frame::new()
+                .inner_margin(Margin::symmetric(10, 8))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            RichText::new("AUTO RULES")
+                                .size(11.5)
+                                .strong()
+                                .color(t.ink_strong),
+                        );
+                        ui.label(
+                            RichText::new(format!("({})", def.auto_rule_groups.len()))
+                                .size(10.5)
+                                .color(t.muted),
+                        );
+                    });
+                });
+            ui.painter().hline(
+                ui.available_rect_before_wrap().x_range(),
+                ui.cursor().min.y,
+                Stroke::new(1.0, t.line),
+            );
+
+            Frame::new()
+                .inner_margin(Margin::symmetric(10, 8))
+                .show(ui, |ui| {
+                    ui.set_max_width(ui.available_width());
+                    let body_rect = ui.available_rect_before_wrap();
+                    ui.add_enabled_ui(ctx.interactive, |ui| {
+                        render_groups_and_rules_col(
+                            app,
+                            ui,
+                            t,
+                            state,
+                            def,
+                            &ctx.source_values,
+                            &ctx.source_groups,
+                            ctx.tileset.as_ref(),
+                            ctx.tileset_tex.as_ref(),
+                            ctx.interactive,
+                        );
+                    });
+                    if !ctx.interactive {
+                        let _ = ui.interact(
+                            body_rect,
+                            Id::new(("auto_tile_left_lock_guard", def.id)),
+                            Sense::click_and_drag(),
+                        );
+                    }
+                });
+        });
+}
+
+/// Renders the right resizable panel split into:
+/// - Top: `AUTO LAYER` ComboBox listing all `IntGrid` & `Auto` layers
+/// - Bottom: `SANDBOX & RULE DETAILS`
+pub(super) fn render_auto_tile_right_panel(
+    app: &mut ShellApp,
+    ui: &mut Ui,
+    t: &Tokens,
+    state: &mut LayerViewState,
+    def: &LayerDef,
+) {
+    let ctx = prepare_auto_tile_context(app, ui, state, def);
+
+    egui::Panel::right("layer_auto_right_panel")
+        .default_size(300.0)
+        .min_size(220.0)
+        .max_size(520.0)
+        .resizable(true)
+        .frame(Frame::new().fill(t.panel))
+        .show(ui, |ui| {
+            let panel_w = ui.available_width();
+            ui.set_max_width(panel_w);
+
+            // Top Header: AUTO LAYER
+            Frame::new()
+                .inner_margin(Margin::symmetric(10, 8))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.label(
+                        RichText::new("AUTO LAYER")
+                            .size(11.5)
+                            .strong()
+                            .color(t.ink_strong),
+                    );
+                });
+            ui.painter().hline(
+                ui.available_rect_before_wrap().x_range(),
+                ui.cursor().min.y,
+                Stroke::new(1.0, t.line),
+            );
+
+            // Bottom Resizable Panel: SANDBOX & RULE DETAILS
+            let avail_h = ui.available_height();
+            let max_bottom_h = (avail_h - 110.0).max(140.0);
+            let default_bottom_h = (avail_h * 0.65).clamp(140.0, max_bottom_h);
+
+            egui::Panel::bottom("layer_auto_modifiers_panel")
+                .default_size(default_bottom_h)
+                .min_size(140.0)
+                .max_size(max_bottom_h)
+                .resizable(true)
+                .frame(Frame::new().fill(t.panel))
+                .show(ui, |ui| {
+                    ui.painter().hline(
+                        ui.max_rect().x_range(),
+                        ui.max_rect().top(),
+                        Stroke::new(1.0, t.line),
+                    );
+                    render_right_modifiers_col(
+                        app,
+                        ui,
+                        t,
+                        state,
+                        def,
+                        &ctx.source_values,
+                        ctx.tileset.as_ref(),
+                        ctx.tileset_tex.as_ref(),
+                        ctx.interactive,
+                    );
+                });
+
+            // Remaining Top Area: Target Layer ComboBox (IntGrid & Auto Rules layers)
+            egui::CentralPanel::default()
+                .frame(
+                    Frame::new()
+                        .fill(t.panel)
+                        .inner_margin(Margin::symmetric(10, 8)),
+                )
+                .show(ui, |ui| {
+                    let inner_w = ui.available_width().max(120.0);
+                    ui.set_max_width(inner_w);
+
+                    ui.label(
+                        RichText::new("Target Layer (IntGrid / Auto Rules)")
+                            .size(10.5)
+                            .color(t.muted),
+                    );
+                    ui.add_space(4.0);
+
+                    let auto_layers: Vec<(lc_core::id::LayerDefId, String, LayerKind)> = app
+                        .project
+                        .defs
+                        .layers
+                        .iter()
+                        .filter(|l| matches!(l.kind, LayerKind::IntGrid | LayerKind::Auto))
+                        .map(|l| (l.id, l.name.clone(), l.kind))
+                        .collect();
+
+                    let selected_label = if matches!(def.kind, LayerKind::IntGrid | LayerKind::Auto)
+                    {
+                        format!("{} ({})", def.name, layer_kind_label(def.kind))
+                    } else {
+                        "Pick IntGrid / Auto layer...".to_string()
+                    };
+
+                    ui.spacing_mut().interact_size.y = 22.0;
+                    ui.allocate_ui(vec2(inner_w, 22.0), |ui| {
+                        ComboBox::from_id_salt("auto_tile_target_layer_combo")
+                            .selected_text(selected_label)
+                            .width(inner_w)
+                            .truncate()
+                            .show_ui(ui, |ui| {
+                                if auto_layers.is_empty() {
+                                    ui.label(
+                                        RichText::new("No IntGrid or Auto layers yet.")
+                                            .size(11.0)
+                                            .color(t.muted),
+                                    );
+                                } else {
+                                    for (lid, lname, lkind) in &auto_layers {
+                                        let label =
+                                            format!("{lname} ({})", layer_kind_label(*lkind));
+                                        if ui
+                                            .selectable_label(def.id == *lid, label)
+                                            .clicked()
+                                        {
+                                            app.selected_layer_def = Some(*lid);
+                                            state.select_layer(*lid);
+                                        }
+                                    }
+                                }
+                            });
+                    });
+
+                    ui.add_space(8.0);
+                    let src_text = match def.kind {
+                        LayerKind::Auto => ctx
+                            .source_layer
+                            .as_ref()
+                            .map(|l| format!("Source: {}", l.name))
+                            .unwrap_or_else(|| "Source: (Unbound IntGrid)".to_string()),
+                        LayerKind::IntGrid => format!("Source: {} (Self)", def.name),
+                        _ => "Source: N/A".to_string(),
+                    };
+                    ui.label(RichText::new(src_text).size(11.0).color(t.muted));
+                });
+        });
+}
+
+/// Renders the center `AUTO TILE` wizard/editor area for `def`.
+pub fn render_auto_tile_tab(
+    app: &mut ShellApp,
+    ui: &mut Ui,
+    t: &Tokens,
+    state: &mut LayerViewState,
+    def: &LayerDef,
+) {
+    let ctx = prepare_auto_tile_context(app, ui, state, def);
+
+    if !ctx.interactive {
+        let lock_reason = match def.kind {
+            LayerKind::Tiles => {
+                "Auto-Tile Rules are disabled for Tiles layers. Pick an IntGrid or Auto-Layer in the top-right panel."
+            }
+            LayerKind::Entities => {
+                "Auto-Tile Rules are disabled for Entities layers. Pick an IntGrid or Auto-Layer in the top-right panel."
+            }
+            LayerKind::IntGrid => {
+                "This IntGrid layer has no bound Tileset. Bind an Auto-layer tileset in LAYERS DEF -> INTGRID SETTINGS to unlock Auto-Tile Rules."
+            }
+            LayerKind::Auto => "Auto-Layer locked.",
+        };
+        info_banner::<fn(&mut Ui)>(ui, t, lock_reason, None);
+        ui.add_space(6.0);
+    }
+
     let body_rect = ui.available_rect_before_wrap();
-    ui.add_enabled_ui(interactive, |ui| {
+    ui.add_enabled_ui(ctx.interactive, |ui| {
         render_auto_tile_body(
             app,
             ui,
             t,
             state,
             def,
-            source_layer.as_ref(),
-            &source_values,
-            &source_groups,
-            tileset.as_ref(),
-            tileset_tex.as_ref(),
-            icon_tileset.as_ref(),
-            icon_tex.as_ref(),
-            interactive,
+            ctx.source_layer.as_ref(),
+            &ctx.source_values,
+            &ctx.source_groups,
+            ctx.tileset.as_ref(),
+            ctx.tileset_tex.as_ref(),
+            ctx.icon_tileset.as_ref(),
+            ctx.icon_tex.as_ref(),
+            ctx.interactive,
         );
     });
 
-    if !interactive {
+    if !ctx.interactive {
         let _lock_guard = ui.interact(
             body_rect,
             Id::new(("auto_tile_uninteractable_guard", def.id)),
@@ -223,132 +477,21 @@ fn render_auto_tile_body(
 
     ui.add_space(8.0);
 
-    // 2. Three-Zone Rule Workbench
-    let total_w = ui.available_width();
-    let avail_h = ui.available_height().max(260.0);
-    let left_col_w = 278.0;
-    let right_col_w = 240.0;
-    let gap = WORKSPACE_PADDING;
-
-    if total_w >= 820.0 {
-        let center_w = (total_w - left_col_w - right_col_w - gap * 2.0).max(260.0);
-        ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = 0.0;
-
-            ui.allocate_ui_with_layout(
-                vec2(left_col_w, avail_h),
-                egui::Layout::top_down(egui::Align::Min),
-                |ui| {
-                    ui.set_width(left_col_w);
-                    ui.set_max_width(left_col_w);
-                    render_groups_and_rules_col(
-                        app,
-                        ui,
-                        t,
-                        state,
-                        def,
-                        source_values,
-                        source_groups,
-                        tileset,
-                        tileset_tex,
-                        interactive,
-                    );
-                },
-            );
-
-            ui.add_space(gap);
-
-            ui.allocate_ui_with_layout(
-                vec2(center_w, avail_h),
-                egui::Layout::top_down(egui::Align::Min),
-                |ui| {
-                    ui.set_width(center_w);
-                    ui.set_max_width(center_w);
-                    render_center_workbench(
-                        app,
-                        ui,
-                        t,
-                        state,
-                        def,
-                        source_values,
-                        source_groups,
-                        tileset,
-                        tileset_tex,
-                        icon_tileset,
-                        icon_tex,
-                        interactive,
-                    );
-                },
-            );
-
-            ui.add_space(gap);
-
-            ui.allocate_ui_with_layout(
-                vec2(right_col_w, avail_h),
-                egui::Layout::top_down(egui::Align::Min),
-                |ui| {
-                    ui.set_width(right_col_w);
-                    ui.set_max_width(right_col_w);
-                    render_right_modifiers_col(
-                        app,
-                        ui,
-                        t,
-                        state,
-                        def,
-                        source_values,
-                        tileset,
-                        tileset_tex,
-                        interactive,
-                    );
-                },
-            );
-        });
-    } else {
-        ScrollArea::vertical()
-            .id_salt(("auto_tile_narrow_scroll", def.id))
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                render_groups_and_rules_col(
-                    app,
-                    ui,
-                    t,
-                    state,
-                    def,
-                    source_values,
-                    source_groups,
-                    tileset,
-                    tileset_tex,
-                    interactive,
-                );
-                ui.add_space(10.0);
-                render_center_workbench(
-                    app,
-                    ui,
-                    t,
-                    state,
-                    def,
-                    source_values,
-                    source_groups,
-                    tileset,
-                    tileset_tex,
-                    icon_tileset,
-                    icon_tex,
-                    interactive,
-                );
-                ui.add_space(10.0);
-                render_right_modifiers_col(
-                    app,
-                    ui,
-                    t,
-                    state,
-                    def,
-                    source_values,
-                    tileset,
-                    tileset_tex,
-                    interactive,
-                );
-            });
-    }
+    // 2. Center Wizard / Rule Editor fills the entire center area
+    render_center_workbench(
+        app,
+        ui,
+        t,
+        state,
+        def,
+        source_values,
+        source_groups,
+        tileset,
+        tileset_tex,
+        icon_tileset,
+        icon_tex,
+        interactive,
+    );
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -407,7 +550,6 @@ fn render_right_modifiers_col(
     tileset_tex: Option<&TextureHandle>,
     interactive: bool,
 ) {
-    let mut dummy = false;
     let selected_group = state
         .selected_group_id
         .and_then(|gid| def.rule_group(gid))
@@ -417,33 +559,44 @@ fn render_right_modifiers_col(
         .and_then(|g| state.selected_rule_id.and_then(|rid| g.rule(rid)))
         .cloned();
 
-    SectionContainer::new("SANDBOX & RULE DETAILS")
-        .use_toggle_collapse(false)
-        .show(
-            ui,
-            t,
-            &mut dummy,
-            |_| {},
-            |ui| {
-                ScrollArea::vertical()
-                    .id_salt(("auto_mod_scroll", def.id))
-                    .max_height((ui.available_height() - 12.0).max(460.0))
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| {
-                        render_rule_modifiers_and_preview(
-                            app,
-                            ui,
-                            t,
-                            state,
-                            def,
-                            selected_group.as_ref(),
-                            selected_rule.as_ref(),
-                            source_values,
-                            tileset,
-                            tileset_tex,
-                            interactive,
-                        );
-                    });
-            },
-        );
+    Frame::new()
+        .inner_margin(Margin::symmetric(10, 8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(
+                RichText::new("SANDBOX & RULE DETAILS")
+                    .size(11.5)
+                    .strong()
+                    .color(t.ink_strong),
+            );
+        });
+    ui.painter().hline(
+        ui.available_rect_before_wrap().x_range(),
+        ui.cursor().min.y,
+        Stroke::new(1.0, t.line),
+    );
+
+    Frame::new()
+        .inner_margin(Margin::symmetric(10, 8))
+        .show(ui, |ui| {
+            ui.set_max_width(ui.available_width());
+            ScrollArea::vertical()
+                .id_salt(("auto_mod_scroll", def.id))
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    render_rule_modifiers_and_preview(
+                        app,
+                        ui,
+                        t,
+                        state,
+                        def,
+                        selected_group.as_ref(),
+                        selected_rule.as_ref(),
+                        source_values,
+                        tileset,
+                        tileset_tex,
+                        interactive,
+                    );
+                });
+        });
 }
