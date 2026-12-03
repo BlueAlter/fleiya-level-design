@@ -295,145 +295,161 @@ fn render_colored_group_block(
                 let inner_w = (list_w - 12.0).max(120.0);
                 ui.set_width(inner_w);
                 ui.set_max_width(inner_w);
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 4.0;
-                    let (handle_rect, handle_resp) =
-                        ui.allocate_exact_size(vec2(12.0, 20.0), Sense::drag());
-                    let handle_color = if handle_resp.hovered() || handle_resp.dragged() {
-                        t.ink_strong
-                    } else {
-                        t.faint
-                    };
-                    draw_drag_handle(ui.painter(), handle_rect, handle_color);
-                    if interactive && handle_resp.hovered() {
-                        ui.ctx().set_cursor_icon(CursorIcon::Grab);
-                    }
-                    handle_resp_out = Some(handle_resp);
-
-                    let collapse_icon = if is_collapsed {
-                        Icon::ChevronRight
-                    } else {
-                        Icon::ChevronDown
-                    };
-                    if ui
-                        .add_sized(
-                            [16.0, 18.0],
-                            Button::new(collapse_icon.rich(ui.ctx(), 11.0, t.ink_strong))
-                                .frame(false),
-                        )
-                        .on_hover_text(if is_collapsed {
-                            "Expand group"
+                ui.allocate_ui_with_layout(
+                    vec2(inner_w, 20.0),
+                    egui::Layout::left_to_right(egui::Align::Center),
+                    |ui| {
+                        ui.spacing_mut().item_spacing.x = 4.0;
+                        let (handle_rect, handle_resp) =
+                            ui.allocate_exact_size(vec2(12.0, 20.0), Sense::drag());
+                        let handle_color = if handle_resp.hovered() || handle_resp.dragged() {
+                            t.ink_strong
                         } else {
-                            "Collapse group"
-                        })
-                        .clicked()
-                        && interactive
-                    {
-                        if is_collapsed {
-                            state.collapsed_rule_groups.remove(&grp.id);
+                            t.faint
+                        };
+                        draw_drag_handle(ui.painter(), handle_rect, handle_color);
+                        if interactive && handle_resp.hovered() {
+                            ui.ctx().set_cursor_icon(CursorIcon::Grab);
+                        }
+                        handle_resp_out = Some(handle_resp);
+
+                        let collapse_icon = if is_collapsed {
+                            Icon::ChevronRight
                         } else {
-                            state.collapsed_rule_groups.insert(grp.id);
-                        }
-                    }
-
-                    if render_switch_pill(ui, t, grp.active, interactive) {
-                    let mut upd = grp.clone();
-                    upd.active = !grp.active;
-                    app.execute_command(Box::new(UpdateAutoRuleGroupCommand::new(def.id, upd)));
-                }
-
-                let (thumb_r, _) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::hover());
-                if let Some(tid) = grp
-                    .rules
-                    .first()
-                    .and_then(|r| r.tile_rects.first())
-                    .and_then(|tr| tr.tiles.first().copied())
-                {
-                    draw_tile_in_rect(
-                        ui.painter(),
-                        thumb_r,
-                        tileset,
-                        tileset_tex,
-                        tid,
-                        false,
-                        false,
-                        Color32::WHITE,
-                    );
-                } else {
-                    draw_tileset_rect_in_rect(app, ui.ctx(), ui.painter(), thumb_r, None, grp_col);
-                }
-
-                let name_w = (ui.available_width() - 48.0).max(40.0);
-                let name_resp = ui
-                    .allocate_ui(vec2(name_w, 20.0), |ui| {
-                        ui.add(
-                            egui::Label::new(
-                                RichText::new(&grp.name)
-                                    .size(12.0)
-                                    .strong()
-                                    .color(if grp.active { t.ink_strong } else { t.muted }),
-                            )
-                            .truncate()
-                            .sense(Sense::click()),
-                        )
-                    })
-                    .inner;
-                    if name_resp.clicked() && interactive {
-                        state.selected_group_id = Some(grp.id);
-                        if is_collapsed {
-                            state.collapsed_rule_groups.remove(&grp.id);
-                        } else {
-                            state.collapsed_rule_groups.insert(grp.id);
-                        }
-                    }
-
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.spacing_mut().item_spacing.x = 3.0;
-                        let menu_btn = ui.add(
-                            Button::new(Icon::DotsThreeVertical.rich(ui.ctx(), 13.0, t.ink_strong))
-                                .frame(false),
-                        );
-                        if interactive {
-                            Popup::menu(&menu_btn).show(|ui| {
-                                if ui.button("Add Rule").clicked() {
-                                    add_rule_to_group(app, state, def, grp.id, source_values);
-                                    ui.close();
-                                }
-                                let opt_lbl = if grp.is_optional {
-                                    "Optional: ON (click to toggle)"
-                                } else {
-                                    "Optional: OFF (click to toggle)"
-                                };
-                                if ui.button(opt_lbl).clicked() {
-                                    let mut upd = grp.clone();
-                                    upd.is_optional = !grp.is_optional;
-                                    app.execute_command(Box::new(UpdateAutoRuleGroupCommand::new(
-                                        def.id, upd,
-                                    )));
-                                    ui.close();
-                                }
-                                if ui.button("Delete Group").clicked() {
-                                    app.execute_command(Box::new(RemoveAutoRuleGroupCommand::new(
-                                        def.id, grp.id,
-                                    )));
-                                    ui.close();
-                                }
-                            });
-                        }
-
-                        let add_rule_btn = Button::new(Icon::Add.rich(ui.ctx(), 12.0, t.invert_fg))
-                            .fill(t.accent)
-                            .corner_radius(CornerRadius::ZERO);
+                            Icon::ChevronDown
+                        };
                         if ui
-                            .add_sized([20.0, 20.0], add_rule_btn)
-                            .on_hover_text("Add rule to this group")
+                            .add_sized(
+                                [16.0, 18.0],
+                                Button::new(collapse_icon.rich(ui.ctx(), 11.0, t.ink_strong))
+                                    .frame(false),
+                            )
+                            .on_hover_text(if is_collapsed {
+                                "Expand group"
+                            } else {
+                                "Collapse group"
+                            })
                             .clicked()
                             && interactive
                         {
-                            add_rule_to_group(app, state, def, grp.id, source_values);
+                            if is_collapsed {
+                                state.collapsed_rule_groups.remove(&grp.id);
+                            } else {
+                                state.collapsed_rule_groups.insert(grp.id);
+                            }
                         }
-                    });
-                });
+
+                        if render_switch_pill(ui, t, grp.active, interactive) {
+                            let mut upd = grp.clone();
+                            upd.active = !grp.active;
+                            app.execute_command(Box::new(UpdateAutoRuleGroupCommand::new(
+                                def.id, upd,
+                            )));
+                        }
+
+                        let (thumb_r, _) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::hover());
+                        if let Some(tid) = grp
+                            .rules
+                            .first()
+                            .and_then(|r| r.tile_rects.first())
+                            .and_then(|tr| tr.tiles.first().copied())
+                        {
+                            draw_tile_in_rect(
+                                ui.painter(),
+                                thumb_r,
+                                tileset,
+                                tileset_tex,
+                                tid,
+                                false,
+                                false,
+                                Color32::WHITE,
+                            );
+                        } else {
+                            draw_tileset_rect_in_rect(
+                                app,
+                                ui.ctx(),
+                                ui.painter(),
+                                thumb_r,
+                                None,
+                                grp_col,
+                            );
+                        }
+
+                        let name_w = (ui.available_width() - 44.0).max(32.0);
+                        let name_resp = ui
+                            .allocate_ui(vec2(name_w, 20.0), |ui| {
+                                ui.add(
+                                    egui::Label::new(
+                                        RichText::new(&grp.name)
+                                            .size(12.0)
+                                            .strong()
+                                            .color(if grp.active { t.ink_strong } else { t.muted }),
+                                    )
+                                    .truncate()
+                                    .sense(Sense::click()),
+                                )
+                            })
+                            .inner;
+                        if name_resp.clicked() && interactive {
+                            state.selected_group_id = Some(grp.id);
+                            if is_collapsed {
+                                state.collapsed_rule_groups.remove(&grp.id);
+                            } else {
+                                state.collapsed_rule_groups.insert(grp.id);
+                            }
+                        }
+
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.spacing_mut().item_spacing.x = 3.0;
+                            let menu_btn = ui.add(
+                                Button::new(
+                                    Icon::DotsThreeVertical.rich(ui.ctx(), 13.0, t.ink_strong),
+                                )
+                                .frame(false),
+                            );
+                            if interactive {
+                                Popup::menu(&menu_btn).show(|ui| {
+                                    if ui.button("Add Rule").clicked() {
+                                        add_rule_to_group(app, state, def, grp.id, source_values);
+                                        ui.close();
+                                    }
+                                    let opt_lbl = if grp.is_optional {
+                                        "Optional: ON (click to toggle)"
+                                    } else {
+                                        "Optional: OFF (click to toggle)"
+                                    };
+                                    if ui.button(opt_lbl).clicked() {
+                                        let mut upd = grp.clone();
+                                        upd.is_optional = !grp.is_optional;
+                                        app.execute_command(Box::new(
+                                            UpdateAutoRuleGroupCommand::new(def.id, upd),
+                                        ));
+                                        ui.close();
+                                    }
+                                    if ui.button("Delete Group").clicked() {
+                                        app.execute_command(Box::new(
+                                            RemoveAutoRuleGroupCommand::new(def.id, grp.id),
+                                        ));
+                                        ui.close();
+                                    }
+                                });
+                            }
+
+                            let add_rule_btn =
+                                Button::new(Icon::Add.rich(ui.ctx(), 12.0, t.invert_fg))
+                                    .fill(t.accent)
+                                    .corner_radius(CornerRadius::ZERO);
+                            if ui
+                                .add_sized([20.0, 20.0], add_rule_btn)
+                                .on_hover_text("Add rule to this group")
+                                .clicked()
+                                && interactive
+                            {
+                                add_rule_to_group(app, state, def, grp.id, source_values);
+                            }
+                        });
+                    },
+                );
             });
 
         if !is_collapsed {
