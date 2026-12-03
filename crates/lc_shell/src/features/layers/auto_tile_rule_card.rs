@@ -1,23 +1,26 @@
 //! Compact LDtk Rule Card (`36x36` thumbnail + Phosphor-icon micro-badges `🎲`, `💧`, `✋`, `[X]`, `[Y]`, `[❖]`, `[1-1]`, `[P]`).
 
 use egui::{
-    vec2, Button, Color32, CornerRadius, DragValue, FontId, Frame, Margin, Popup, RichText, Sense,
-    Stroke, StrokeKind, TextureHandle, Ui,
+    vec2, Button, Color32, CornerRadius, CursorIcon, DragValue, FontId, Frame, Margin, Popup,
+    Rect, Response, RichText, Sense, Stroke, StrokeKind, TextureHandle, Ui,
 };
 use lc_canvas::icons::Icon;
 use lc_canvas::theme::Tokens;
 use lc_core::auto_rules::{AutoLayerRuleDef, AutoLayerRuleGroup, AutoRuleCheckerMode};
 use lc_core::defs::{LayerDef, TilesetDef};
-use lc_core::id::AutoRuleId;
-use lc_feature_layers::{RemoveAutoRuleCommand, ReorderAutoRulesCommand, UpdateAutoRuleCommand};
+use lc_feature_layers::{RemoveAutoRuleCommand, UpdateAutoRuleCommand};
 
 use super::auto_tile_groups_col::render_switch_pill;
 use super::rule_pattern_widget::draw_tile_in_rect;
 use super::state::{CenterAutoMode, LayerViewState};
 use crate::features::editor::shell_app::ShellApp;
+use crate::shared::ui::drag_list::draw_drag_handle;
 use crate::shared::ui::tile_picker::TilePicker;
 
 /// Renders one compact LDtk-style Rule Card inside an expanded rule group.
+///
+/// Returns `(card_rect, drag_handle_response)` so the parent group can drive inline
+/// drag-and-drop reordering.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn render_compact_rule_card(
     app: &mut ShellApp,
@@ -27,12 +30,11 @@ pub(crate) fn render_compact_rule_card(
     def: &LayerDef,
     grp: &AutoLayerRuleGroup,
     rule: &AutoLayerRuleDef,
-    r_idx: usize,
-    rule_count: usize,
+    list_w: f32,
     tileset: Option<&TilesetDef>,
     tileset_tex: Option<&TextureHandle>,
     interactive: bool,
-) {
+) -> (Rect, Option<Response>) {
     let is_sel = state.selected_group_id == Some(grp.id) && state.selected_rule_id == Some(rule.id);
     let card_bg = if is_sel { t.panel } else { t.sunken };
     let card_stroke = if is_sel {
@@ -41,39 +43,38 @@ pub(crate) fn render_compact_rule_card(
         t.hairline()
     };
 
+    let mut drag_handle_resp: Option<Response> = None;
     let card_resp = Frame::new()
         .fill(card_bg)
         .stroke(card_stroke)
         .corner_radius(CornerRadius::ZERO)
         .inner_margin(Margin::symmetric(5, 4))
         .show(ui, |ui| {
-            ui.set_width(ui.available_width());
+            let inner_w = (list_w - 10.0).max(120.0);
+            ui.set_width(inner_w);
+            ui.set_max_width(inner_w);
             ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 5.0;
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 2.0;
-                    if ui
-                        .add_enabled(
-                            r_idx > 0,
-                            Button::new(Icon::ChevronUp.rich(ui.ctx(), 9.0, t.muted)).frame(false),
-                        )
-                        .clicked()
-                        && interactive
-                    {
-                        let mut order: Vec<AutoRuleId> = grp.rules.iter().map(|r| r.id).collect();
-                        order.swap(r_idx, r_idx - 1);
-                        app.execute_command(Box::new(ReorderAutoRulesCommand::new(
-                            def.id, grp.id, order,
-                        )));
-                    }
-                    if render_switch_pill(ui, t, rule.active, interactive) {
-                        let mut upd = rule.clone();
-                        upd.active = !rule.active;
-                        app.execute_command(Box::new(UpdateAutoRuleCommand::new(
-                            def.id, grp.id, upd,
-                        )));
-                    }
-                });
+                ui.spacing_mut().item_spacing.x = 4.0;
+                let (handle_rect, handle_resp) =
+                    ui.allocate_exact_size(vec2(12.0, 36.0), Sense::drag());
+                let handle_color = if handle_resp.hovered() || handle_resp.dragged() {
+                    t.ink_strong
+                } else {
+                    t.faint
+                };
+                draw_drag_handle(ui.painter(), handle_rect, handle_color);
+                if interactive && handle_resp.hovered() {
+                    ui.ctx().set_cursor_icon(CursorIcon::Grab);
+                }
+                drag_handle_resp = Some(handle_resp);
+
+                if render_switch_pill(ui, t, rule.active, interactive) {
+                    let mut upd = rule.clone();
+                    upd.active = !rule.active;
+                    app.execute_command(Box::new(UpdateAutoRuleCommand::new(
+                        def.id, grp.id, upd,
+                    )));
+                }
 
                 // Square output tile thumbnail (`36x36`)
                 let (thumb_rect, thumb_resp) =
@@ -278,19 +279,10 @@ pub(crate) fn render_compact_rule_card(
                                 }
                                 ui.close();
                             }
-                            if r_idx + 1 < rule_count && ui.button("Move Down").clicked() {
-                                let mut order: Vec<AutoRuleId> =
-                                    grp.rules.iter().map(|r| r.id).collect();
-                                order.swap(r_idx, r_idx + 1);
-                                app.execute_command(Box::new(ReorderAutoRulesCommand::new(
-                                    def.id, grp.id, order,
-                                )));
-                                ui.close();
-                            }
                             if ui.button("Delete Rule").clicked() {
                                 app.execute_command(Box::new(RemoveAutoRuleCommand::new(
                                     def.id, grp.id, rule.id,
-                                )));
+                                ))) ;
                                 ui.close();
                             }
                         });
@@ -308,6 +300,7 @@ pub(crate) fn render_compact_rule_card(
         state.selected_rule_id = Some(rule.id);
         state.center_auto_mode = CenterAutoMode::RuleEditor;
     }
+    (card_resp.rect, interactive.then_some(drag_handle_resp).flatten())
 }
 
 fn micro_icon_toggle(
@@ -342,7 +335,7 @@ fn micro_icon_toggle(
     .fill(fill)
     .stroke(t.hairline())
     .corner_radius(CornerRadius::ZERO);
-    ui.add_sized([28.0, 16.0], btn)
+    ui.add_sized([24.0, 16.0], btn)
         .on_hover_text(tooltip)
         .clicked()
 }

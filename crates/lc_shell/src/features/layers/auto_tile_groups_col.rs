@@ -1,8 +1,8 @@
 //! Left `RULES` column (`278px`) for `AUTO TILE` matching LDtk Screenshots 9, 10, & Assistant #1.
 
 use egui::{
-    vec2, Button, Color32, CornerRadius, FontId, Frame, Margin, Popup, RichText, ScrollArea, Sense,
-    Stroke, StrokeKind, TextureHandle, Ui,
+    vec2, Button, Color32, CornerRadius, CursorIcon, FontId, Frame, Margin, Popup, Rect,
+    Response, RichText, ScrollArea, Sense, Stroke, StrokeKind, TextureHandle, Ui,
 };
 use lc_canvas::icons::Icon;
 use lc_canvas::theme::Tokens;
@@ -11,7 +11,7 @@ use lc_core::defs::{IntGridValueDef, LayerDef, TilesetDef};
 use lc_core::id::{AutoRuleGroupId, AutoRuleId};
 use lc_feature_layers::{
     AddAutoRuleCommand, AddAutoRuleGroupCommand, RemoveAutoRuleGroupCommand,
-    ReorderAutoRuleGroupsCommand, UpdateAutoRuleGroupCommand,
+    ReorderAutoRuleGroupsCommand, ReorderAutoRulesCommand, UpdateAutoRuleGroupCommand,
 };
 
 use super::auto_tile_rule_card::render_compact_rule_card;
@@ -20,7 +20,10 @@ use super::rule_pattern_widget::{
 };
 use super::state::{CenterAutoMode, LayerViewState, RulesAssistantState};
 use crate::features::editor::shell_app::ShellApp;
-use crate::shared::ui::checkbox::styled_checkbox;
+use crate::shared::ui::drag_list::{
+    draw_drag_handle, paint_placeholder, DragListState, DragOutcome, DragTheme,
+};
+use crate::shared::ui::reorder::{reorder_item, Slot as DragSlot};
 use crate::shared::ui::workspace_metrics::CONTROL_HEIGHT_COMPACT;
 
 /// Renders the left `RULES` stack (`+ GROUP` Assistant/Empty menu, `RANDOMIZE`, `Render`, colored groups).
@@ -101,7 +104,45 @@ pub fn render_groups_and_rules_col(
             state.sandbox_seed = state.sandbox_seed.wrapping_add(1).max(1);
         }
 
-        styled_checkbox(ui, t, &mut state.show_render_preview, "Render");
+        let render_fill = if state.show_render_preview {
+            t.accent.gamma_multiply(0.22)
+        } else {
+            t.sunken
+        };
+        let render_stroke = if state.show_render_preview {
+            Stroke::new(1.0, t.accent)
+        } else {
+            t.hairline()
+        };
+        let render_icon = if state.show_render_preview {
+            Icon::Check
+        } else {
+            Icon::Eye
+        };
+        let render_fg = if state.show_render_preview {
+            t.ink_strong
+        } else {
+            t.muted
+        };
+        let render_btn = Button::new(
+            RichText::new(format!("{} Render", render_icon.glyph()))
+                .font(FontId::new(11.0, lc_canvas::icons::family(ui.ctx())))
+                .color(render_fg),
+        )
+        .fill(render_fill)
+        .stroke(render_stroke)
+        .corner_radius(CornerRadius::ZERO);
+        if ui
+            .add_sized(
+                [ui.available_width().max(64.0), CONTROL_HEIGHT_COMPACT],
+                render_btn,
+            )
+            .on_hover_text("Toggle live auto-rule render preview")
+            .clicked()
+            && interactive
+        {
+            state.show_render_preview = !state.show_render_preview;
+        }
     });
 
     ui.add_space(4.0);
@@ -147,25 +188,65 @@ pub fn render_groups_and_rules_col(
             let list_w = (ui.available_width() - 6.0).max(140.0);
             ui.set_width(list_w);
             ui.set_max_width(list_w);
+            let group_drag_id = ui.make_persistent_id(("auto_rule_groups_drag", def.id));
+            let mut group_drag: DragListState =
+                ui.ctx().data_mut(|d| d.get_temp(group_drag_id).unwrap_or_default());
             let group_count = def.auto_rule_groups.len();
-            for (g_idx, grp) in def.auto_rule_groups.iter().enumerate() {
-                render_colored_group_block(
-                    app,
-                    ui,
-                    t,
-                    state,
-                    def,
-                    grp,
-                    g_idx,
-                    group_count,
-                    source_values,
-                    source_groups,
-                    tileset,
-                    tileset_tex,
-                    interactive,
-                );
+            let group_slots = group_drag.layout(group_count);
+            let mut group_slot_rects = Vec::with_capacity(group_slots.len());
+            let mut group_drag_start: Option<(usize, Rect)> = None;
+            let drag_theme = DragTheme::from_accent(t.accent);
+
+            for slot in &group_slots {
+                match *slot {
+                    DragSlot::Placeholder => {
+                        let h = group_drag.row_size().map(|s| s.y).unwrap_or(28.0);
+                        let (rect, _) = ui.allocate_exact_size(vec2(list_w, h), Sense::hover());
+                        paint_placeholder(ui.painter(), rect, &drag_theme);
+                        group_slot_rects.push(rect);
+                    }
+                    DragSlot::Item(g_idx) => {
+                        let Some(grp) = def.auto_rule_groups.get(g_idx) else {
+                            continue;
+                        };
+                        let (blk_rect, handle_resp) = render_colored_group_block(
+                            app,
+                            ui,
+                            t,
+                            state,
+                            def,
+                            grp,
+                            list_w,
+                            source_values,
+                            source_groups,
+                            tileset,
+                            tileset_tex,
+                            interactive,
+                        );
+                        group_slot_rects.push(blk_rect);
+                        if let Some(hr) = handle_resp {
+                            if hr.drag_started() {
+                                group_drag_start = Some((g_idx, blk_rect));
+                            }
+                        }
+                    }
+                }
                 ui.add_space(6.0);
             }
+
+            if interactive {
+                if let Some((from, rect)) = group_drag_start {
+                    group_drag.begin(ui.ctx(), from, rect);
+                }
+                group_drag.update(ui, &group_slot_rects, &drag_theme);
+                if let DragOutcome::Dropped { from, to } = group_drag.finish(ui) {
+                    let mut order: Vec<AutoRuleGroupId> =
+                        def.auto_rule_groups.iter().map(|g| g.id).collect();
+                    reorder_item(&mut order, from, to);
+                    app.execute_command(Box::new(ReorderAutoRuleGroupsCommand::new(def.id, order)));
+                }
+            }
+            ui.ctx().data_mut(|d| d.insert_temp(group_drag_id, group_drag));
         });
 }
 
@@ -177,14 +258,13 @@ fn render_colored_group_block(
     state: &mut LayerViewState,
     def: &LayerDef,
     grp: &AutoLayerRuleGroup,
-    g_idx: usize,
-    group_count: usize,
+    list_w: f32,
     source_values: &[IntGridValueDef],
     source_groups: &[IntGridValueGroupDef],
     tileset: Option<&TilesetDef>,
     tileset_tex: Option<&TextureHandle>,
     interactive: bool,
-) {
+) -> (Rect, Option<Response>) {
     let is_grp_sel = state.selected_group_id == Some(grp.id);
     let is_collapsed = state.collapsed_rule_groups.contains(&grp.id);
     let grp_col = resolve_group_header_color(t, grp, source_values, source_groups);
@@ -194,38 +274,69 @@ fn render_colored_group_block(
     } else {
         grp_col.gamma_multiply(0.28)
     };
-    Frame::new()
-        .fill(hdr_fill)
-        .stroke(Stroke::new(
-            1.0,
-            if is_grp_sel {
-                grp_col
-            } else {
-                grp_col.gamma_multiply(0.55)
-            },
-        ))
-        .corner_radius(CornerRadius::ZERO)
-        .inner_margin(Margin::symmetric(6, 4))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 4.0;
-                if ui
-                    .add_enabled(
-                        g_idx > 0,
-                        Button::new(Icon::ChevronUp.rich(ui.ctx(), 11.0, t.ink_strong))
-                            .frame(false),
-                    )
-                    .clicked()
-                    && interactive
-                {
-                    let mut order: Vec<AutoRuleGroupId> =
-                        def.auto_rule_groups.iter().map(|g| g.id).collect();
-                    order.swap(g_idx, g_idx - 1);
-                    app.execute_command(Box::new(ReorderAutoRuleGroupsCommand::new(def.id, order)));
-                }
+    let mut handle_resp_out: Option<Response> = None;
+    let blk_resp = ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 2.0;
+        ui.set_width(list_w);
+        ui.set_max_width(list_w);
+        Frame::new()
+            .fill(hdr_fill)
+            .stroke(Stroke::new(
+                1.0,
+                if is_grp_sel {
+                    grp_col
+                } else {
+                    grp_col.gamma_multiply(0.55)
+                },
+            ))
+            .corner_radius(CornerRadius::ZERO)
+            .inner_margin(Margin::symmetric(6, 4))
+            .show(ui, |ui| {
+                let inner_w = (list_w - 12.0).max(120.0);
+                ui.set_width(inner_w);
+                ui.set_max_width(inner_w);
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    let (handle_rect, handle_resp) =
+                        ui.allocate_exact_size(vec2(12.0, 20.0), Sense::drag());
+                    let handle_color = if handle_resp.hovered() || handle_resp.dragged() {
+                        t.ink_strong
+                    } else {
+                        t.faint
+                    };
+                    draw_drag_handle(ui.painter(), handle_rect, handle_color);
+                    if interactive && handle_resp.hovered() {
+                        ui.ctx().set_cursor_icon(CursorIcon::Grab);
+                    }
+                    handle_resp_out = Some(handle_resp);
 
-                if render_switch_pill(ui, t, grp.active, interactive) {
+                    let collapse_icon = if is_collapsed {
+                        Icon::ChevronRight
+                    } else {
+                        Icon::ChevronDown
+                    };
+                    if ui
+                        .add_sized(
+                            [16.0, 18.0],
+                            Button::new(collapse_icon.rich(ui.ctx(), 11.0, t.ink_strong))
+                                .frame(false),
+                        )
+                        .on_hover_text(if is_collapsed {
+                            "Expand group"
+                        } else {
+                            "Collapse group"
+                        })
+                        .clicked()
+                        && interactive
+                    {
+                        if is_collapsed {
+                            state.collapsed_rule_groups.remove(&grp.id);
+                        } else {
+                            state.collapsed_rule_groups.insert(grp.id);
+                        }
+                    }
+
+                    if render_switch_pill(ui, t, grp.active, interactive) {
                     let mut upd = grp.clone();
                     upd.active = !grp.active;
                     app.execute_command(Box::new(UpdateAutoRuleGroupCommand::new(def.id, upd)));
@@ -267,94 +378,126 @@ fn render_colored_group_block(
                         )
                     })
                     .inner;
-                if name_resp.clicked() && interactive {
-                    state.selected_group_id = Some(grp.id);
-                    if is_collapsed {
-                        state.collapsed_rule_groups.remove(&grp.id);
-                    } else if is_grp_sel {
-                        state.collapsed_rule_groups.insert(grp.id);
-                    }
-                }
-
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.spacing_mut().item_spacing.x = 3.0;
-                    let menu_btn = ui.add(
-                        Button::new(Icon::DotsThreeVertical.rich(ui.ctx(), 13.0, t.ink_strong))
-                            .frame(false),
-                    );
-                    if interactive {
-                        Popup::menu(&menu_btn).show(|ui| {
-                            if ui.button("Add Rule").clicked() {
-                                add_rule_to_group(app, state, def, grp.id, source_values);
-                                ui.close();
-                            }
-                            let opt_lbl = if grp.is_optional {
-                                "Optional: ON (click to toggle)"
-                            } else {
-                                "Optional: OFF (click to toggle)"
-                            };
-                            if ui.button(opt_lbl).clicked() {
-                                let mut upd = grp.clone();
-                                upd.is_optional = !grp.is_optional;
-                                app.execute_command(Box::new(UpdateAutoRuleGroupCommand::new(
-                                    def.id, upd,
-                                )));
-                                ui.close();
-                            }
-                            if g_idx + 1 < group_count && ui.button("Move Group Down").clicked() {
-                                let mut order: Vec<AutoRuleGroupId> =
-                                    def.auto_rule_groups.iter().map(|g| g.id).collect();
-                                order.swap(g_idx, g_idx + 1);
-                                app.execute_command(Box::new(ReorderAutoRuleGroupsCommand::new(
-                                    def.id, order,
-                                )));
-                                ui.close();
-                            }
-                            if ui.button("Delete Group").clicked() {
-                                app.execute_command(Box::new(RemoveAutoRuleGroupCommand::new(
-                                    def.id, grp.id,
-                                )));
-                                ui.close();
-                            }
-                        });
+                    if name_resp.clicked() && interactive {
+                        state.selected_group_id = Some(grp.id);
+                        if is_collapsed {
+                            state.collapsed_rule_groups.remove(&grp.id);
+                        } else {
+                            state.collapsed_rule_groups.insert(grp.id);
+                        }
                     }
 
-                    let add_rule_btn = Button::new(Icon::Add.rich(ui.ctx(), 12.0, t.invert_fg))
-                        .fill(t.accent)
-                        .corner_radius(CornerRadius::ZERO);
-                    if ui
-                        .add_sized([20.0, 20.0], add_rule_btn)
-                        .on_hover_text("Add rule to this group")
-                        .clicked()
-                        && interactive
-                    {
-                        add_rule_to_group(app, state, def, grp.id, source_values);
-                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.spacing_mut().item_spacing.x = 3.0;
+                        let menu_btn = ui.add(
+                            Button::new(Icon::DotsThreeVertical.rich(ui.ctx(), 13.0, t.ink_strong))
+                                .frame(false),
+                        );
+                        if interactive {
+                            Popup::menu(&menu_btn).show(|ui| {
+                                if ui.button("Add Rule").clicked() {
+                                    add_rule_to_group(app, state, def, grp.id, source_values);
+                                    ui.close();
+                                }
+                                let opt_lbl = if grp.is_optional {
+                                    "Optional: ON (click to toggle)"
+                                } else {
+                                    "Optional: OFF (click to toggle)"
+                                };
+                                if ui.button(opt_lbl).clicked() {
+                                    let mut upd = grp.clone();
+                                    upd.is_optional = !grp.is_optional;
+                                    app.execute_command(Box::new(UpdateAutoRuleGroupCommand::new(
+                                        def.id, upd,
+                                    )));
+                                    ui.close();
+                                }
+                                if ui.button("Delete Group").clicked() {
+                                    app.execute_command(Box::new(RemoveAutoRuleGroupCommand::new(
+                                        def.id, grp.id,
+                                    )));
+                                    ui.close();
+                                }
+                            });
+                        }
+
+                        let add_rule_btn = Button::new(Icon::Add.rich(ui.ctx(), 12.0, t.invert_fg))
+                            .fill(t.accent)
+                            .corner_radius(CornerRadius::ZERO);
+                        if ui
+                            .add_sized([20.0, 20.0], add_rule_btn)
+                            .on_hover_text("Add rule to this group")
+                            .clicked()
+                            && interactive
+                        {
+                            add_rule_to_group(app, state, def, grp.id, source_values);
+                        }
+                    });
                 });
             });
-        });
 
-    if is_collapsed {
-        return;
-    }
+        if !is_collapsed {
+            let rule_drag_id = ui.make_persistent_id(("auto_rules_drag", def.id, grp.id));
+            let mut rule_drag: DragListState =
+                ui.ctx().data_mut(|d| d.get_temp(rule_drag_id).unwrap_or_default());
+            let rule_slots = rule_drag.layout(grp.rules.len());
+            let mut rule_slot_rects = Vec::with_capacity(rule_slots.len());
+            let mut rule_drag_start: Option<(usize, Rect)> = None;
+            let drag_theme = DragTheme::from_accent(t.accent);
 
-    for (r_idx, rule) in grp.rules.iter().enumerate() {
-        render_compact_rule_card(
-            app,
-            ui,
-            t,
-            state,
-            def,
-            grp,
-            rule,
-            r_idx,
-            grp.rules.len(),
-            tileset,
-            tileset_tex,
-            interactive,
-        );
-        ui.add_space(2.0);
-    }
+            for slot in &rule_slots {
+                match *slot {
+                    DragSlot::Placeholder => {
+                        let h = rule_drag.row_size().map(|s| s.y).unwrap_or(44.0);
+                        let (rect, _) = ui.allocate_exact_size(vec2(list_w, h), Sense::hover());
+                        paint_placeholder(ui.painter(), rect, &drag_theme);
+                        rule_slot_rects.push(rect);
+                    }
+                    DragSlot::Item(r_idx) => {
+                        let Some(rule) = grp.rules.get(r_idx) else {
+                            continue;
+                        };
+                        let (card_rect, handle_resp) = render_compact_rule_card(
+                            app,
+                            ui,
+                            t,
+                            state,
+                            def,
+                            grp,
+                            rule,
+                            list_w,
+                            tileset,
+                            tileset_tex,
+                            interactive,
+                        );
+                        rule_slot_rects.push(card_rect);
+                        if let Some(hr) = handle_resp {
+                            if hr.drag_started() {
+                                rule_drag_start = Some((r_idx, card_rect));
+                            }
+                        }
+                    }
+                }
+            }
+
+            if interactive {
+                if let Some((from, rect)) = rule_drag_start {
+                    rule_drag.begin(ui.ctx(), from, rect);
+                }
+                rule_drag.update(ui, &rule_slot_rects, &drag_theme);
+                if let DragOutcome::Dropped { from, to } = rule_drag.finish(ui) {
+                    let mut order: Vec<AutoRuleId> = grp.rules.iter().map(|r| r.id).collect();
+                    reorder_item(&mut order, from, to);
+                    app.execute_command(Box::new(ReorderAutoRulesCommand::new(
+                        def.id, grp.id, order,
+                    )));
+                }
+            }
+            ui.ctx().data_mut(|d| d.insert_temp(rule_drag_id, rule_drag));
+        }
+    });
+
+    (blk_resp.response.rect, interactive.then_some(handle_resp_out).flatten())
 }
 
 pub(crate) fn render_switch_pill(ui: &mut Ui, t: &Tokens, active: bool, interactive: bool) -> bool {
