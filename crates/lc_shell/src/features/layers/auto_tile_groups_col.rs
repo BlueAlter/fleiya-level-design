@@ -459,8 +459,20 @@ fn render_colored_group_block(
                             );
                             if interactive {
                                 Popup::menu(&menu_btn).show(|ui| {
-                                    if ui.button("Add Rule").clicked() {
+                                    if ui.button("Add Rule").clicked() && !grp.uses_wizard {
                                         add_rule_to_group(app, state, def, grp.id, source_values);
+                                        ui.close();
+                                    }
+                                    if grp.uses_wizard
+                                        && ui.button("Unlock Rules (Edit Manually)").clicked()
+                                    {
+                                        let mut upd = grp.clone();
+                                        upd.uses_wizard = false;
+                                        app.execute_command(Box::new(
+                                            UpdateAutoRuleGroupCommand::new(def.id, upd),
+                                        ));
+                                        state.selected_group_id = Some(grp.id);
+                                        state.selected_rule_id = grp.rules.first().map(|r| r.id);
                                         ui.close();
                                     }
                                     if ui.button("Rename Group").clicked() {
@@ -491,17 +503,22 @@ fn render_colored_group_block(
                                 });
                             }
 
-                            let add_rule_btn =
-                                Button::new(Icon::Add.rich(ui.ctx(), 12.0, t.invert_fg))
-                                    .fill(t.accent)
-                                    .corner_radius(CornerRadius::ZERO);
-                            if ui
-                                .add_sized([20.0, 20.0], add_rule_btn)
-                                .on_hover_text("Add rule to this group")
-                                .clicked()
-                                && interactive
-                            {
-                                add_rule_to_group(app, state, def, grp.id, source_values);
+                            if grp.uses_wizard {
+                                ui.label(Icon::Lock.rich(ui.ctx(), 12.0, t.faint))
+                                    .on_hover_text("Managed by Rules Assistant (unlock in ⋮ menu to edit manually)");
+                            } else {
+                                let add_rule_btn =
+                                    Button::new(Icon::Add.rich(ui.ctx(), 12.0, t.invert_fg))
+                                        .fill(t.accent)
+                                        .corner_radius(CornerRadius::ZERO);
+                                if ui
+                                    .add_sized([20.0, 20.0], add_rule_btn)
+                                    .on_hover_text("Add rule to this group")
+                                    .clicked()
+                                    && interactive
+                                {
+                                    add_rule_to_group(app, state, def, grp.id, source_values);
+                                }
                             }
                         });
                     },
@@ -538,6 +555,7 @@ fn render_colored_group_block(
                             grp,
                             rule,
                             list_w,
+                            grp.uses_wizard,
                             tileset,
                             tileset_tex,
                             interactive,

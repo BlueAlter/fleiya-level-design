@@ -7,7 +7,7 @@ use egui::{
 use lc_canvas::theme::Tokens;
 use lc_core::auto_rules::{AutoRuleTileMode, IntGridValueGroupDef};
 use lc_core::defs::{IntGridValueDef, LayerDef, TilesetDef};
-use lc_feature_layers::UpdateAutoRuleCommand;
+use lc_feature_layers::{UpdateAutoRuleCommand, UpdateAutoRuleGroupCommand};
 
 use super::rule_pattern_widget::{draw_tile_in_rect, render_pattern_matrix};
 use super::state::LayerViewState;
@@ -51,6 +51,43 @@ pub fn render_pattern_and_output_col(
                 );
                 return;
             };
+
+            if group.uses_wizard {
+                ui.vertical_centered(|ui| {
+                    ui.add_space(28.0);
+                    ui.label(
+                        RichText::new(format!(
+                            "Group '{}' is managed by the Rules Assistant (locked).",
+                            group.name
+                        ))
+                        .size(12.5)
+                        .strong()
+                        .color(t.ink_strong),
+                    );
+                    ui.add_space(6.0);
+                    ui.label(
+                        RichText::new("Unlock this group to select and edit individual rules manually.")
+                            .size(11.5)
+                            .color(t.muted),
+                    );
+                    ui.add_space(12.0);
+                    let unlock_btn = egui::Button::new(
+                        RichText::new("Unlock Rules (Edit Manually)")
+                            .size(11.5)
+                            .strong()
+                            .color(t.invert_fg),
+                    )
+                    .fill(t.accent)
+                    .corner_radius(CornerRadius::ZERO);
+                    if ui.add_sized([210.0, 28.0], unlock_btn).clicked() && interactive {
+                        let mut upd = group.clone();
+                        upd.uses_wizard = false;
+                        app.execute_command(Box::new(UpdateAutoRuleGroupCommand::new(def.id, upd)));
+                        state.selected_rule_id = group.rules.first().map(|r| r.id);
+                    }
+                });
+                return;
+            }
 
             let Some(rule) = state
                 .selected_rule_id

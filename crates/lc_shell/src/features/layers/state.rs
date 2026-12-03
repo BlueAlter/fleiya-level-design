@@ -23,14 +23,31 @@ pub enum CenterAutoMode {
     RulesAssistant,
 }
 
+/// Active tab inside the top-right Auto-Tile panel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum RightAutoTopTab {
+    /// Target Layer ComboBox + 1:1 IntGrid Value palette.
+    #[default]
+    AutoLayer,
+    /// Group Properties (Name, Active, Optional, Color, Biome Enum, Assistant Lock).
+    GroupProperties,
+}
+
 /// Active tab inside the bottom-right Auto-Tile panel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum RightAutoBottomTab {
-    /// Live 7x7 Sandbox Preview + Group, IntGrid Palette, Out-of-bounds, and Rule Modifiers.
+    /// Live 7x7 Sandbox Preview for the selected rule only.
     #[default]
     Preview,
-    /// Placeholder tab.
-    Placeholder,
+    /// Rule Properties for the selected rule.
+    Properties,
+}
+
+/// Active modal dialog for a selected auto-rule modifier.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AutoRuleModalKind {
+    Modulo,
+    Perlin,
 }
 
 /// Persistent transient state for the Center `AUTO-LAYER RULES ASSISTANT`.
@@ -144,8 +161,12 @@ pub struct LayerViewState {
     pub sandbox_biomes_text: String,
     /// IntGrid value painted on left-click in the live sandbox preview.
     pub sandbox_paint_value: i32,
+    /// Active tab in the top-right Auto-Tile panel.
+    pub right_auto_top_tab: RightAutoTopTab,
     /// Active tab in the bottom-right Auto-Tile panel.
     pub right_auto_bottom_tab: RightAutoBottomTab,
+    /// Active modal dialog for Modulo / Perlin noise editing.
+    pub active_rule_modal: Option<(AutoRuleGroupId, AutoRuleId, AutoRuleModalKind)>,
     /// Group currently being renamed inline in the left `AUTO RULES` panel.
     pub renaming_group_id: Option<AutoRuleGroupId>,
     /// Transient text buffer for inline group renaming.
@@ -194,7 +215,9 @@ impl Default for LayerViewState {
             sandbox_seed: 1,
             sandbox_biomes_text: String::new(),
             sandbox_paint_value: 1,
+            right_auto_top_tab: RightAutoTopTab::AutoLayer,
             right_auto_bottom_tab: RightAutoBottomTab::Preview,
+            active_rule_modal: None,
             renaming_group_id: None,
             group_rename_buf: String::new(),
         }

@@ -12,13 +12,20 @@ use lc_core::layer::LayerKind;
 use lc_ui_api::AssetService;
 
 use super::auto_tile_groups_col::render_groups_and_rules_col;
-use super::auto_tile_modifiers::{render_auto_rule_tile_picker, render_rule_modifiers_and_preview};
+use super::auto_tile_modifiers::{
+    render_auto_rule_tile_picker, render_group_properties_tab, render_intgrid_value_palette,
+    render_right_preview_tab, render_right_properties_tab,
+};
 use super::auto_tile_pattern_col::render_pattern_and_output_col;
 use super::left_panel::layer_kind_label;
 use super::rule_wizard::render_center_rules_assistant;
-use super::state::{CenterAutoMode, LayerViewState, RightAutoBottomTab};
+use super::state::{
+    AutoRuleModalKind, CenterAutoMode, LayerViewState, RightAutoBottomTab, RightAutoTopTab,
+};
 use crate::features::editor::shell_app::ShellApp;
+use crate::shared::ui::checkbox::styled_checkbox;
 use crate::shared::ui::info_banner::info_banner;
+use lc_feature_layers::UpdateAutoRuleCommand;
 
 struct AutoTileResolved {
     interactive: bool,
@@ -83,11 +90,15 @@ fn prepare_auto_tile_context(
         }
         if let Some(gid) = state.selected_group_id {
             if let Some(grp) = def.rule_group(gid) {
-                let rule_valid = state
-                    .selected_rule_id
-                    .is_some_and(|rid| grp.rule(rid).is_some());
-                if !rule_valid {
-                    state.selected_rule_id = grp.rules.first().map(|r| r.id);
+                if grp.uses_wizard {
+                    state.selected_rule_id = None;
+                } else {
+                    let rule_valid = state
+                        .selected_rule_id
+                        .is_some_and(|rid| grp.rule(rid).is_some());
+                    if !rule_valid {
+                        state.selected_rule_id = grp.rules.first().map(|r| r.id);
+                    }
                 }
             }
         }
@@ -139,7 +150,8 @@ pub(super) fn render_auto_tile_left_panel(
                         ui.set_max_width(body_w);
                         let body_rect = ui.available_rect_before_wrap();
                         let wizard_open = state.center_auto_mode == CenterAutoMode::RulesAssistant;
-                        let enabled = ctx.interactive && !wizard_open;
+                        let modal_open = state.active_rule_modal.is_some();
+                        let enabled = ctx.interactive && !wizard_open && !modal_open;
                         ui.add_enabled_ui(enabled, |ui| {
                             render_groups_and_rules_col(
                                 app,
@@ -189,18 +201,28 @@ pub(super) fn render_auto_tile_right_panel(
                 let panel_w = ui.available_width();
                 ui.set_max_width(panel_w);
 
-                // Top Header: AUTO LAYER
-                crate::shared::ui::split_panel::render_panel_title_bar(
+                // Top Dock Header: Auto Layer | Group Properties
+                let top_tabs = [
+                    (RightAutoTopTab::AutoLayer, "Auto Layer"),
+                    (RightAutoTopTab::GroupProperties, "Group Properties"),
+                ];
+                if let Some(picked) = render_dock_tab_header(
                     ui,
                     t,
-                    "AUTO LAYER",
-                    |_| {},
-                );
+                    Id::new(("auto_right_top_dock", def.id)),
+                    state.right_auto_top_tab,
+                    &top_tabs,
+                ) {
+                    state.right_auto_top_tab = picked;
+                }
 
-                // Bottom Resizable Panel: Tabbed Preview / Placeholder
+                // Bottom Resizable Panel: Preview | Properties
                 let avail_h = ui.available_height();
-                let max_bottom_h = (avail_h - 110.0).max(140.0);
-                let default_bottom_h = (avail_h * 0.65).clamp(140.0, max_bottom_h);
+                let max_bottom_h = (avail_h - 140.0).max(140.0);
+                let default_bottom_h = (avail_h * 0.54).clamp(140.0, max_bottom_h);
+                let modal_open = state.active_rule_modal.is_some();
+                let wizard_open = state.center_auto_mode == CenterAutoMode::RulesAssistant;
+                let right_enabled = ctx.interactive && !wizard_open && !modal_open;
 
                 egui::Panel::bottom("layer_auto_modifiers_panel")
                     .default_size(default_bottom_h)
@@ -214,9 +236,7 @@ pub(super) fn render_auto_tile_right_panel(
                             ui.max_rect().top(),
                             Stroke::new(1.0, t.line),
                         );
-                        let wizard_open = state.center_auto_mode == CenterAutoMode::RulesAssistant;
-                        let enabled = ctx.interactive && !wizard_open;
-                        ui.add_enabled_ui(enabled, |ui| {
+                        ui.add_enabled_ui(right_enabled, |ui| {
                             render_right_modifiers_col(
                                 app,
                                 ui,
@@ -224,17 +244,14 @@ pub(super) fn render_auto_tile_right_panel(
                                 state,
                                 def,
                                 &ctx.source_values,
-                                &ctx.source_groups,
                                 ctx.tileset.as_ref(),
                                 ctx.tileset_tex.as_ref(),
-                                ctx.icon_tileset.as_ref(),
-                                ctx.icon_tex.as_ref(),
-                                enabled,
+                                right_enabled,
                             );
                         });
                     });
 
-                // Remaining Top Area: Target Layer ComboBox (IntGrid & Auto Rules layers)
+                // Remaining Top Area: Auto Layer (ComboBox + 1:1 IntGrid Value) or Group Properties
                 egui::CentralPanel::default()
                     .frame(
                         Frame::new()
@@ -242,72 +259,142 @@ pub(super) fn render_auto_tile_right_panel(
                             .inner_margin(Margin::symmetric(10, 8)),
                     )
                     .show(ui, |ui| {
-                        let inner_w = ui.available_width().max(120.0);
-                        ui.set_max_width(inner_w);
+                        ui.add_enabled_ui(right_enabled, |ui| {
+                            let inner_w = ui.available_width().max(120.0);
+                            ui.set_max_width(inner_w);
+                            let mut scroll = egui::style::ScrollStyle::thin();
+                            scroll.floating_allocated_width = 0.0;
+                            ui.style_mut().spacing.scroll = scroll;
 
-                        ui.label(
-                            RichText::new("Target Layer (IntGrid / Auto Rules)")
-                                .size(10.5)
-                                .color(t.muted),
-                        );
-                        ui.add_space(4.0);
-
-                        let auto_layers: Vec<(lc_core::id::LayerDefId, String, LayerKind)> = app
-                            .project
-                            .defs
-                            .layers
-                            .iter()
-                            .filter(|l| matches!(l.kind, LayerKind::IntGrid | LayerKind::Auto))
-                            .map(|l| (l.id, l.name.clone(), l.kind))
-                            .collect();
-
-                        let selected_label =
-                            if matches!(def.kind, LayerKind::IntGrid | LayerKind::Auto) {
-                                format!("{} ({})", def.name, layer_kind_label(def.kind))
-                            } else {
-                                "Pick IntGrid / Auto layer...".to_string()
-                            };
-
-                        ui.spacing_mut().interact_size.y = 22.0;
-                        ui.allocate_ui(vec2(inner_w, 22.0), |ui| {
-                            ComboBox::from_id_salt("auto_tile_target_layer_combo")
-                                .selected_text(selected_label)
-                                .width(inner_w)
-                                .truncate()
-                                .show_ui(ui, |ui| {
-                                    if auto_layers.is_empty() {
+                            ScrollArea::vertical()
+                                .id_salt(("auto_right_top_scroll", def.id))
+                                .auto_shrink([false, false])
+                                .show(ui, |ui| match state.right_auto_top_tab {
+                                    RightAutoTopTab::AutoLayer => {
                                         ui.label(
-                                            RichText::new("No IntGrid or Auto layers yet.")
-                                                .size(11.0)
+                                            RichText::new("Target Layer (IntGrid / Auto Rules)")
+                                                .size(10.5)
                                                 .color(t.muted),
                                         );
-                                    } else {
-                                        for (lid, lname, lkind) in &auto_layers {
-                                            let label =
-                                                format!("{lname} ({})", layer_kind_label(*lkind));
-                                            if ui
-                                                .selectable_label(def.id == *lid, label)
-                                                .clicked()
-                                            {
-                                                app.selected_layer_def = Some(*lid);
-                                                state.select_layer(*lid);
+                                        ui.add_space(4.0);
+
+                                        let auto_layers: Vec<(
+                                            lc_core::id::LayerDefId,
+                                            String,
+                                            LayerKind,
+                                        )> = app
+                                            .project
+                                            .defs
+                                            .layers
+                                            .iter()
+                                            .filter(|l| {
+                                                matches!(
+                                                    l.kind,
+                                                    LayerKind::IntGrid | LayerKind::Auto
+                                                )
+                                            })
+                                            .map(|l| (l.id, l.name.clone(), l.kind))
+                                            .collect();
+
+                                        let selected_label = if matches!(
+                                            def.kind,
+                                            LayerKind::IntGrid | LayerKind::Auto
+                                        ) {
+                                            format!(
+                                                "{} ({})",
+                                                def.name,
+                                                layer_kind_label(def.kind)
+                                            )
+                                        } else {
+                                            "Pick IntGrid / Auto layer...".to_string()
+                                        };
+
+                                        ui.spacing_mut().interact_size.y = 22.0;
+                                        ui.allocate_ui(vec2(inner_w, 22.0), |ui| {
+                                            ComboBox::from_id_salt("auto_tile_target_layer_combo")
+                                                .selected_text(selected_label)
+                                                .width(inner_w)
+                                                .truncate()
+                                                .show_ui(ui, |ui| {
+                                                    if auto_layers.is_empty() {
+                                                        ui.label(
+                                                            RichText::new(
+                                                                "No IntGrid or Auto layers yet.",
+                                                            )
+                                                            .size(11.0)
+                                                            .color(t.muted),
+                                                        );
+                                                    } else {
+                                                        for (lid, lname, lkind) in &auto_layers {
+                                                            let label = format!(
+                                                                "{lname} ({})",
+                                                                layer_kind_label(*lkind)
+                                                            );
+                                                            if ui
+                                                                .selectable_label(
+                                                                    def.id == *lid,
+                                                                    label,
+                                                                )
+                                                                .clicked()
+                                                            {
+                                                                app.selected_layer_def = Some(*lid);
+                                                                state.select_layer(*lid);
+                                                            }
+                                                        }
+                                                    }
+                                                });
+                                        });
+
+                                        ui.add_space(6.0);
+                                        let src_text = match def.kind {
+                                            LayerKind::Auto => ctx
+                                                .source_layer
+                                                .as_ref()
+                                                .map(|l| format!("Source: {}", l.name))
+                                                .unwrap_or_else(|| {
+                                                    "Source: (Unbound IntGrid)".to_string()
+                                                }),
+                                            LayerKind::IntGrid => {
+                                                format!("Source: {} (Self)", def.name)
                                             }
-                                        }
+                                            _ => "Source: N/A".to_string(),
+                                        };
+                                        ui.label(
+                                            RichText::new(src_text).size(11.0).color(t.muted),
+                                        );
+
+                                        ui.add_space(8.0);
+                                        ui.separator();
+                                        ui.add_space(6.0);
+
+                                        render_intgrid_value_palette(
+                                            ui,
+                                            t,
+                                            state,
+                                            &ctx.source_values,
+                                            &ctx.source_groups,
+                                            ctx.icon_tileset.as_ref(),
+                                            ctx.icon_tex.as_ref(),
+                                            right_enabled,
+                                        );
+                                    }
+                                    RightAutoTopTab::GroupProperties => {
+                                        let selected_group = state
+                                            .selected_group_id
+                                            .and_then(|gid| def.rule_group(gid))
+                                            .cloned();
+                                        render_group_properties_tab(
+                                            app,
+                                            ui,
+                                            t,
+                                            state,
+                                            def,
+                                            selected_group.as_ref(),
+                                            right_enabled,
+                                        );
                                     }
                                 });
                         });
-
-                        ui.add_space(8.0);
-                        let src_text = match def.kind {
-                            LayerKind::Auto => ctx
-                                .source_layer
-                                .as_ref()
-                                .map(|l| format!("Source: {}", l.name))
-                                .unwrap_or_else(|| "Source: (Unbound IntGrid)".to_string()),
-                            LayerKind::IntGrid => format!("Source: {} (Self)", def.name),
-                            _ => "Source: N/A".to_string(),
-                        };
-                        ui.label(RichText::new(src_text).size(11.0).color(t.muted));
                     });
             });
         });
@@ -342,7 +429,9 @@ pub fn render_auto_tile_tab(
 
     let body_rect = ui.available_rect_before_wrap();
     let wizard_open = ctx.interactive && state.center_auto_mode == CenterAutoMode::RulesAssistant;
-    ui.add_enabled_ui(ctx.interactive && !wizard_open, |ui| {
+    let modal_open = ctx.interactive && state.active_rule_modal.is_some();
+    let center_enabled = ctx.interactive && !wizard_open && !modal_open;
+    ui.add_enabled_ui(center_enabled, |ui| {
         render_auto_tile_body(
             app,
             ui,
@@ -356,7 +445,7 @@ pub fn render_auto_tile_tab(
             ctx.tileset_tex.as_ref(),
             ctx.icon_tileset.as_ref(),
             ctx.icon_tex.as_ref(),
-            ctx.interactive && !wizard_open,
+            center_enabled,
         );
     });
 
@@ -419,6 +508,13 @@ pub fn render_auto_tile_tab(
         if !open || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
             state.center_auto_mode = CenterAutoMode::RuleEditor;
         }
+    } else if modal_open {
+        let _lock_guard = ui.interact(
+            body_rect,
+            Id::new(("auto_tile_rule_modal_lock_guard", def.id)),
+            Sense::click_and_drag(),
+        );
+        render_rule_modifier_modal(app, ui, t, state, def);
     } else {
         render_auto_rule_tile_picker(app, ui, state, def);
     }
@@ -467,31 +563,13 @@ fn render_auto_tile_body(
     );
 }
 
-#[allow(clippy::too_many_arguments)]
-fn render_right_modifiers_col(
-    app: &mut ShellApp,
+fn render_dock_tab_header<T: Copy + PartialEq>(
     ui: &mut Ui,
     t: &Tokens,
-    state: &mut LayerViewState,
-    def: &LayerDef,
-    source_values: &[IntGridValueDef],
-    source_groups: &[IntGridValueGroupDef],
-    tileset: Option<&TilesetDef>,
-    tileset_tex: Option<&TextureHandle>,
-    icon_tileset: Option<&TilesetDef>,
-    icon_tex: Option<&TextureHandle>,
-    interactive: bool,
-) {
-    let selected_group = state
-        .selected_group_id
-        .and_then(|gid| def.rule_group(gid))
-        .cloned();
-    let selected_rule = selected_group
-        .as_ref()
-        .and_then(|g| state.selected_rule_id.and_then(|rid| g.rule(rid)))
-        .cloned();
-
-    // Dock-tab header strip: Preview | Placeholder (2 dock tabs, not buttons)
+    id: Id,
+    active_tab: T,
+    tabs: &[(T, &str)],
+) -> Option<T> {
     let hdr_h = 28.0;
     let total_w = ui.available_width().max(120.0);
     let (hdr_rect, _) = ui.allocate_exact_size(vec2(total_w, hdr_h), Sense::hover());
@@ -502,11 +580,8 @@ fn render_right_modifiers_col(
         Stroke::new(1.0, t.line_strong),
     );
 
-    let tabs = [
-        (RightAutoBottomTab::Preview, "Preview"),
-        (RightAutoBottomTab::Placeholder, "Placeholder"),
-    ];
-    let tab_w = (total_w * 0.5).floor();
+    let mut picked = None;
+    let tab_w = (total_w / tabs.len().max(1) as f32).floor();
     for (idx, (tab, label)) in tabs.iter().enumerate() {
         let x0 = hdr_rect.min.x + idx as f32 * tab_w;
         let x1 = if idx + 1 == tabs.len() {
@@ -514,19 +589,20 @@ fn render_right_modifiers_col(
         } else {
             x0 + tab_w
         };
-        let tab_rect = egui::Rect::from_min_max(egui::pos2(x0, hdr_rect.min.y), egui::pos2(x1, hdr_rect.max.y));
+        let tab_rect = egui::Rect::from_min_max(
+            egui::pos2(x0, hdr_rect.min.y),
+            egui::pos2(x1, hdr_rect.max.y),
+        );
         let resp = ui
-            .interact(
-                tab_rect,
-                Id::new(("auto_right_dock_tab", def.id, idx)),
-                Sense::click(),
-            )
+            .interact(tab_rect, id.with(idx), Sense::click())
             .on_hover_cursor(egui::CursorIcon::PointingHand);
-        let active = state.right_auto_bottom_tab == *tab;
+        let active = active_tab == *tab;
         if active {
-            // Seamlessly merge active dock tab with t.panel body below + top accent indicator
             ui.painter().rect_filled(
-                egui::Rect::from_min_max(tab_rect.min, egui::pos2(tab_rect.max.x, tab_rect.max.y + 1.0)),
+                egui::Rect::from_min_max(
+                    tab_rect.min,
+                    egui::pos2(tab_rect.max.x, tab_rect.max.y + 1.0),
+                ),
                 CornerRadius::ZERO,
                 t.panel,
             );
@@ -565,51 +641,283 @@ fn render_right_modifiers_col(
             fg,
         );
         if resp.clicked() {
-            state.right_auto_bottom_tab = *tab;
+            picked = Some(*tab);
         }
+    }
+    picked
+}
+
+fn render_rule_modifier_modal(
+    app: &mut ShellApp,
+    ui: &mut Ui,
+    t: &Tokens,
+    state: &mut LayerViewState,
+    def: &LayerDef,
+) {
+    let Some((gid, rid, kind)) = state.active_rule_modal else {
+        return;
+    };
+    let Some(rule) = def.rule_group(gid).and_then(|g| g.rule(rid)).cloned() else {
+        state.active_rule_modal = None;
+        return;
+    };
+
+    let screen_rect = ui.ctx().content_rect();
+    egui::Area::new(Id::new("auto_rule_modifier_backdrop"))
+        .order(egui::Order::Foreground)
+        .fixed_pos(screen_rect.min)
+        .show(ui.ctx(), |ui| {
+            let (_, bg_resp) =
+                ui.allocate_exact_size(screen_rect.size(), Sense::click_and_drag());
+            ui.painter()
+                .rect_filled(bg_resp.rect, CornerRadius::ZERO, Color32::from_black_alpha(150));
+        });
+
+    let title = match kind {
+        AutoRuleModalKind::Modulo => format!("RULE #{} — MODULO", rid.0),
+        AutoRuleModalKind::Perlin => format!("RULE #{} — PERLIN NOISE", rid.0),
+    };
+    let mut open = true;
+    let mut draft = rule.clone();
+    let mut changed = false;
+
+    egui::Window::new(title)
+        .id(Id::new(("auto_rule_modifier_dialog", kind as u8)))
+        .order(egui::Order::Foreground)
+        .open(&mut open)
+        .collapsible(false)
+        .resizable(false)
+        .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0))
+        .fixed_size([320.0, 180.0])
+        .frame(
+            Frame::window(ui.style())
+                .fill(t.panel)
+                .stroke(t.outline())
+                .corner_radius(CornerRadius::ZERO)
+                .inner_margin(Margin::same(12)),
+        )
+        .show(ui.ctx(), |ui| {
+            match kind {
+                AutoRuleModalKind::Modulo => {
+                    let mut enabled = draft.x_modulo > 1 || draft.y_modulo > 1;
+                    if styled_checkbox(ui, t, &mut enabled, "Enable Modulo filter").changed() {
+                        if enabled {
+                            draft.x_modulo = draft.x_modulo.max(2);
+                            draft.y_modulo = draft.y_modulo.max(2);
+                        } else {
+                            draft.x_modulo = 1;
+                            draft.y_modulo = 1;
+                            draft.x_offset = 0;
+                            draft.y_offset = 0;
+                        }
+                        changed = true;
+                    }
+                    ui.add_space(8.0);
+                    egui::Grid::new("modal_modulo_grid")
+                        .num_columns(2)
+                        .spacing([12.0, 8.0])
+                        .show(ui, |ui| {
+                            ui.label(RichText::new("Modulo X / Y").size(11.5).color(t.muted));
+                            ui.horizontal(|ui| {
+                                if ui
+                                    .add(
+                                        egui::DragValue::new(&mut draft.x_modulo)
+                                            .range(1..=32)
+                                            .prefix("X:"),
+                                    )
+                                    .changed()
+                                {
+                                    draft.x_modulo = draft.x_modulo.max(1);
+                                    changed = true;
+                                }
+                                if ui
+                                    .add(
+                                        egui::DragValue::new(&mut draft.y_modulo)
+                                            .range(1..=32)
+                                            .prefix("Y:"),
+                                    )
+                                    .changed()
+                                {
+                                    draft.y_modulo = draft.y_modulo.max(1);
+                                    changed = true;
+                                }
+                            });
+                            ui.end_row();
+
+                            ui.label(RichText::new("Offset X / Y").size(11.5).color(t.muted));
+                            ui.horizontal(|ui| {
+                                if ui
+                                    .add(
+                                        egui::DragValue::new(&mut draft.x_offset)
+                                            .range(0..=31)
+                                            .prefix("X:"),
+                                    )
+                                    .changed()
+                                {
+                                    changed = true;
+                                }
+                                if ui
+                                    .add(
+                                        egui::DragValue::new(&mut draft.y_offset)
+                                            .range(0..=31)
+                                            .prefix("Y:"),
+                                    )
+                                    .changed()
+                                {
+                                    changed = true;
+                                }
+                            });
+                            ui.end_row();
+                        });
+                }
+                AutoRuleModalKind::Perlin => {
+                    if styled_checkbox(ui, t, &mut draft.perlin_active, "Enable Perlin noise filter")
+                        .changed()
+                    {
+                        changed = true;
+                    }
+                    ui.add_space(8.0);
+                    ui.add_enabled_ui(draft.perlin_active, |ui| {
+                        egui::Grid::new("modal_perlin_grid")
+                            .num_columns(2)
+                            .spacing([12.0, 8.0])
+                            .show(ui, |ui| {
+                                ui.label(RichText::new("Seed").size(11.5).color(t.muted));
+                                if ui
+                                    .add(egui::DragValue::new(&mut draft.perlin_seed))
+                                    .changed()
+                                {
+                                    changed = true;
+                                }
+                                ui.end_row();
+
+                                ui.label(RichText::new("Scale").size(11.5).color(t.muted));
+                                if ui
+                                    .add(
+                                        egui::DragValue::new(&mut draft.perlin_scale)
+                                            .range(0.01..=2.0)
+                                            .speed(0.01),
+                                    )
+                                    .changed()
+                                {
+                                    changed = true;
+                                }
+                                ui.end_row();
+
+                                ui.label(RichText::new("Octaves").size(11.5).color(t.muted));
+                                if ui
+                                    .add(
+                                        egui::DragValue::new(&mut draft.perlin_octaves)
+                                            .range(1..=6),
+                                    )
+                                    .changed()
+                                {
+                                    changed = true;
+                                }
+                                ui.end_row();
+                            });
+                    });
+                }
+            }
+
+            ui.add_space(12.0);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let close_btn = egui::Button::new(
+                    RichText::new("Done")
+                        .size(11.5)
+                        .strong()
+                        .color(t.invert_fg),
+                )
+                .fill(t.accent)
+                .corner_radius(CornerRadius::ZERO);
+                if ui.add_sized([72.0, 26.0], close_btn).clicked() {
+                    state.active_rule_modal = None;
+                }
+            });
+        });
+
+    if changed && draft != rule {
+        let stroke = rule.id.0.wrapping_add(0x4155_5401);
+        app.execute_command(Box::new(UpdateAutoRuleCommand::with_stroke(
+            def.id, gid, draft, stroke,
+        )));
+    }
+    if !open || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+        state.active_rule_modal = None;
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_right_modifiers_col(
+    app: &mut ShellApp,
+    ui: &mut Ui,
+    t: &Tokens,
+    state: &mut LayerViewState,
+    def: &LayerDef,
+    source_values: &[IntGridValueDef],
+    tileset: Option<&TilesetDef>,
+    tileset_tex: Option<&TextureHandle>,
+    interactive: bool,
+) {
+    let selected_group = state
+        .selected_group_id
+        .and_then(|gid| def.rule_group(gid))
+        .cloned();
+    let selected_rule = selected_group
+        .as_ref()
+        .and_then(|g| state.selected_rule_id.and_then(|rid| g.rule(rid)))
+        .cloned();
+
+    let bottom_tabs = [
+        (RightAutoBottomTab::Preview, "Preview"),
+        (RightAutoBottomTab::Properties, "Properties"),
+    ];
+    if let Some(picked) = render_dock_tab_header(
+        ui,
+        t,
+        Id::new(("auto_right_dock_tab", def.id)),
+        state.right_auto_bottom_tab,
+        &bottom_tabs,
+    ) {
+        state.right_auto_bottom_tab = picked;
     }
 
     Frame::new()
         .inner_margin(Margin::symmetric(10, 8))
         .show(ui, |ui| {
             ui.set_max_width(ui.available_width());
-            match state.right_auto_bottom_tab {
-                RightAutoBottomTab::Preview => {
-                    let mut scroll = egui::style::ScrollStyle::thin();
-                    scroll.floating_allocated_width = 0.0;
-                    ui.style_mut().spacing.scroll = scroll;
-                    ScrollArea::vertical()
-                        .id_salt(("auto_mod_scroll", def.id))
-                        .auto_shrink([false, false])
-                        .show(ui, |ui| {
-                            render_rule_modifiers_and_preview(
-                                app,
-                                ui,
-                                t,
-                                state,
-                                def,
-                                selected_group.as_ref(),
-                                selected_rule.as_ref(),
-                                source_values,
-                                source_groups,
-                                tileset,
-                                tileset_tex,
-                                icon_tileset,
-                                icon_tex,
-                                interactive,
-                            );
-                        });
-                }
-                RightAutoBottomTab::Placeholder => {
-                    ui.vertical_centered(|ui| {
-                        ui.add_space(28.0);
-                        ui.label(
-                            RichText::new("Placeholder")
-                                .size(12.0)
-                                .color(t.muted),
+            let mut scroll = egui::style::ScrollStyle::thin();
+            scroll.floating_allocated_width = 0.0;
+            ui.style_mut().spacing.scroll = scroll;
+            ScrollArea::vertical()
+                .id_salt(("auto_mod_scroll", def.id, state.right_auto_bottom_tab as u8))
+                .auto_shrink([false, false])
+                .show(ui, |ui| match state.right_auto_bottom_tab {
+                    RightAutoBottomTab::Preview => {
+                        render_right_preview_tab(
+                            ui,
+                            t,
+                            state,
+                            def,
+                            source_values,
+                            tileset,
+                            tileset_tex,
+                            interactive,
                         );
-                    });
-                }
-            }
+                    }
+                    RightAutoBottomTab::Properties => {
+                        render_right_properties_tab(
+                            app,
+                            ui,
+                            t,
+                            state,
+                            def,
+                            selected_group.as_ref(),
+                            selected_rule.as_ref(),
+                            source_values,
+                            interactive,
+                        );
+                    }
+                });
         });
 }

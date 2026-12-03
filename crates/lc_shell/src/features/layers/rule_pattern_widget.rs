@@ -380,15 +380,24 @@ pub fn render_sandbox_preview(
         .map(ToString::to_string)
         .collect();
 
+    let preview_rule_id = state.selected_rule_id;
     let tiles = if state.show_render_preview {
-        evaluate_auto_rules(
-            &state.sandbox_grid,
-            source_values,
-            &def.auto_rule_groups,
-            &biomes,
-            None,
-            state.sandbox_seed,
-        )
+        if let Some(rid) = preview_rule_id {
+            if let Some(isolated) = isolated_single_rule_groups(def, rid) {
+                evaluate_auto_rules(
+                    &state.sandbox_grid,
+                    source_values,
+                    &isolated,
+                    &biomes,
+                    None,
+                    state.sandbox_seed,
+                )
+            } else {
+                Vec::new()
+            }
+        } else {
+            Vec::new()
+        }
     } else {
         Vec::new()
     };

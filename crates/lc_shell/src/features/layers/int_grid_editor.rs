@@ -173,7 +173,7 @@ fn render_grid_values_inner(
 ) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
-        let folder_w = 40.0;
+        let folder_w = CONTROL_HEIGHT_COMPACT;
         let plus_w = (ui.available_width() - folder_w - 6.0).max(80.0);
         let top_plus = Button::new(Icon::Add.rich(ui.ctx(), 14.0, t.ink_strong))
             .fill(t.sunken)
