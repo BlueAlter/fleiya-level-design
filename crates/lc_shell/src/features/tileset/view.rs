@@ -197,7 +197,7 @@ pub fn render_tileset_view(app: &mut ShellApp, ui: &mut Ui) {
 
     egui::Panel::left("tileset_mode_left_panel")
         .default_size(def_panel_width())
-        .min_size(200.0)
+        .min_size(def_panel_width())
         .max_size(440.0)
         .resizable(true)
         .frame(Frame::new().fill(t.panel))

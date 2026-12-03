@@ -120,7 +120,7 @@ pub(super) fn render_auto_tile_left_panel(
 
     egui::Panel::left("layer_auto_rules_left_panel")
         .default_size(278.0)
-        .min_size(220.0)
+        .min_size(crate::shared::ui::workspace_metrics::LEFT_PANEL_WIDTH)
         .max_size(440.0)
         .resizable(true)
         .frame(Frame::new().fill(t.panel))

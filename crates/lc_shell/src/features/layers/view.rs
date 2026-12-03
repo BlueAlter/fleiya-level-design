@@ -84,7 +84,7 @@ pub fn render_layer_view(app: &mut ShellApp, ui: &mut Ui) {
         app.layer_view_state = state.clone();
         egui::Panel::left("layer_mode_left_panel")
             .default_size(def_panel_width())
-            .min_size(200.0)
+            .min_size(def_panel_width())
             .max_size(440.0)
             .resizable(true)
             .frame(Frame::new().fill(t.panel))

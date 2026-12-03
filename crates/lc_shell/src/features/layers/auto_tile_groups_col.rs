@@ -41,109 +41,112 @@ pub fn render_groups_and_rules_col(
     interactive: bool,
 ) {
     state.hovered_rule_id = None;
+    let full_w = ui.available_width().max(140.0);
+    let half_w = (full_w - 6.0) * 0.5;
 
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing.x = 6.0;
-        ui.spacing_mut().item_spacing.y = 4.0;
-        let grp_btn = Button::new(
-            RichText::new(format!("{} GROUP", Icon::Add.glyph()))
-                .font(FontId::new(11.5, lc_canvas::icons::family(ui.ctx())))
-                .strong()
-                .color(t.invert_fg),
-        )
-        .fill(t.accent)
-        .corner_radius(CornerRadius::ZERO);
-        let grp_resp = ui.add_sized([84.0, CONTROL_HEIGHT_COMPACT], grp_btn);
-        if interactive {
-            Popup::menu(&grp_resp).show(|ui| {
-                if ui
-                    .button(format!(
-                        "{} USE ASSISTANT (RECOMMENDED)",
-                        Icon::AutoLayer.glyph()
-                    ))
-                    .clicked()
-                {
-                    let def_val = source_values.first().map(|v| v.value).unwrap_or(1);
-                    let def_name = source_values
-                        .first()
-                        .map(|v| v.name.clone())
-                        .filter(|s| !s.is_empty())
-                        .unwrap_or_else(|| "AutoTerrain".to_string());
-                    state.assistant = RulesAssistantState::for_layer(def.id, def_val, &def_name);
-                    state.center_auto_mode = CenterAutoMode::RulesAssistant;
-                    ui.close();
-                }
-                if ui
-                    .button(format!("{} CREATE AN EMPTY GROUP", Icon::Folder.glyph()))
-                    .clicked()
-                {
-                    let gid = next_group_id(def);
-                    let grp = AutoLayerRuleGroup::new(gid, format!("Group_{}", gid.0));
-                    app.execute_command(Box::new(AddAutoRuleGroupCommand::new(def.id, grp)));
-                    state.selected_group_id = Some(gid);
-                    state.selected_rule_id = None;
-                    state.center_auto_mode = CenterAutoMode::RuleEditor;
-                    ui.close();
-                }
-            });
-        }
-
-        let rand_btn = Button::new(
-            RichText::new(format!("{} RANDOMIZE", Icon::Shuffle.glyph()))
-                .font(FontId::new(11.0, lc_canvas::icons::family(ui.ctx())))
-                .color(t.ink_strong),
-        )
-        .fill(t.accent.gamma_multiply(0.75))
-        .corner_radius(CornerRadius::ZERO);
-        if ui
-            .add_sized([90.0, CONTROL_HEIGHT_COMPACT], rand_btn)
-            .on_hover_text("Reroll auto-layer randomization seed")
-            .clicked()
-            && interactive
-        {
-            state.sandbox_seed = state.sandbox_seed.wrapping_add(1).max(1);
-        }
-
-        let render_fill = if state.show_render_preview {
-            t.accent.gamma_multiply(0.22)
-        } else {
-            t.sunken
-        };
-        let render_stroke = if state.show_render_preview {
-            Stroke::new(1.0, t.accent)
-        } else {
-            t.hairline()
-        };
-        let render_icon = if state.show_render_preview {
-            Icon::Check
-        } else {
-            Icon::Eye
-        };
-        let render_fg = if state.show_render_preview {
-            t.ink_strong
-        } else {
-            t.muted
-        };
-        let render_btn = Button::new(
-            RichText::new(format!("{} Render", render_icon.glyph()))
-                .font(FontId::new(11.0, lc_canvas::icons::family(ui.ctx())))
-                .color(render_fg),
-        )
-        .fill(render_fill)
-        .stroke(render_stroke)
-        .corner_radius(CornerRadius::ZERO);
-        if ui
-            .add_sized(
-                [ui.available_width().max(64.0), CONTROL_HEIGHT_COMPACT],
-                render_btn,
+    ui.allocate_ui_with_layout(
+        vec2(full_w, CONTROL_HEIGHT_COMPACT),
+        egui::Layout::left_to_right(egui::Align::Center),
+        |ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            let grp_btn = Button::new(
+                RichText::new(format!("{} GROUP", Icon::Add.glyph()))
+                    .font(FontId::new(11.5, lc_canvas::icons::family(ui.ctx())))
+                    .strong()
+                    .color(t.invert_fg),
             )
-            .on_hover_text("Toggle live auto-rule render preview")
-            .clicked()
-            && interactive
-        {
-            state.show_render_preview = !state.show_render_preview;
-        }
-    });
+            .fill(t.accent)
+            .corner_radius(CornerRadius::ZERO);
+            let grp_resp = ui.add_sized([half_w, CONTROL_HEIGHT_COMPACT], grp_btn);
+            if interactive {
+                Popup::menu(&grp_resp).show(|ui| {
+                    if ui
+                        .button(format!(
+                            "{} USE ASSISTANT (RECOMMENDED)",
+                            Icon::AutoLayer.glyph()
+                        ))
+                        .clicked()
+                    {
+                        let def_val = source_values.first().map(|v| v.value).unwrap_or(1);
+                        let def_name = source_values
+                            .first()
+                            .map(|v| v.name.clone())
+                            .filter(|s| !s.is_empty())
+                            .unwrap_or_else(|| "AutoTerrain".to_string());
+                        state.assistant = RulesAssistantState::for_layer(def.id, def_val, &def_name);
+                        state.center_auto_mode = CenterAutoMode::RulesAssistant;
+                        ui.close();
+                    }
+                    if ui
+                        .button(format!("{} CREATE AN EMPTY GROUP", Icon::Folder.glyph()))
+                        .clicked()
+                    {
+                        let gid = next_group_id(def);
+                        let grp = AutoLayerRuleGroup::new(gid, format!("Group_{}", gid.0));
+                        app.execute_command(Box::new(AddAutoRuleGroupCommand::new(def.id, grp)));
+                        state.selected_group_id = Some(gid);
+                        state.selected_rule_id = None;
+                        state.center_auto_mode = CenterAutoMode::RuleEditor;
+                        ui.close();
+                    }
+                });
+            }
+
+            let rand_btn = Button::new(
+                RichText::new(format!("{} RANDOMIZE", Icon::Shuffle.glyph()))
+                    .font(FontId::new(11.0, lc_canvas::icons::family(ui.ctx())))
+                    .color(t.ink_strong),
+            )
+            .fill(t.accent.gamma_multiply(0.75))
+            .corner_radius(CornerRadius::ZERO);
+            if ui
+                .add_sized([half_w, CONTROL_HEIGHT_COMPACT], rand_btn)
+                .on_hover_text("Reroll auto-layer randomization seed")
+                .clicked()
+                && interactive
+            {
+                state.sandbox_seed = state.sandbox_seed.wrapping_add(1).max(1);
+            }
+        },
+    );
+
+    ui.add_space(4.0);
+    let render_fill = if state.show_render_preview {
+        t.accent.gamma_multiply(0.22)
+    } else {
+        t.sunken
+    };
+    let render_stroke = if state.show_render_preview {
+        Stroke::new(1.0, t.accent)
+    } else {
+        t.hairline()
+    };
+    let render_icon = if state.show_render_preview {
+        Icon::Check
+    } else {
+        Icon::Eye
+    };
+    let render_fg = if state.show_render_preview {
+        t.ink_strong
+    } else {
+        t.muted
+    };
+    let render_btn = Button::new(
+        RichText::new(format!("{} Render", render_icon.glyph()))
+            .font(FontId::new(11.0, lc_canvas::icons::family(ui.ctx())))
+            .color(render_fg),
+    )
+    .fill(render_fill)
+    .stroke(render_stroke)
+    .corner_radius(CornerRadius::ZERO);
+    if ui
+        .add_sized([full_w, CONTROL_HEIGHT_COMPACT], render_btn)
+        .on_hover_text("Toggle live auto-rule render preview")
+        .clicked()
+        && interactive
+    {
+        state.show_render_preview = !state.show_render_preview;
+    }
 
     ui.add_space(4.0);
     let ts_label = tileset
@@ -155,7 +158,9 @@ pub fn render_groups_and_rules_col(
         .corner_radius(CornerRadius::ZERO)
         .inner_margin(Margin::symmetric(8, 4))
         .show(ui, |ui| {
-            ui.set_width(ui.available_width());
+            let ts_inner_w = (full_w - 16.0).max(120.0);
+            ui.set_width(ts_inner_w);
+            ui.set_max_width(ts_inner_w);
             ui.label(RichText::new(ts_label).size(11.0).color(t.muted));
         });
     ui.add_space(6.0);
@@ -185,7 +190,7 @@ pub fn render_groups_and_rules_col(
         .max_height(max_h)
         .auto_shrink([false, false])
         .show(ui, |ui| {
-            let list_w = (ui.available_width() - 6.0).max(140.0);
+            let list_w = ui.available_width().max(140.0);
             ui.set_width(list_w);
             ui.set_max_width(list_w);
             let group_drag_id = ui.make_persistent_id(("auto_rule_groups_drag", def.id));

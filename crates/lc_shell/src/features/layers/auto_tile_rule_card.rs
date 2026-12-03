@@ -125,7 +125,7 @@ pub(crate) fn render_compact_rule_card(
                     }
 
                     // 2-row micro-badges strip (Phosphor Icons), strictly sized to remaining width
-                    let strip_w = (ui.available_width() - 18.0).max(108.0);
+                    let strip_w = (ui.available_width() - 22.0).max(108.0);
                     let mut draft = rule.clone();
                     let mut changed = false;
                     ui.allocate_ui_with_layout(
@@ -359,7 +359,8 @@ pub(crate) fn render_compact_rule_card(
     if card_resp.hovered() {
         state.hovered_rule_id = Some(rule.id);
     }
-    if card_resp.clicked() && interactive {
+    let card_clicked = card_resp.hovered() && ui.input(|i| i.pointer.primary_clicked());
+    if card_clicked && interactive {
         state.selected_group_id = Some(grp.id);
         state.selected_rule_id = Some(rule.id);
         state.center_auto_mode = CenterAutoMode::RuleEditor;
