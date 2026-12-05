@@ -6,6 +6,9 @@ use lc_io::ThemePreference;
 
 use crate::features::editor::shell_app::ShellApp;
 
+/// Name of the single bundled editor theme.
+pub const THEME_LABEL: &str = "Studio";
+
 /// Converts a serialized [`ThemePreference`] into a [`ThemeChoice`].
 ///
 /// The editor exposes one palette with three modes. Legacy palette preferences

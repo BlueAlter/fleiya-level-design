@@ -1,6 +1,6 @@
 //! Category content renderers for the Settings workspace.
 
-use egui::{ComboBox, CornerRadius, DragValue, RichText, Slider, Stroke, Ui};
+use egui::{ComboBox, DragValue, RichText, Slider, Ui};
 use lc_canvas::theme::{ThemeChoice, Tokens};
 use lc_canvas::widgets::{button, hud, meta_row, ButtonKind};
 use lc_core::{ProjectSettings, RenameProjectCommand, UpdateProjectSettingsCommand};
@@ -8,9 +8,10 @@ use lc_io::WorkspaceStartupMode;
 
 use super::keybindings::render_keybindings_section;
 use super::state::{SettingsCategory, SettingsViewState};
-use super::theme::{theme_choice_from_pref, theme_pref_from_choice};
+use super::theme::{theme_choice_from_pref, theme_pref_from_choice, THEME_LABEL};
 use crate::features::editor::shell_app::ShellApp;
 use crate::shared::ui::checkbox::styled_checkbox;
+use crate::shared::ui::icon_button::{icon_button, IconButtonStyle};
 use crate::shared::ui::section_container::SectionContainer;
 use crate::shared::ui::text_field::{text_field, FieldStyle};
 use crate::shared::ui::workspace_metrics::{card_label, CONTROL_HEIGHT_FORM};
@@ -133,33 +134,33 @@ fn render_appearance_section(app: &mut ShellApp, ui: &mut Ui, t: &Tokens) {
         &mut collapsed,
         |_| {},
         |ui| {
-            // One palette, three modes. The three cells share the row equally
-            // (a 1x1 grid picker) so switching modes never shifts the row.
+            // The palette is fixed; the combo is kept so future themes have a
+            // home. Light and dark are modes of this one theme, picked below.
             ui.horizontal(|ui| {
                 card_label(ui, "Editor Theme", t);
+                ComboBox::from_id_salt("settings_theme_choice")
+                    .selected_text(THEME_LABEL)
+                    .width(160.0)
+                    .show_ui(ui, |ui| {
+                        let _ = ui.selectable_label(true, THEME_LABEL);
+                    });
+            });
+
+            ui.add_space(8.0);
+
+            // 1x1 icon buttons: system, dark, light.
+            ui.horizontal(|ui| {
+                card_label(ui, "Theme Mode", t);
                 let gap = 6.0;
-                let btn_w = ((ui.available_width() - 2.0 * gap) / 3.0).max(1.0);
                 ui.spacing_mut().item_spacing.x = gap;
                 let active_choice = theme_choice_from_pref(app.preferences.appearance.theme);
                 for choice in ThemeChoice::MODES {
-                    let selected = active_choice == choice;
-                    let (fill, stroke, ink) = if selected {
-                        (t.accent, t.accent, t.invert_fg)
-                    } else {
-                        (t.sunken, t.line, t.ink)
-                    };
-                    let clicked = ui
-                        .add_sized(
-                            [btn_w, CONTROL_HEIGHT_FORM],
-                            egui::Button::new(
-                                RichText::new(choice.mode_label()).size(12.0).color(ink),
-                            )
-                            .fill(fill)
-                            .stroke(Stroke::new(1.0, stroke))
-                            .corner_radius(CornerRadius::ZERO),
-                        )
-                        .clicked();
-                    if clicked {
+                    let style = IconButtonStyle::bordered()
+                        .selected(active_choice == choice)
+                        .square();
+                    let resp = icon_button(ui, choice.mode_icon(), CONTROL_HEIGHT_FORM, style)
+                        .on_hover_text(choice.mode_label());
+                    if resp.clicked() {
                         app.preferences.appearance.theme = theme_pref_from_choice(choice);
                         changed = true;
                     }

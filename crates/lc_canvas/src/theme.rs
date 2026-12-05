@@ -71,6 +71,16 @@ impl ThemeChoice {
         }
     }
 
+    /// Icon for the unified mode picker.
+    pub const fn mode_icon(self) -> crate::icons::Icon {
+        match self {
+            Self::System => crate::icons::Icon::Monitor,
+            Self::Dark => crate::icons::Icon::Moon,
+            Self::Light => crate::icons::Icon::Sun,
+            _ => crate::icons::Icon::Palette,
+        }
+    }
+
     /// Short label for menus.
     pub fn label(self) -> &'static str {
         match self {
@@ -736,6 +746,20 @@ mod tests {
         assert_ne!(Tokens::DARK.bg, Tokens::PRO_DARK.bg);
         assert_ne!(Tokens::PRO_DARK.panel, Tokens::PRO_MEDIUM.panel);
         assert_ne!(Tokens::SOFT_DARK.bg, Tokens::SOLARIZED_DARK.bg);
+    }
+
+    #[test]
+    fn unified_modes_have_labels_and_icons() {
+        assert_eq!(
+            ThemeChoice::MODES,
+            [ThemeChoice::System, ThemeChoice::Dark, ThemeChoice::Light]
+        );
+        assert_eq!(ThemeChoice::System.mode_icon(), crate::icons::Icon::Monitor);
+        assert_eq!(ThemeChoice::Dark.mode_icon(), crate::icons::Icon::Moon);
+        assert_eq!(ThemeChoice::Light.mode_icon(), crate::icons::Icon::Sun);
+        assert_eq!(ThemeChoice::System.mode_label(), "Follow System");
+        assert_eq!(ThemeChoice::Dark.mode_label(), "Dark");
+        assert_eq!(ThemeChoice::Light.mode_label(), "Light");
     }
 
     #[test]

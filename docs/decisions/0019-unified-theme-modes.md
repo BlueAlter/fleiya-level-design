@@ -15,11 +15,13 @@ The editor ships one palette (Studio) and exposes only three modes:
 - **Dark** — Studio Dark.
 - **Light** — Studio Light.
 
-The settings Appearance section renders the three modes as one equal-width
-segmented row. The top-bar theme menu lists the same modes. Legacy palette
-preferences from older preference files are folded into the matching mode
-(dark palettes become Dark, light palettes become Light) when preferences are
-loaded, so a file can never put the picker into a state it cannot display.
+The settings Appearance section keeps a theme combo box showing the single
+`Studio` theme, and renders the three modes as 1:1 icon buttons next to it
+(system monitor, moon, sun). The buttons are not stretched across the card.
+The top-bar theme menu lists the same modes. Legacy palette preferences from
+older preference files are folded into the matching mode (dark palettes become
+Dark, light palettes become Light) when preferences are loaded, so a file can
+never put the picker into a state it cannot display.
 
 The legacy `ThemeChoice` variants and palette constants remain available for
 compatibility tests and older preference data; they are no longer reachable

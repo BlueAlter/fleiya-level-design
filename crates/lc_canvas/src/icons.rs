@@ -122,6 +122,9 @@ define_icons! {
     Window => APP_WINDOW, "A window or dialog.";
     Swatches => SWATCHES, "Color or tile swatches.";
     Sliders => SLIDERS_HORIZONTAL, "Sliders or settings adjustments.";
+    Monitor => DESKTOP, "Desktop or system-following appearance.";
+    Moon => MOON, "Dark appearance.";
+    Sun => SUN, "Light appearance.";
     Code => CODE, "Code or script.";
     MapPin => MAP_PIN, "Map pin marker.";
     Compass => COMPASS, "Compass navigation.";
