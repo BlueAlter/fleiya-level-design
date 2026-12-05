@@ -3,6 +3,7 @@ pub mod checkbox;
 pub mod context_menu;
 pub mod custom_data_dialog;
 pub mod def_workspace;
+pub mod dock_tabs;
 pub mod drag_list;
 pub mod icon_button;
 pub mod info_banner;
@@ -42,6 +43,7 @@ pub use def_workspace::{
     def_section, format_footer_left, DefItem, DefLeftPanelAction, DefLeftPanelConfig, DefRowLayout,
     DEF_CARD_HEIGHT, DEF_PANEL_WIDTH,
 };
+pub use dock_tabs::{dock_tab_header, DOCK_TAB_HEADER_HEIGHT};
 pub use drag_list::{paint_placeholder, DragListState, DragOutcome, DragTheme, PlaceholderStyle};
 pub use icon_button::{icon_button, IconButtonStyle};
 pub use info_banner::info_banner;

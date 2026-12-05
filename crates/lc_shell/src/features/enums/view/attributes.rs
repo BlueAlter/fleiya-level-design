@@ -5,7 +5,7 @@ use egui::{RichText, Ui};
 use lc_canvas::icons::Icon;
 use lc_canvas::theme::Tokens;
 
-use super::types::{card_label, enum_sub_tabs, EnumViewState};
+use super::types::{card_label, EnumViewState};
 use crate::features::editor::shell_app::ShellApp;
 use crate::features::enums::file::EnumFileDialogManager;
 use crate::features::enums::i18n::keys;
@@ -28,26 +28,9 @@ pub fn render_attributes(
     let current_enum_id = app.enum_draft[enum_idx].id;
     let _is_val_dragging = state.value_drag.is_active();
 
-    // 1. Sub-tabs: ENUM DEF / DOCUMENT
-    enum_sub_tabs(
-        ui,
-        &t,
-        &mut state.active_sub_tab,
-        &[tr(keys::ENUMS_TAB_DEFINITION), tr(keys::ENUMS_TAB_DOCUMENT)],
-    );
-
-    ui.add_space(8.0);
-
-    // 2. Title & Description (truncated with ellipsis, max-width: 100%)
-    ui.add(
-        egui::Label::new(
-            RichText::new(format!("{} (Enum)", app.enum_draft[enum_idx].name))
-                .size(20.0)
-                .strong()
-                .color(t.ink_strong),
-        )
-        .truncate(),
-    );
+    // The tab strip lives in the detail panel header; the page starts directly
+    // with the shared description because the selected enum is already
+    // highlighted in the left panel.
     ui.label(
         RichText::new(tr(keys::ENUMS_DESCRIPTION))
             .size(11.5)

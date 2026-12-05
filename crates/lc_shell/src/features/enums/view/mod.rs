@@ -19,7 +19,7 @@ pub use tile_picker::*;
 pub use types::*;
 pub use values::*;
 
-use egui::{CursorIcon, Frame, Id, Margin, ScrollArea, Ui};
+use egui::{CornerRadius, CursorIcon, Frame, Id, Margin, ScrollArea, Ui};
 use lc_canvas::theme::Tokens;
 
 use crate::features::editor::shell_app::ShellApp;
@@ -82,10 +82,8 @@ pub fn render_enum_view(app: &mut ShellApp, ui: &mut Ui) {
     // 1. LEFT PANEL: Enum cards list & quick actions
     render_left_panel(app, ui, &mut state, &dialog_manager);
 
-    // 2. DETAIL PANEL: CentralPanel with definition form or document tab
-    let sections = sections_for(state.active_sub_tab);
-
-    // B. Central content area filling the space (footer removed; auto-save enabled)
+    // 2. DETAIL PANEL: bordered panel whose header tabs switch between the
+    // definition form and the Markdown document.
     let sel_id = app.selected_enum_def;
     let selected_idx = sel_id.and_then(|id| app.enum_draft.iter().position(|e| e.id == id));
 
@@ -99,36 +97,7 @@ pub fn render_enum_view(app: &mut ShellApp, ui: &mut Ui) {
             ui.set_min_width(0.0);
             ui.set_max_width(ui.available_width());
 
-            if let Some(enum_idx) = selected_idx {
-                if sections.title {
-                    ScrollArea::vertical()
-                        .id_salt("enum_right_panel_scroll")
-                        .auto_shrink([false, false])
-                        .show(ui, |ui| {
-                            render_attributes(app, ui, &mut state, &dialog_manager, enum_idx);
-                            ui.add_space(10.0);
-                            render_values(app, ui, &mut state, enum_idx);
-                        });
-                } else {
-                    enum_sub_tabs(
-                        ui,
-                        &t,
-                        &mut state.active_sub_tab,
-                        &[
-                            crate::shared::i18n::tr(
-                                crate::features::enums::i18n::keys::ENUMS_TAB_DEFINITION,
-                            ),
-                            crate::shared::i18n::tr(
-                                crate::features::enums::i18n::keys::ENUMS_TAB_DOCUMENT,
-                            ),
-                        ],
-                    );
-                    // CommonMarkViewer prepends a 15 px newline before the first heading.
-                    // Compensate so the first heading lands at y = 52.0, matching the ENUM DEF title.
-                    ui.add_space(8.0 - 15.0);
-                    render_enum_document(ui, &t, &state.doc_cache, &mut state.doc_scroll);
-                }
-            } else {
+            let Some(enum_idx) = selected_idx else {
                 ui.vertical_centered(|ui| {
                     ui.add_space(40.0);
                     ui.label(
@@ -138,7 +107,57 @@ pub fn render_enum_view(app: &mut ShellApp, ui: &mut Ui) {
                         .color(t.muted),
                     );
                 });
-            }
+                return;
+            };
+
+            let panel_h = ui.available_height();
+            Frame::new()
+                .fill(t.bg)
+                .stroke(t.hairline())
+                .corner_radius(CornerRadius::ZERO)
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.set_min_height((panel_h - 2.0).max(0.0));
+
+                    enum_panel_header(
+                        ui,
+                        &t,
+                        &mut state.active_sub_tab,
+                        &[
+                            crate::shared::i18n::tr(i18n::keys::ENUMS_TAB_DEFINITION),
+                            crate::shared::i18n::tr(i18n::keys::ENUMS_TAB_DOCUMENT),
+                        ],
+                    );
+
+                    Frame::new()
+                        .inner_margin(Margin::same(WORKSPACE_PADDING as i8))
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            if state.active_sub_tab == DOCUMENT_SUB_TAB {
+                                render_enum_document(
+                                    ui,
+                                    &t,
+                                    &state.doc_cache,
+                                    &mut state.doc_scroll,
+                                );
+                            } else {
+                                ScrollArea::vertical()
+                                    .id_salt("enum_right_panel_scroll")
+                                    .auto_shrink([false, false])
+                                    .show(ui, |ui| {
+                                        render_attributes(
+                                            app,
+                                            ui,
+                                            &mut state,
+                                            &dialog_manager,
+                                            enum_idx,
+                                        );
+                                        ui.add_space(10.0);
+                                        render_values(app, ui, &mut state, enum_idx);
+                                    });
+                            }
+                        });
+                });
         });
 
     // Reset color picker drag tracking on mouse release

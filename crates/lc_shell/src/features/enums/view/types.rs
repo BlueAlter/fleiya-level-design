@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 use std::time::Instant;
 
-use egui::{vec2, Color32, Frame, Pos2, Rect, RichText, Ui};
+use egui::{vec2, Id, Pos2, Rect, RichText, Ui};
 
 use lc_canvas::icons::Icon;
 use lc_canvas::theme::Tokens;
@@ -299,14 +299,24 @@ pub fn render_enum_document(ui: &mut Ui, t: &Tokens, cache: &DocumentCache, scro
     );
 }
 
-pub fn enum_sub_tabs(ui: &mut Ui, t: &Tokens, active: &mut usize, labels: &[&str]) -> bool {
-    let mut changed = false;
-    Frame::new().fill(Color32::TRANSPARENT).show(ui, |ui| {
-        ui.set_min_height(CONTROL_HEIGHT_COMPACT);
-        ui.set_max_height(CONTROL_HEIGHT_COMPACT);
-        changed = crate::shared::ui::sub_tabs::sub_tabs(ui, t, active, labels);
-    });
-    changed
+/// Renders the detail panel header whose tabs switch between the definition
+/// form and the Markdown document.
+pub fn enum_panel_header(ui: &mut Ui, t: &Tokens, active: &mut usize, labels: &[&str; 2]) -> bool {
+    let tabs = [(0usize, labels[0]), (1usize, labels[1])];
+    match crate::shared::ui::dock_tabs::dock_tab_header(
+        ui,
+        t,
+        Id::new("enum_detail_panel_tabs"),
+        *active,
+        &tabs,
+        t.bg,
+    ) {
+        Some(picked) => {
+            *active = picked;
+            true
+        }
+        None => false,
+    }
 }
 
 pub fn card_label(ui: &mut Ui, text: &str, t: &Tokens) {
