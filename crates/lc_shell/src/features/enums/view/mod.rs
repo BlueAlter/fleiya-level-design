@@ -87,12 +87,10 @@ pub fn render_enum_view(app: &mut ShellApp, ui: &mut Ui) {
     let sel_id = app.selected_enum_def;
     let selected_idx = sel_id.and_then(|id| app.enum_draft.iter().position(|e| e.id == id));
 
+    // No outer margin: the bordered detail panel sits flush against the
+    // workspace edges. The body keeps its own inner padding.
     egui::CentralPanel::default()
-        .frame(
-            Frame::new()
-                .fill(t.bg)
-                .inner_margin(Margin::same(WORKSPACE_PADDING as i8)),
-        )
+        .frame(Frame::new().fill(t.bg).inner_margin(Margin::ZERO))
         .show(ui, |ui| {
             ui.set_min_width(0.0);
             ui.set_max_width(ui.available_width());
