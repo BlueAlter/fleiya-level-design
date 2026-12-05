@@ -622,6 +622,11 @@ impl ShellApp {
         let choice = crate::features::settings::theme::theme_choice_from_pref(
             self.preferences.appearance.theme,
         );
+        // The appearance picker exposes one palette with System/Dark/Light.
+        // Fold legacy palette preferences so the in-memory state matches what
+        // the settings page and top-bar menu display.
+        self.preferences.appearance.theme =
+            crate::features::settings::theme::theme_pref_from_choice(choice);
         self.theme_choice = choice;
         theme::apply(ctx, choice);
 

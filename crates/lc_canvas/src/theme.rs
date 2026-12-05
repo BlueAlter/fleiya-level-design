@@ -37,7 +37,7 @@ pub enum ThemeChoice {
 }
 
 impl ThemeChoice {
-    /// All choices, in menu order.
+    /// All choices, including the legacy palettes kept for preference files.
     pub const ALL: [Self; 9] = [
         Self::System,
         Self::Dark,
@@ -49,6 +49,27 @@ impl ThemeChoice {
         Self::SoftLight,
         Self::SolarizedDark,
     ];
+
+    /// Modes exposed by the unified appearance picker.
+    ///
+    /// The editor now ships a single palette; only its dark/light mode can be
+    /// chosen, either explicitly or by following the operating system.
+    pub const MODES: [Self; 3] = [Self::System, Self::Dark, Self::Light];
+
+    /// Label for the unified mode picker.
+    pub const fn mode_label(self) -> &'static str {
+        match self {
+            Self::System => "Follow System",
+            Self::Dark => "Dark",
+            Self::Light => "Light",
+            Self::ProDark => "Pro (Dark)",
+            Self::ProMedium => "Pro (Medium Gray)",
+            Self::ProLight => "Pro (Light)",
+            Self::SoftDark => "Soft Dark",
+            Self::SoftLight => "Soft Light",
+            Self::SolarizedDark => "Solarized Dark",
+        }
+    }
 
     /// Short label for menus.
     pub fn label(self) -> &'static str {

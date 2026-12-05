@@ -1,6 +1,6 @@
 //! Category content renderers for the Settings workspace.
 
-use egui::{vec2, ComboBox, CornerRadius, DragValue, RichText, Slider, Stroke, Ui};
+use egui::{ComboBox, CornerRadius, DragValue, RichText, Slider, Stroke, Ui};
 use lc_canvas::theme::{ThemeChoice, Tokens};
 use lc_canvas::widgets::{button, hud, meta_row, ButtonKind};
 use lc_core::{ProjectSettings, RenameProjectCommand, UpdateProjectSettingsCommand};
@@ -13,7 +13,7 @@ use crate::features::editor::shell_app::ShellApp;
 use crate::shared::ui::checkbox::styled_checkbox;
 use crate::shared::ui::section_container::SectionContainer;
 use crate::shared::ui::text_field::{text_field, FieldStyle};
-use crate::shared::ui::workspace_metrics::card_label;
+use crate::shared::ui::workspace_metrics::{card_label, CONTROL_HEIGHT_FORM};
 
 /// Renders the right-hand section cards for a given [`SettingsCategory`].
 pub fn render_category_sections(
@@ -133,76 +133,77 @@ fn render_appearance_section(app: &mut ShellApp, ui: &mut Ui, t: &Tokens) {
         &mut collapsed,
         |_| {},
         |ui| {
+            // One palette, three modes. The three cells share the row equally
+            // (a 1x1 grid picker) so switching modes never shifts the row.
             ui.horizontal(|ui| {
                 card_label(ui, "Editor Theme", t);
+                let gap = 6.0;
+                let btn_w = ((ui.available_width() - 2.0 * gap) / 3.0).max(1.0);
+                ui.spacing_mut().item_spacing.x = gap;
                 let active_choice = theme_choice_from_pref(app.preferences.appearance.theme);
-                ComboBox::from_id_salt("settings_theme_choice")
-                    .selected_text(active_choice.label())
-                    .show_ui(ui, |ui| {
-                        for choice in ThemeChoice::ALL {
-                            let palette = choice.tokens(true);
-                            let is_selected = active_choice == choice;
-                            ui.horizontal(|ui| {
-                                let (swatch_rect, _) =
-                                    ui.allocate_exact_size(vec2(14.0, 14.0), egui::Sense::hover());
-                                ui.painter().rect_filled(
-                                    swatch_rect,
-                                    CornerRadius::ZERO,
-                                    palette.bg,
-                                );
-                                ui.painter().rect_stroke(
-                                    swatch_rect,
-                                    CornerRadius::ZERO,
-                                    Stroke::new(1.0, palette.accent),
-                                    egui::StrokeKind::Inside,
-                                );
-                                if ui.selectable_label(is_selected, choice.label()).clicked() {
-                                    app.preferences.appearance.theme =
-                                        theme_pref_from_choice(choice);
-                                    changed = true;
-                                }
-                            });
-                        }
-                    });
+                for choice in ThemeChoice::MODES {
+                    let selected = active_choice == choice;
+                    let (fill, stroke, ink) = if selected {
+                        (t.accent, t.accent, t.invert_fg)
+                    } else {
+                        (t.sunken, t.line, t.ink)
+                    };
+                    let clicked = ui
+                        .add_sized(
+                            [btn_w, CONTROL_HEIGHT_FORM],
+                            egui::Button::new(
+                                RichText::new(choice.mode_label()).size(12.0).color(ink),
+                            )
+                            .fill(fill)
+                            .stroke(Stroke::new(1.0, stroke))
+                            .corner_radius(CornerRadius::ZERO),
+                        )
+                        .clicked();
+                    if clicked {
+                        app.preferences.appearance.theme = theme_pref_from_choice(choice);
+                        changed = true;
+                    }
+                }
             });
 
-        ui.add_space(8.0);
-        ui.horizontal(|ui| {
-            card_label(ui, "UI Scale", t);
-            const UI_SCALE_PRESETS: &[f32] = &[0.75, 0.85, 1.0, 1.15, 1.25, 1.5, 1.75, 2.0];
-            let current_scale = app.preferences.appearance.ui_scale;
-            let selected_label = format!("{current_scale:.2}x");
-            egui::ComboBox::from_id_salt("settings_ui_scale_combo")
-                .selected_text(selected_label)
-                .width(88.0)
-                .show_ui(ui, |ui| {
-                    for &preset in UI_SCALE_PRESETS {
-                        let label = format!("{preset:.2}x");
-                        let is_selected = (current_scale - preset).abs() < 0.005;
-                        if ui.selectable_label(is_selected, label).clicked() {
-                            app.preferences.appearance.ui_scale = preset;
-                            changed = true;
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                card_label(ui, "UI Scale", t);
+                const UI_SCALE_PRESETS: &[f32] = &[0.75, 0.85, 1.0, 1.15, 1.25, 1.5, 1.75, 2.0];
+                let current_scale = app.preferences.appearance.ui_scale;
+                let selected_label = format!("{current_scale:.2}x");
+                egui::ComboBox::from_id_salt("settings_ui_scale_combo")
+                    .selected_text(selected_label)
+                    .width(88.0)
+                    .show_ui(ui, |ui| {
+                        for &preset in UI_SCALE_PRESETS {
+                            let label = format!("{preset:.2}x");
+                            let is_selected = (current_scale - preset).abs() < 0.005;
+                            if ui.selectable_label(is_selected, label).clicked() {
+                                app.preferences.appearance.ui_scale = preset;
+                                changed = true;
+                            }
                         }
-                    }
-                });
-            if ui
-                .add(
-                    egui::DragValue::new(&mut app.preferences.appearance.ui_scale)
-                        .range(0.75..=2.0)
-                        .speed(0.05)
-                        .max_decimals(2)
-                        .suffix("x"),
-                )
-                .changed()
-            {
-                changed = true;
-            }
-            if button(ui, "1.0X", ButtonKind::Ghost, true).clicked() {
-                app.preferences.appearance.ui_scale = 1.0;
-                changed = true;
-            }
-        });
-    });
+                    });
+                if ui
+                    .add(
+                        egui::DragValue::new(&mut app.preferences.appearance.ui_scale)
+                            .range(0.75..=2.0)
+                            .speed(0.05)
+                            .max_decimals(2)
+                            .suffix("x"),
+                    )
+                    .changed()
+                {
+                    changed = true;
+                }
+                if button(ui, "1.0X", ButtonKind::Ghost, true).clicked() {
+                    app.preferences.appearance.ui_scale = 1.0;
+                    changed = true;
+                }
+            });
+        },
+    );
 
     ui.add_space(12.0);
     let mut chrome_collapsed = false;

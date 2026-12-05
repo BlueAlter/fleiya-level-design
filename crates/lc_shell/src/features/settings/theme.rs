@@ -7,17 +7,21 @@ use lc_io::ThemePreference;
 use crate::features::editor::shell_app::ShellApp;
 
 /// Converts a serialized [`ThemePreference`] into a [`ThemeChoice`].
+///
+/// The editor exposes one palette with three modes. Legacy palette preferences
+/// from older preference files are folded into the matching Studio mode so a
+/// project never starts with a palette the picker cannot show.
 pub const fn theme_choice_from_pref(pref: ThemePreference) -> ThemeChoice {
     match pref {
         ThemePreference::System => ThemeChoice::System,
-        ThemePreference::Dark => ThemeChoice::Dark,
-        ThemePreference::Light => ThemeChoice::Light,
-        ThemePreference::ProDark => ThemeChoice::ProDark,
-        ThemePreference::ProMedium => ThemeChoice::ProMedium,
-        ThemePreference::ProLight => ThemeChoice::ProLight,
-        ThemePreference::SoftDark => ThemeChoice::SoftDark,
-        ThemePreference::SoftLight => ThemeChoice::SoftLight,
-        ThemePreference::SolarizedDark => ThemeChoice::SolarizedDark,
+        ThemePreference::Dark
+        | ThemePreference::ProDark
+        | ThemePreference::ProMedium
+        | ThemePreference::SoftDark
+        | ThemePreference::SolarizedDark => ThemeChoice::Dark,
+        ThemePreference::Light | ThemePreference::ProLight | ThemePreference::SoftLight => {
+            ThemeChoice::Light
+        }
     }
 }
 
@@ -46,9 +50,9 @@ pub fn theme_menu(ui: &mut Ui, app: &mut ShellApp) {
         ))
         .color(t.muted);
     ui.menu_button(label, |ui| {
-        for choice in ThemeChoice::ALL {
+        for choice in ThemeChoice::MODES {
             if ui
-                .selectable_label(app.theme_choice == choice, choice.label())
+                .selectable_label(app.theme_choice == choice, choice.mode_label())
                 .clicked()
             {
                 app.set_theme(ui.ctx(), choice);
@@ -56,4 +60,42 @@ pub fn theme_menu(ui: &mut Ui, app: &mut ShellApp) {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lc_io::ThemePreference;
+
+    #[test]
+    fn legacy_palettes_fold_into_studio_modes() {
+        assert_eq!(
+            theme_choice_from_pref(ThemePreference::ProDark),
+            ThemeChoice::Dark
+        );
+        assert_eq!(
+            theme_choice_from_pref(ThemePreference::ProMedium),
+            ThemeChoice::Dark
+        );
+        assert_eq!(
+            theme_choice_from_pref(ThemePreference::SoftDark),
+            ThemeChoice::Dark
+        );
+        assert_eq!(
+            theme_choice_from_pref(ThemePreference::SolarizedDark),
+            ThemeChoice::Dark
+        );
+        assert_eq!(
+            theme_choice_from_pref(ThemePreference::ProLight),
+            ThemeChoice::Light
+        );
+        assert_eq!(
+            theme_choice_from_pref(ThemePreference::SoftLight),
+            ThemeChoice::Light
+        );
+        assert_eq!(
+            theme_choice_from_pref(ThemePreference::System),
+            ThemeChoice::System
+        );
+    }
 }
