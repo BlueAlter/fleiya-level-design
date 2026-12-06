@@ -5,7 +5,7 @@ use lc_canvas::icons::Icon;
 use lc_canvas::theme::{self, Tokens};
 use lc_canvas::widgets::{chevron, dock_tab, dock_tab_sized};
 use lc_ui_api::context::EditorCtx;
-use lc_ui_api::view::PanelId;
+use lc_ui_api::view::{PanelId, PanelWorkspaceScope};
 
 use crate::features::editor::dock_layout::{BottomDockState, DockSlotLocation};
 use crate::features::editor::shell_app::ShellApp;
@@ -135,15 +135,21 @@ pub fn render_bottom_dock(app: &mut ShellApp, ui: &mut Ui) -> Option<DockSlotGeo
 
                     for panel_id in panels {
                         let is_selected = active.as_ref() == Some(&panel_id);
-                        let title = app
-                            .registry
-                            .find_panel(&panel_id)
+                        let panel_ref = app.registry.find_panel(&panel_id);
+                        let title = panel_ref
                             .map(|p| p.title())
                             .unwrap_or_else(|| panel_id.as_str());
+                        let can_drag = panel_ref.is_none_or(|p| {
+                            p.can_dragable()
+                                && matches!(
+                                    p.workspace_scope(),
+                                    PanelWorkspaceScope::LevelEditor | PanelWorkspaceScope::Global
+                                )
+                        });
 
                         let btn = dock_tab(ui, title, is_selected && !is_collapsed);
                         tab_rects.push((panel_id.clone(), btn.rect));
-                        if btn.drag_started() {
+                        if can_drag && btn.drag_started() {
                             app.dock_layout.start_drag(panel_id.clone());
                         }
                         if btn.clicked() {
@@ -157,23 +163,25 @@ pub fn render_bottom_dock(app: &mut ShellApp, ui: &mut Ui) -> Option<DockSlotGeo
                             }
                         }
 
-                        // Context menu to move dock
-                        let dock_items = [
-                            MenuItem::action(
-                                DockSlotLocation::Left,
-                                "Move to Left Dock",
-                                Icon::ChevronLeft,
-                            ),
-                            MenuItem::action(
-                                DockSlotLocation::Right,
-                                "Move to Right Dock",
-                                Icon::ChevronRight,
-                            ),
-                        ];
-                        if let Some(target) =
-                            show_context_menu(ui, MenuAnchor::context_menu(&btn), &dock_items)
-                        {
-                            app.dock_layout.move_panel(&panel_id, target);
+                        // Context menu to move dock (only when `can_dragable` + scope match)
+                        if can_drag {
+                            let dock_items = [
+                                MenuItem::action(
+                                    DockSlotLocation::Left,
+                                    "Move to Left Dock",
+                                    Icon::ChevronLeft,
+                                ),
+                                MenuItem::action(
+                                    DockSlotLocation::Right,
+                                    "Move to Right Dock",
+                                    Icon::ChevronRight,
+                                ),
+                            ];
+                            if let Some(target) =
+                                show_context_menu(ui, MenuAnchor::context_menu(&btn), &dock_items)
+                            {
+                                app.dock_layout.move_panel(&panel_id, target);
+                            }
                         }
                     }
                     ui.add_space(8.0);
@@ -270,24 +278,29 @@ pub fn render_dock_slot(
                 ui.spacing_mut().item_spacing.x = 0.0;
                 for panel_id in &panels {
                     let is_selected = active.as_ref() == Some(panel_id);
-                    let title = app
-                        .registry
-                        .find_panel(panel_id)
-                        .or_else(|| {
-                            if panel_id.as_str() == "tileset" {
-                                app.registry.find_panel(&PanelId::new("tile_palette"))
-                            } else if panel_id.as_str() == "tile_palette" {
-                                app.registry.find_panel(&PanelId::new("tileset"))
-                            } else {
-                                None
-                            }
-                        })
+                    let panel_ref = app.registry.find_panel(panel_id).or_else(|| {
+                        if panel_id.as_str() == "tileset" {
+                            app.registry.find_panel(&PanelId::new("tile_palette"))
+                        } else if panel_id.as_str() == "tile_palette" {
+                            app.registry.find_panel(&PanelId::new("tileset"))
+                        } else {
+                            None
+                        }
+                    });
+                    let title = panel_ref
                         .map(|p| p.title())
                         .unwrap_or_else(|| panel_id.as_str());
+                    let can_drag = panel_ref.is_none_or(|p| {
+                        p.can_dragable()
+                            && matches!(
+                                p.workspace_scope(),
+                                PanelWorkspaceScope::LevelEditor | PanelWorkspaceScope::Global
+                            )
+                    });
 
                     let btn = dock_tab_sized(ui, title, is_selected, tab_width);
                     tab_rects.push((panel_id.clone(), btn.rect));
-                    if btn.drag_started() {
+                    if can_drag && btn.drag_started() {
                         app.dock_layout.start_drag(panel_id.clone());
                     }
                     if btn.clicked() {
@@ -304,33 +317,35 @@ pub fn render_dock_slot(
                         }
                     }
 
-                    // Context menu to move panel
-                    let mut dock_items = Vec::new();
-                    if location != DockSlotLocation::Left {
-                        dock_items.push(MenuItem::action(
-                            DockSlotLocation::Left,
-                            "Move to Left Dock",
-                            Icon::ChevronLeft,
-                        ));
-                    }
-                    if location != DockSlotLocation::Right {
-                        dock_items.push(MenuItem::action(
-                            DockSlotLocation::Right,
-                            "Move to Right Dock",
-                            Icon::ChevronRight,
-                        ));
-                    }
-                    if location != DockSlotLocation::Bottom {
-                        dock_items.push(MenuItem::action(
-                            DockSlotLocation::Bottom,
-                            "Move to Bottom Dock",
-                            Icon::ChevronDown,
-                        ));
-                    }
-                    if let Some(target) =
-                        show_context_menu(ui, MenuAnchor::context_menu(&btn), &dock_items)
-                    {
-                        app.dock_layout.move_panel(panel_id, target);
+                    // Context menu to move panel (only when `can_dragable` + scope match)
+                    if can_drag {
+                        let mut dock_items = Vec::new();
+                        if location != DockSlotLocation::Left {
+                            dock_items.push(MenuItem::action(
+                                DockSlotLocation::Left,
+                                "Move to Left Dock",
+                                Icon::ChevronLeft,
+                            ));
+                        }
+                        if location != DockSlotLocation::Right {
+                            dock_items.push(MenuItem::action(
+                                DockSlotLocation::Right,
+                                "Move to Right Dock",
+                                Icon::ChevronRight,
+                            ));
+                        }
+                        if location != DockSlotLocation::Bottom {
+                            dock_items.push(MenuItem::action(
+                                DockSlotLocation::Bottom,
+                                "Move to Bottom Dock",
+                                Icon::ChevronDown,
+                            ));
+                        }
+                        if let Some(target) =
+                            show_context_menu(ui, MenuAnchor::context_menu(&btn), &dock_items)
+                        {
+                            app.dock_layout.move_panel(panel_id, target);
+                        }
                     }
                 }
                 ui.add_space(8.0);

@@ -103,4 +103,3 @@ pub fn render_general_section(
         app.save_preferences();
     }
 }
-

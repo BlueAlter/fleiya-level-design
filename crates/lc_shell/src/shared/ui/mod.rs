@@ -25,6 +25,7 @@ pub mod text_field;
 pub mod tile_bounds;
 pub mod tile_picker;
 pub mod tileset_select;
+pub mod workspace_dock;
 pub mod workspace_metrics;
 
 pub use atlas_canvas::{

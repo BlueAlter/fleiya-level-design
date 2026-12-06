@@ -186,26 +186,26 @@ pub fn render_menu_bar(app: &mut ShellApp, ui: &mut Ui) {
                         corner_radius: egui::CornerRadius::ZERO,
                         ..IconButtonStyle::ghost_danger()
                     };
-                    let paint_idle_outline =
-                        |ui: &Ui, resp: &egui::Response, draw_right: bool| {
-                            if !resp.hovered() && !resp.is_pointer_button_down_on() {
-                                let r = resp.rect;
-                                let stroke = egui::Stroke::new(1.0, t.line);
-                                let painter = ui.painter();
-                                // Top
-                                painter.line_segment([r.left_top(), r.right_top()], stroke);
-                                // Left
-                                painter.line_segment([r.left_top(), r.left_bottom()], stroke);
-                                // Right (only for Close)
-                                if draw_right {
-                                    painter.line_segment([r.right_top(), r.right_bottom()], stroke);
-                                }
+                    let paint_idle_outline = |ui: &Ui, resp: &egui::Response, draw_right: bool| {
+                        if !resp.hovered() && !resp.is_pointer_button_down_on() {
+                            let r = resp.rect;
+                            let stroke = egui::Stroke::new(1.0, t.line);
+                            let painter = ui.painter();
+                            // Top
+                            painter.line_segment([r.left_top(), r.right_top()], stroke);
+                            // Left
+                            painter.line_segment([r.left_top(), r.left_bottom()], stroke);
+                            // Right (only for Close)
+                            if draw_right {
+                                painter.line_segment([r.right_top(), r.right_bottom()], stroke);
                             }
-                        };
+                        }
+                    };
 
                     // Window controls: Close, Windowed (Maximize/Restore), Minimize (1:1 full height)
-                    let close_resp = icon_button(ui, Icon::Close, theme::TOP_BAR_H, close_btn_style)
-                        .on_hover_text("Close");
+                    let close_resp =
+                        icon_button(ui, Icon::Close, theme::TOP_BAR_H, close_btn_style)
+                            .on_hover_text("Close");
                     paint_idle_outline(ui, &close_resp, true);
                     if close_resp.clicked() {
                         ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);

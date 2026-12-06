@@ -56,6 +56,8 @@ pub struct AtlasCanvasState {
     pub show_grid: bool,
     /// Whether initial auto-fit is pending.
     pub needs_initial_fit: bool,
+    /// Suppresses tile hover/click/drag when a floating overlay or popup covers the pointer.
+    pub suppress_pointer: bool,
 }
 
 impl Default for AtlasCanvasState {
@@ -70,6 +72,7 @@ impl Default for AtlasCanvasState {
             last_drag_button: None,
             show_grid: true,
             needs_initial_fit: true,
+            suppress_pointer: false,
         }
     }
 }

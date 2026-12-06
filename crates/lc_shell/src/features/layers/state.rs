@@ -2,16 +2,38 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use egui::Pos2;
+use egui::{Pos2, TextureHandle};
 use lc_core::auto_rules::{AutoLayerRuleDef, AutoLayerRuleGroup, ANY_NON_ZERO_PATTERN};
 use lc_core::grid::Grid;
-use lc_core::id::{AutoRuleGroupId, AutoRuleId, LayerDefId};
+use lc_core::id::{AutoRuleGroupId, AutoRuleId, LayerDefId, TilesetDefId};
 use lc_core::layer::LayerKind;
 use lc_feature_layers::AutoRuleWizardPreset;
 
+use crate::features::editor::dock_layout::{BottomDockState, DockSlotState};
+use crate::shared::ui::atlas_canvas::AtlasCanvasState;
 use crate::shared::ui::drag_list::DragListState;
 use crate::shared::ui::markdown_document::{new_document_cache, DocumentCache};
 use crate::shared::ui::tile_picker::TilePicker;
+use crate::shared::ui::workspace_dock::{WorkspaceDockLayout, WorkspacePanelSpec};
+use lc_ui_api::view::{PanelId, PanelWorkspaceScope};
+
+/// Panel IDs isolated inside `PanelWorkspaceScope::AutoTile`.
+pub const AUTO_PANEL_RULES: &str = "auto_rules";
+pub const AUTO_PANEL_LAYER: &str = "auto_layer";
+pub const AUTO_PANEL_GROUP_PROPS: &str = "auto_group_props";
+pub const AUTO_PANEL_PREVIEW: &str = "auto_preview";
+pub const AUTO_PANEL_RULE_PROPS: &str = "auto_rule_props";
+
+/// Active tile picker session for an Auto-Rule's output tile list.
+#[derive(Clone)]
+pub struct AutoRuleTilePickerState {
+    pub layer_id: LayerDefId,
+    pub group_id: AutoRuleGroupId,
+    pub rule_id: AutoRuleId,
+    /// When `Some(idx)`, replaces tile slot `idx`; when `None`, appends new tile(s).
+    pub replace_index: Option<usize>,
+    pub picker: TilePicker,
+}
 
 /// Active workbench view inside the Center Area of the `AUTO TILE` tab.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -43,16 +65,8 @@ pub enum RightAutoBottomTab {
     Properties,
 }
 
-/// Active modal dialog for a selected auto-rule modifier.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AutoRuleModalKind {
-    Modulo,
-    Perlin,
-    Offsets,
-}
-
 /// Persistent transient state for the Center `AUTO-LAYER RULES ASSISTANT`.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct RulesAssistantState {
     /// Target layer definition receiving the generated group.
     pub layer_id: LayerDefId,
@@ -72,6 +86,12 @@ pub struct RulesAssistantState {
     pub sample_tiles: Vec<u32>,
     /// `4. OPTIONS -> Allow rules to stack` (`!break_on_match`).
     pub allow_stack: bool,
+    /// Interactive pan/zoom canvas state for the Rules Assistant tileset atlas.
+    pub atlas_canvas: AtlasCanvasState,
+    /// Last tileset ID displayed in the assistant atlas (triggers auto-fit on switch).
+    pub atlas_tileset_id: Option<TilesetDefId>,
+    /// Cached neutral repeating background texture for the assistant atlas.
+    pub atlas_page_bg: Option<TextureHandle>,
 }
 
 impl RulesAssistantState {
@@ -87,6 +107,9 @@ impl RulesAssistantState {
             slot_tiles: BTreeMap::new(),
             sample_tiles: vec![0, 1, 2, 3],
             allow_stack: false,
+            atlas_canvas: AtlasCanvasState::new(),
+            atlas_tileset_id: None,
+            atlas_page_bg: None,
         }
     }
 }
@@ -148,8 +171,10 @@ pub struct LayerViewState {
     pub rule_group_drag: DragListState,
     /// Drag reorder state for rules inside the selected group.
     pub rule_drag: DragListState,
-    /// Active tile picker modal for picking rule output tiles `(layer_id, group_id, rule_id, TilePicker)`.
-    pub auto_tile_picker: Option<(LayerDefId, AutoRuleGroupId, AutoRuleId, TilePicker)>,
+    /// Active tile picker modal for picking/overriding rule output tiles.
+    pub auto_tile_picker: Option<AutoRuleTilePickerState>,
+    /// Scoped dock layout governing draggable panels inside the `AUTO TILE` workspace.
+    pub auto_dock_layout: WorkspaceDockLayout,
     /// Whether the `[x] Render` toggle renders auto-tiled output in Live Sandbox.
     pub show_render_preview: bool,
     /// Whether the green `Enable help` strip is expanded in the Rule Pattern Editor.
@@ -166,8 +191,6 @@ pub struct LayerViewState {
     pub right_auto_top_tab: RightAutoTopTab,
     /// Active tab in the bottom-right Auto-Tile panel.
     pub right_auto_bottom_tab: RightAutoBottomTab,
-    /// Active modal dialog for Modulo / Perlin noise editing.
-    pub active_rule_modal: Option<(AutoRuleGroupId, AutoRuleId, AutoRuleModalKind)>,
     /// Currently active tileset ID in the `AUTO TILE` tab (for multi-tileset layers).
     pub active_auto_tileset_id: Option<lc_core::id::TilesetDefId>,
     /// Layer ID whose `Select Tilesets` modal dialog is currently open.
@@ -236,6 +259,7 @@ impl Default for LayerViewState {
             rule_group_drag: DragListState::new(),
             rule_drag: DragListState::new(),
             auto_tile_picker: None,
+            auto_dock_layout: default_auto_dock_layout(),
             show_render_preview: true,
             show_rule_help: false,
             sandbox_grid,
@@ -244,7 +268,6 @@ impl Default for LayerViewState {
             sandbox_paint_value: 1,
             right_auto_top_tab: RightAutoTopTab::AutoLayer,
             right_auto_bottom_tab: RightAutoBottomTab::Preview,
-            active_rule_modal: None,
             active_auto_tileset_id: None,
             multi_tileset_modal: None,
             multi_tileset_search: String::new(),
@@ -282,4 +305,63 @@ impl LayerViewState {
             self.center_auto_mode = CenterAutoMode::RuleEditor;
         }
     }
+}
+
+/// Builds the default [`WorkspaceDockLayout`] strictly scoped to [`PanelWorkspaceScope::AutoTile`].
+pub fn default_auto_dock_layout() -> WorkspaceDockLayout {
+    let specs = vec![
+        WorkspacePanelSpec::new(
+            AUTO_PANEL_RULES,
+            "AUTO RULES",
+            PanelWorkspaceScope::AutoTile,
+            true,
+        ),
+        WorkspacePanelSpec::new(
+            AUTO_PANEL_LAYER,
+            "Auto Layer",
+            PanelWorkspaceScope::AutoTile,
+            true,
+        ),
+        WorkspacePanelSpec::new(
+            AUTO_PANEL_GROUP_PROPS,
+            "Group Properties",
+            PanelWorkspaceScope::AutoTile,
+            true,
+        ),
+        WorkspacePanelSpec::new(
+            AUTO_PANEL_PREVIEW,
+            "Preview",
+            PanelWorkspaceScope::AutoTile,
+            true,
+        ),
+        WorkspacePanelSpec::new(
+            AUTO_PANEL_RULE_PROPS,
+            "Properties",
+            PanelWorkspaceScope::AutoTile,
+            true,
+        ),
+    ];
+    WorkspaceDockLayout::new(
+        PanelWorkspaceScope::AutoTile,
+        specs,
+        DockSlotState::new(
+            vec![PanelId::new(AUTO_PANEL_RULES)],
+            Some(PanelId::new(AUTO_PANEL_RULES)),
+        ),
+        DockSlotState::new(
+            vec![
+                PanelId::new(AUTO_PANEL_LAYER),
+                PanelId::new(AUTO_PANEL_GROUP_PROPS),
+            ],
+            Some(PanelId::new(AUTO_PANEL_LAYER)),
+        ),
+        DockSlotState::new(
+            vec![
+                PanelId::new(AUTO_PANEL_PREVIEW),
+                PanelId::new(AUTO_PANEL_RULE_PROPS),
+            ],
+            Some(PanelId::new(AUTO_PANEL_PREVIEW)),
+        ),
+        BottomDockState::new(Vec::new(), None),
+    )
 }

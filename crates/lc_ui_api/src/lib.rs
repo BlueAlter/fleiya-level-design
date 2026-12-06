@@ -29,5 +29,5 @@ pub use inspector::InspectorSection;
 pub use registry::{DocumentFactory, Registry};
 pub use selection::Selection;
 pub use session::{SessionState, TileSelection};
-pub use view::{DocumentView, PanelId, PanelView, ViewState};
+pub use view::{DocumentView, PanelId, PanelView, PanelWorkspaceScope, ViewState};
 pub use viewport::{Viewport, DEFAULT_MAX_ZOOM, DEFAULT_MIN_ZOOM};

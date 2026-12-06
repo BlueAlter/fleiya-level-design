@@ -15,11 +15,36 @@ pub use view::{
 };
 
 use egui::{
-    vec2, CursorIcon, Key, Modifiers, PointerButton, Response, Sense, TextureHandle, Ui, Vec2,
+    vec2, ColorImage, CursorIcon, Key, Modifiers, PointerButton, Response, Sense, TextureHandle,
+    TextureOptions, Ui, Vec2,
 };
 use lc_canvas::theme::Tokens;
 
 use super::tile_bounds::{TileGrid, TileRect};
+
+/// Embedded neutral repeating background pattern for atlas pages.
+pub const PAGE_BG_BYTES: &[u8] =
+    include_bytes!("../../../../../../assets/Bg/tileset_picker_bg_netral.png");
+
+/// Lazily decodes and caches the neutral repeating page background texture.
+pub fn load_page_background(
+    ctx: &egui::Context,
+    cache: &mut Option<TextureHandle>,
+) -> Option<TextureHandle> {
+    if let Some(handle) = cache {
+        return Some(handle.clone());
+    }
+    let img = image::load_from_memory(PAGE_BG_BYTES).ok()?.to_rgba8();
+    let (w, h) = img.dimensions();
+    let color_image = ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &img.into_raw());
+    let handle = ctx.load_texture(
+        "atlas_canvas_page_bg",
+        color_image,
+        TextureOptions::NEAREST_REPEAT,
+    );
+    *cache = Some(handle.clone());
+    Some(handle)
+}
 
 /// Renders the interactive atlas canvas with pan, zoom, grid, overlays, and selection.
 #[allow(clippy::too_many_arguments)]
@@ -49,7 +74,7 @@ pub fn render_atlas_canvas(
 
     let mut hovered_c_r = None;
 
-    if ui.is_enabled() {
+    if ui.is_enabled() && !state.suppress_pointer {
         // 2. Navigation: Fit on double-click or F / Home key
         let double_clicked = response.double_clicked();
         let fit_key = ui.ctx().input_mut(|i| {
@@ -305,6 +330,8 @@ pub fn render_atlas_canvas(
                 }
             }
         }
+    } else if state.suppress_pointer {
+        state.hovered_tile = None;
     }
 
     // 6. Paint all visual layers

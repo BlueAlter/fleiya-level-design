@@ -18,18 +18,9 @@ use lc_core::id::TilesetDefId;
 
 use super::tile_bounds::{TileGrid, TileRect};
 
-/// Neutral, seamlessly repeating background drawn behind the tileset page.
-///
-/// Embedded so the page is never transparent, even when the tileset image has
-/// alpha pixels or the process working directory is not the repository root.
-const PAGE_BG_BYTES: &[u8] =
-    include_bytes!("../../../../../assets/Bg/tileset_picker_bg_netral.png");
-
-/// Page-space edge length of one repetition of the page background pattern.
-///
-/// Expressed in tileset (page) pixels, so on screen one cell measures
 pub use super::atlas_canvas::{
-    page_bg_uv, render_atlas_canvas, AtlasCanvasState, AtlasEvent, PickerView, PAGE_BG_CELL,
+    load_page_background, page_bg_uv, render_atlas_canvas, AtlasCanvasState, AtlasEvent,
+    PickerView, PAGE_BG_BYTES, PAGE_BG_CELL,
 };
 
 /// Event emitted by the [`TilePicker`] component after user interaction.
@@ -148,8 +139,12 @@ pub struct TilePicker {
     pub last_drag_button: Option<PointerButton>,
     /// Active live selection during a drag.
     pub live_drag_rect: Option<TileRect>,
-    /// Optional list of tilesets `(id, name)` available for switching via a ComboBox.
+    /// Optional list of layer-bound tilesets `(id, name)` available for switching via a ComboBox.
     pub available_tilesets: Vec<(TilesetDefId, String)>,
+    /// Optional list of remaining project tilesets `(id, name)` shown below layer tilesets.
+    pub project_tilesets: Vec<(TilesetDefId, String)>,
+    /// Last rendered screen rect of the floating top-left tileset ComboBox.
+    floating_combo_rect: Option<Rect>,
 }
 
 impl Default for TilePicker {
@@ -172,6 +167,8 @@ impl Default for TilePicker {
             last_drag_button: None,
             live_drag_rect: None,
             available_tilesets: Vec::new(),
+            project_tilesets: Vec::new(),
+            floating_combo_rect: None,
         }
     }
 }
@@ -254,6 +251,7 @@ impl TilePicker {
         self.is_right_dragging = false;
         self.last_drag_button = None;
         self.live_drag_rect = None;
+        self.floating_combo_rect = None;
     }
 
     /// Returns `true` if the modal is currently open.
@@ -380,41 +378,6 @@ impl TilePicker {
                         ui.set_min_size(popup_size);
                         ui.set_max_size(popup_size);
 
-                        if self.available_tilesets.len() > 1 {
-                            Frame::new()
-                                .fill(t.sunken)
-                                .inner_margin(Margin::symmetric(8, 4))
-                                .show(ui, |ui| {
-                                    ui.horizontal(|ui| {
-                                        ui.label(
-                                            RichText::new("Tileset:").size(11.0).color(t.muted),
-                                        );
-                                        let current_name = self
-                                            .tileset_id
-                                            .and_then(|id| {
-                                                self.available_tilesets
-                                                    .iter()
-                                                    .find(|(tid, _)| *tid == id)
-                                                    .map(|(_, n)| n.as_str())
-                                            })
-                                            .unwrap_or("Select Tileset");
-                                        egui::ComboBox::from_id_salt("tile_picker_tileset_combo")
-                                            .selected_text(current_name)
-                                            .width(220.0)
-                                            .show_ui(ui, |ui| {
-                                                for (tid, name) in &self.available_tilesets {
-                                                    let sel = self.tileset_id == Some(*tid);
-                                                    if ui.selectable_label(sel, name).clicked() {
-                                                        self.tileset_id = Some(*tid);
-                                                        self.needs_initial_fit = true;
-                                                        self.selected_tile_rect = None;
-                                                    }
-                                                }
-                                            });
-                                    });
-                                });
-                        }
-
                         if tileset.is_empty() {
                             self.render_empty_state(ui, &t, &mut event);
                         } else {
@@ -422,6 +385,8 @@ impl TilePicker {
                         }
                     });
             });
+
+        self.render_floating_tileset_combo(ctx, &t, popup_rect);
 
         if event != TilePickerEvent::None && event != TilePickerEvent::Closed {
             self.is_open = false;
@@ -538,6 +503,16 @@ impl TilePicker {
         let rows = (eff_h + spacing).checked_div(stride_y).unwrap_or(0);
         let grid = TileGrid::new(tile_w, tile_h, spacing, padding, cols, rows);
 
+        let suppress_pointer = egui::Popup::is_any_open(ui.ctx())
+            || self.floating_combo_rect.is_some_and(|r| {
+                ui.ctx().input(|i| {
+                    i.pointer
+                        .interact_pos()
+                        .or_else(|| i.pointer.hover_pos())
+                        .is_some_and(|p| r.contains(p))
+                })
+            });
+
         let mut canvas_state = AtlasCanvasState {
             view: self.view,
             hovered_tile: self.hovered_tile,
@@ -548,6 +523,7 @@ impl TilePicker {
             last_drag_button: self.last_drag_button,
             show_grid: self.show_grid,
             needs_initial_fit: self.needs_initial_fit,
+            suppress_pointer,
         };
 
         let bg_handle = self.page_background(ui.ctx());
@@ -616,28 +592,96 @@ impl TilePicker {
         glam::UVec2::new(16, 16)
     }
 
+    /// Renders the floating top-left tileset ComboBox when multiple tilesets are available.
+    fn render_floating_tileset_combo(&mut self, ctx: &egui::Context, t: &Tokens, popup_rect: Rect) {
+        let other_project: Vec<(TilesetDefId, String)> = self
+            .project_tilesets
+            .iter()
+            .filter(|(id, _)| !self.available_tilesets.iter().any(|(aid, _)| aid == id))
+            .cloned()
+            .collect();
+        let total = self.available_tilesets.len() + other_project.len();
+        if total == 0 {
+            self.floating_combo_rect = None;
+            return;
+        }
+
+        let current_name = self
+            .tileset_id
+            .and_then(|id| {
+                self.available_tilesets
+                    .iter()
+                    .chain(other_project.iter())
+                    .find(|(tid, _)| *tid == id)
+                    .map(|(_, n)| n.as_str())
+            })
+            .unwrap_or("Select Tileset");
+
+        let area_pos = Pos2::new(popup_rect.min.x + 12.0, popup_rect.min.y + 12.0);
+        let area_resp = egui::Area::new(Id::new("tile_picker_floating_tileset_combo"))
+            .order(Order::Foreground)
+            .fixed_pos(area_pos)
+            .show(ctx, |ui| {
+                Frame::new()
+                    .fill(Color32::from_black_alpha(220))
+                    .stroke(Stroke::new(1.0, t.line_strong))
+                    .corner_radius(CornerRadius::ZERO)
+                    .inner_margin(Margin::symmetric(6, 4))
+                    .show(ui, |ui| {
+                        egui::ComboBox::from_id_salt("tile_picker_tileset_combo")
+                            .selected_text(current_name)
+                            .width(190.0)
+                            .truncate()
+                            .show_ui(ui, |ui| {
+                                if !self.available_tilesets.is_empty() {
+                                    ui.label(
+                                        RichText::new("LAYER TILESETS")
+                                            .size(10.0)
+                                            .strong()
+                                            .color(t.accent_ink),
+                                    );
+                                    for (tid, name) in &self.available_tilesets {
+                                        let sel = self.tileset_id == Some(*tid);
+                                        if ui.selectable_label(sel, name).clicked() {
+                                            self.tileset_id = Some(*tid);
+                                            self.needs_initial_fit = true;
+                                            self.selected_tile_rect = None;
+                                        }
+                                    }
+                                }
+                                if !self.available_tilesets.is_empty() && !other_project.is_empty()
+                                {
+                                    ui.separator();
+                                }
+                                if !other_project.is_empty() {
+                                    ui.label(
+                                        RichText::new("PROJECT TILESETS")
+                                            .size(10.0)
+                                            .strong()
+                                            .color(t.muted),
+                                    );
+                                    for (tid, name) in &other_project {
+                                        let sel = self.tileset_id == Some(*tid);
+                                        if ui.selectable_label(sel, name).clicked() {
+                                            self.tileset_id = Some(*tid);
+                                            self.needs_initial_fit = true;
+                                            self.selected_tile_rect = None;
+                                        }
+                                    }
+                                }
+                            });
+                    });
+            });
+        ctx.move_to_top(area_resp.response.layer_id);
+        self.floating_combo_rect = Some(area_resp.response.rect);
+    }
+
     /// Loads (once) and returns the embedded neutral page background texture.
     ///
     /// The texture repeats via [`TextureOptions::NEAREST_REPEAT`], so a single
     /// image quad can tile it across the whole tileset page.
     fn page_background(&mut self, ctx: &egui::Context) -> Option<TextureHandle> {
-        if let Some(handle) = &self.page_bg {
-            return Some(handle.clone());
-        }
-
-        let img = image::load_from_memory(PAGE_BG_BYTES).ok()?.to_rgba8();
-        let (w, h) = img.dimensions();
-        let size = [w as usize, h as usize];
-        let pixels = img.into_raw();
-        let color_image = ColorImage::from_rgba_unmultiplied(size, &pixels);
-
-        let handle = ctx.load_texture(
-            "tile_picker_page_bg",
-            color_image,
-            TextureOptions::NEAREST_REPEAT,
-        );
-        self.page_bg = Some(handle.clone());
-        Some(handle)
+        load_page_background(ctx, &mut self.page_bg)
     }
 
     /// Loads or fetches a cached TextureHandle for the specified tileset.

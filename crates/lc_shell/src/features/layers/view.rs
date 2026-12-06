@@ -6,9 +6,8 @@ use lc_core::defs::LayerDef;
 use lc_core::layer::LayerKind;
 
 use super::attributes_card::render_general_layer_settings;
-use super::auto_tile_tab::{
-    render_auto_tile_left_panel, render_auto_tile_right_panel, render_auto_tile_tab,
-};
+use super::auto_tile_dock::render_auto_tile_workspace_docks;
+use super::auto_tile_tab::render_auto_tile_tab;
 use super::i18n::{self, keys};
 use super::int_grid_editor::render_intgrid_settings_section;
 use super::left_panel::{layer_kind_label, render_left_panel};
@@ -71,11 +70,13 @@ pub fn render_layer_view(app: &mut ShellApp, ui: &mut Ui) {
         .selected_layer_id
         .and_then(|id| app.project.defs.layer(id).cloned());
 
+    let mut auto_dock_geometry = None;
     if state.active_sub_tab == AUTO_TILE_SUB_TAB {
         if let Some(ref def) = active_def {
             app.layer_view_state = state.clone();
-            render_auto_tile_left_panel(app, ui, &t, &mut state, def);
-            render_auto_tile_right_panel(app, ui, &t, &mut state, def);
+            auto_dock_geometry = Some(render_auto_tile_workspace_docks(
+                app, ui, &t, &mut state, def,
+            ));
             app.layer_view_state = state;
             app.process_commands_and_events();
             state = std::mem::take(&mut app.layer_view_state);
@@ -123,6 +124,14 @@ pub fn render_layer_view(app: &mut ShellApp, ui: &mut Ui) {
 
     if modal_open {
         super::attributes_card::render_multi_tileset_modal(app, ui, &t, &mut state);
+    }
+
+    if let Some(ref geom) = auto_dock_geometry {
+        crate::shared::ui::workspace_dock::handle_scoped_drag_and_drop(
+            ui,
+            &mut state.auto_dock_layout,
+            geom,
+        );
     }
 
     app.layer_view_state = state;
@@ -232,40 +241,40 @@ fn render_detail_area(
                         );
                     }
 
-        if state.active_sub_tab == DOCUMENT_SUB_TAB {
-            ui.add_space(12.0 - 15.0);
-            render_document_page(
-                ui,
-                t,
-                &state.doc_cache,
-                &mut state.doc_scroll,
-                "layer_document_scroll",
-                doc("layer", "overview"),
-            );
-            return;
-        }
+                    if state.active_sub_tab == DOCUMENT_SUB_TAB {
+                        ui.add_space(12.0 - 15.0);
+                        render_document_page(
+                            ui,
+                            t,
+                            &state.doc_cache,
+                            &mut state.doc_scroll,
+                            "layer_document_scroll",
+                            doc("layer", "overview"),
+                        );
+                        return;
+                    }
 
-        if state.active_sub_tab == AUTO_TILE_SUB_TAB {
-            render_auto_tile_tab(app, ui, t, state, def);
-            return;
-        }
+                    if state.active_sub_tab == AUTO_TILE_SUB_TAB {
+                        render_auto_tile_tab(app, ui, t, state, def);
+                        return;
+                    }
 
-        ScrollArea::vertical()
-            .id_salt(("layer_detail_scroll", def.id))
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                render_general_layer_settings(app, ui, t, state, def);
-                ui.add_space(10.0);
-                render_display_options_section(app, ui, t, state, def);
-                ui.add_space(10.0);
-                if def.kind == LayerKind::IntGrid {
-                    render_intgrid_settings_section(app, ui, t, state, def);
-                } else {
-                    render_type_specific_section(app, ui, t, state, def);
-                }
-                ui.add_space(16.0);
-            });
+                    ScrollArea::vertical()
+                        .id_salt(("layer_detail_scroll", def.id))
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            render_general_layer_settings(app, ui, t, state, def);
+                            ui.add_space(10.0);
+                            render_display_options_section(app, ui, t, state, def);
+                            ui.add_space(10.0);
+                            if def.kind == LayerKind::IntGrid {
+                                render_intgrid_settings_section(app, ui, t, state, def);
+                            } else {
+                                render_type_specific_section(app, ui, t, state, def);
+                            }
+                            ui.add_space(16.0);
+                        });
                 });
         });
 }

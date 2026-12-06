@@ -366,3 +366,184 @@ fn test_tile_picker_multi_select_right_drag_and_cancel() {
     assert!(!picker.is_right_dragging);
     assert!(picker.is_open());
 }
+
+fn collect_texts(shapes: &[egui::epaint::ClippedShape]) -> Vec<(String, Rect)> {
+    fn walk(shape: &egui::Shape, out: &mut Vec<(String, Rect)>) {
+        match shape {
+            egui::Shape::Text(t) => {
+                out.push((
+                    t.galley.text().to_string(),
+                    t.galley.rect.translate(t.pos.to_vec2()),
+                ));
+            }
+            egui::Shape::Vec(v) => {
+                for child in v {
+                    walk(child, out);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for cs in shapes {
+        walk(&cs.shape, &mut out);
+    }
+    out
+}
+
+#[test]
+fn test_tile_picker_floating_combo_renders_top_left_and_switches_without_picking_tile() {
+    let ctx = Context::default();
+    lc_canvas::theme::install_fonts(&ctx);
+    lc_canvas::theme::apply(&ctx, lc_canvas::theme::ThemeChoice::Dark);
+    let mut picker = TilePicker::new();
+    picker.available_tilesets = vec![(TilesetDefId(1), "DungeonTiles".to_string())];
+    picker.project_tilesets = vec![(TilesetDefId(2), "Overworld".to_string())];
+
+    let def = TilesetDef {
+        id: TilesetDefId(1),
+        name: "DungeonTiles".to_string(),
+        path: "examples/sample_project/assets/tilesets/dungeon.png".to_string(),
+        tile_size: glam::UVec2::new(16, 16),
+        spacing: 0,
+        padding: 0,
+        tags: Vec::new(),
+        marking: TileMarking::EMPTY,
+        custom_data: Default::default(),
+        animations: Default::default(),
+        collisions: Default::default(),
+    };
+    let data = TilesetData::from(&def);
+    let screen = Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 800.0));
+    let popup_min = Pos2::new((1280.0 - 1024.0) / 2.0, (800.0 - 640.0) / 2.0);
+    picker.open(None, Some(TilesetDefId(1)), None);
+
+    // Frame 1: Area initial sizing pass + fit
+    let mut out0 = ctx.run_ui(
+        RawInput {
+            screen_rect: Some(screen),
+            ..Default::default()
+        },
+        |ctx| {
+            let ev = picker.show(ctx, &data, None);
+            assert_eq!(ev, TilePickerEvent::None);
+        },
+    );
+    out0.textures_delta.clear();
+
+    // Frame 2: rendered output includes floating ComboBox at top-left
+    let mut out1 = ctx.run_ui(
+        RawInput {
+            screen_rect: Some(screen),
+            ..Default::default()
+        },
+        |ctx| {
+            let ev = picker.show(ctx, &data, None);
+            assert_eq!(ev, TilePickerEvent::None);
+        },
+    );
+    out1.textures_delta.clear();
+    let texts1 = collect_texts(&out1.shapes);
+    let combo_label_rect = texts1
+        .iter()
+        .find_map(|(txt, r)| (txt == "DungeonTiles").then_some(*r))
+        .unwrap_or_else(|| {
+            panic!("Floating top-left tileset ComboBox must render; texts={texts1:?}")
+        });
+
+    assert!(
+        combo_label_rect.min.x >= popup_min.x
+            && combo_label_rect.max.x < popup_min.x + 300.0
+            && combo_label_rect.min.y >= popup_min.y
+            && combo_label_rect.max.y < popup_min.y + 60.0,
+        "ComboBox must float in top-left corner of popup, got {:?}",
+        combo_label_rect
+    );
+
+    // Click the floating ComboBox trigger to open the dropdown; must NOT select a tile underneath.
+    let click_pos = combo_label_rect.center();
+    let mut out2 = ctx.run_ui(
+        RawInput {
+            screen_rect: Some(screen),
+            events: vec![
+                egui::Event::PointerMoved(click_pos),
+                egui::Event::PointerButton {
+                    pos: click_pos,
+                    button: PointerButton::Primary,
+                    pressed: true,
+                    modifiers: Modifiers::NONE,
+                },
+                egui::Event::PointerButton {
+                    pos: click_pos,
+                    button: PointerButton::Primary,
+                    pressed: false,
+                    modifiers: Modifiers::NONE,
+                },
+            ],
+            ..Default::default()
+        },
+        |ctx| {
+            let ev = picker.show(ctx, &data, None);
+            assert_eq!(
+                ev,
+                TilePickerEvent::None,
+                "Clicking floating ComboBox must not select a tile"
+            );
+        },
+    );
+    out2.textures_delta.clear();
+    // Run one frame for the newly opened ComboBox popup Area sizing pass to paint
+    let mut out2_painted = ctx.run_ui(
+        RawInput {
+            screen_rect: Some(screen),
+            ..Default::default()
+        },
+        |ctx| {
+            let ev = picker.show(ctx, &data, None);
+            assert_eq!(ev, TilePickerEvent::None);
+        },
+    );
+    out2_painted.textures_delta.clear();
+    let texts2 = collect_texts(&out2_painted.shapes);
+    let overworld_rect = texts2
+        .iter()
+        .find_map(|(txt, r)| (txt == "Overworld").then_some(*r))
+        .unwrap_or_else(|| {
+            panic!("Dropdown must show Overworld under project tilesets; texts={texts2:?}")
+        });
+
+    assert!(texts2.iter().any(|(t, _)| t == "LAYER TILESETS"));
+    assert!(texts2.iter().any(|(t, _)| t == "PROJECT TILESETS"));
+
+    // Click Overworld option to switch tileset
+    let opt_pos = overworld_rect.center();
+    let mut out3 = ctx.run_ui(
+        RawInput {
+            screen_rect: Some(screen),
+            events: vec![
+                egui::Event::PointerMoved(opt_pos),
+                egui::Event::PointerButton {
+                    pos: opt_pos,
+                    button: PointerButton::Primary,
+                    pressed: true,
+                    modifiers: Modifiers::NONE,
+                },
+                egui::Event::PointerButton {
+                    pos: opt_pos,
+                    button: PointerButton::Primary,
+                    pressed: false,
+                    modifiers: Modifiers::NONE,
+                },
+            ],
+            ..Default::default()
+        },
+        |ctx| {
+            let ev = picker.show(ctx, &data, None);
+            assert_eq!(ev, TilePickerEvent::None);
+        },
+    );
+    out3.textures_delta.clear();
+    assert_eq!(picker.tileset_id, Some(TilesetDefId(2)));
+    assert!(picker.needs_initial_fit);
+    assert!(picker.is_open());
+}

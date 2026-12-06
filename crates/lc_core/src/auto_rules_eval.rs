@@ -262,10 +262,10 @@ fn emit_tile_rect(
             lo + (h % span) as i32
         }
     };
-    let offset_x =
-        rule.tile_x_offset + rand_in_range(rule.tile_random_x_min, rule.tile_random_x_max, 0x0FF5_0001);
-    let offset_y =
-        rule.tile_y_offset + rand_in_range(rule.tile_random_y_min, rule.tile_random_y_max, 0x0FF5_0002);
+    let offset_x = rule.tile_x_offset
+        + rand_in_range(rule.tile_random_x_min, rule.tile_random_x_max, 0x0FF5_0001);
+    let offset_y = rule.tile_y_offset
+        + rand_in_range(rule.tile_random_y_min, rule.tile_random_y_max, 0x0FF5_0002);
 
     match rule.tile_mode {
         AutoRuleTileMode::Single => {

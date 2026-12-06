@@ -1,11 +1,14 @@
 //! Layer Definitions workspace and floating editor compatibility window.
 
 pub mod attributes_card;
+pub mod auto_tile_dock;
 pub mod auto_tile_groups_col;
 pub mod auto_tile_modifiers;
 pub mod auto_tile_pattern_col;
 pub mod auto_tile_rule_card;
+pub mod auto_tile_rule_props;
 pub mod auto_tile_tab;
+pub mod group_context_menu;
 pub mod i18n;
 pub mod int_grid_editor;
 pub mod left_panel;

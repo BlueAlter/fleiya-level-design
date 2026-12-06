@@ -216,35 +216,35 @@ fn render_detail_area(
                         );
                     }
 
-        if state.active_sub_tab == DOCUMENT_SUB_TAB {
-            ui.add_space(12.0 - 15.0);
-            render_document_page(
-                ui,
-                t,
-                &state.doc_cache,
-                &mut state.doc_scroll,
-                "entity_document_scroll",
-                doc("entity", "overview"),
-            );
-            return;
-        }
+                    if state.active_sub_tab == DOCUMENT_SUB_TAB {
+                        ui.add_space(12.0 - 15.0);
+                        render_document_page(
+                            ui,
+                            t,
+                            &state.doc_cache,
+                            &mut state.doc_scroll,
+                            "entity_document_scroll",
+                            doc("entity", "overview"),
+                        );
+                        return;
+                    }
 
-        let center_w = ui.available_width().max(240.0);
-        let app_height = content_rect.height();
+                    let center_w = ui.available_width().max(240.0);
+                    let app_height = content_rect.height();
 
-        ScrollArea::vertical()
-            .id_salt(("entity_detail_scroll", def.id))
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                ui.set_width(center_w);
-                ui.set_max_width(center_w);
-                render_entity_identifier_bar(app, ui, t, def);
-                ui.add_space(10.0);
-                render_entity_attributes(app, ui, t, state, def);
-                ui.add_space(10.0);
-                render_entity_fields_section(app, ui, t, state, def, app_height);
-                ui.add_space(16.0);
-            });
+                    ScrollArea::vertical()
+                        .id_salt(("entity_detail_scroll", def.id))
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| {
+                            ui.set_width(center_w);
+                            ui.set_max_width(center_w);
+                            render_entity_identifier_bar(app, ui, t, def);
+                            ui.add_space(10.0);
+                            render_entity_attributes(app, ui, t, state, def);
+                            ui.add_space(10.0);
+                            render_entity_fields_section(app, ui, t, state, def, app_height);
+                            ui.add_space(16.0);
+                        });
                 });
         });
 }

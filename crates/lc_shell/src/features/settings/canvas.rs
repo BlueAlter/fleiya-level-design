@@ -99,4 +99,3 @@ pub fn render_canvas_section(app: &mut ShellApp, ui: &mut Ui, t: &Tokens) {
         app.save_preferences();
     }
 }
-

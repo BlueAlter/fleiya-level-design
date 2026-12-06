@@ -2,11 +2,12 @@
 //! Displays IntGrid value pickers + Auto-Rendered Tiles slot template grids on the left,
 //! and an interactive Tileset Atlas picker occupying the wide Center canvas on the right.
 
+use std::collections::HashSet;
+
 use egui::{
-    pos2, vec2, Button, Color32, ComboBox, CornerRadius, Frame, Margin, RichText, ScrollArea,
-    Sense, Stroke, StrokeKind, TextureHandle, Ui,
+    pos2, vec2, Button, Color32, ComboBox, CornerRadius, Frame, Margin, PointerButton, Rect,
+    RichText, Sense, Stroke, StrokeKind, TextureHandle, Ui,
 };
-use lc_canvas::grid::draw_checkerboard;
 use lc_canvas::theme::Tokens;
 use lc_core::defs::{IntGridValueDef, LayerDef, TilesetDef};
 use lc_core::id::AutoRuleGroupId;
@@ -14,12 +15,16 @@ use lc_feature_layers::{
     build_wizard_group, ApplyAutoRuleWizardCommand, AutoRuleWizardPreset, AutoRuleWizardSpec,
     AUTOTILE_ASSISTANT_SLOTS,
 };
+use lc_feature_tileset::compute_tileset_grid;
 
 use super::rule_pattern_widget::draw_tile_in_rect;
 use super::state::{CenterAutoMode, LayerViewState};
 use crate::features::editor::shell_app::ShellApp;
+use crate::shared::ui::atlas_canvas::{
+    load_page_background, render_atlas_canvas, AtlasEvent, TileOverlayCallback,
+};
 use crate::shared::ui::checkbox::styled_checkbox;
-use crate::shared::ui::section_container::SectionContainer;
+use crate::shared::ui::tile_bounds::TileGrid;
 use crate::shared::ui::workspace_metrics::CONTROL_HEIGHT_COMPACT;
 
 /// Renders the `AUTO-LAYER RULES ASSISTANT` inside the Center Area (`CenterAutoMode::RulesAssistant`).
@@ -39,66 +44,56 @@ pub fn render_center_rules_assistant(
         state.assistant.layer_id = def.id;
     }
 
-    let mut dummy = false;
-    SectionContainer::new("AUTO-LAYER RULES ASSISTANT")
-        .use_toggle_collapse(false)
-        .show(
-            ui,
-            t,
-            &mut dummy,
-            |_| {},
-            |ui| {
-                let total_w = ui.available_width();
-                let left_w = 278.0f32.min((total_w * 0.44).max(240.0));
-                let gap = 12.0;
-                let atlas_w = (total_w - left_w - gap).max(220.0);
+    let total_w = ui.available_width().max(480.0);
+    let total_h = ui.available_height().max(240.0);
+    ui.set_max_size(vec2(total_w, total_h));
+    let left_w = 278.0f32.min((total_w * 0.44).max(220.0));
+    let gap = 12.0;
+    let atlas_w = (total_w - left_w - gap).max(200.0);
 
-                ui.horizontal_top(|ui| {
-                    ui.spacing_mut().item_spacing.x = 0.0;
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
 
-                    // Left Assistant Form (1. INTGRID VALUES, 2. GROUP NAME, 3. AUTO-RENDERED TILES, 4. OPTIONS)
-                    ui.allocate_ui_with_layout(
-                        vec2(left_w, ui.available_height().max(420.0)),
-                        egui::Layout::top_down(egui::Align::Min),
-                        |ui| {
-                            ui.set_width(left_w);
-                            ui.set_max_width(left_w);
-                            render_assistant_left_form(
-                                app,
-                                ui,
-                                t,
-                                state,
-                                def,
-                                source_values,
-                                tileset,
-                                tileset_tex,
-                                interactive,
-                            );
-                        },
-                    );
-
-                    ui.add_space(gap);
-
-                    // Right Wide Tileset Atlas Viewer
-                    ui.allocate_ui_with_layout(
-                        vec2(atlas_w, ui.available_height().max(420.0)),
-                        egui::Layout::top_down(egui::Align::Min),
-                        |ui| {
-                            ui.set_width(atlas_w);
-                            ui.set_max_width(atlas_w);
-                            render_assistant_tileset_atlas(
-                                ui,
-                                t,
-                                state,
-                                tileset,
-                                tileset_tex,
-                                interactive,
-                            );
-                        },
+        // Left Assistant Form (locked fixed bounds + internal vertical scroll so it never stretches the dialog)
+        crate::shared::ui::split_panel::lock_fixed_bounds(ui, vec2(left_w, total_h), |ui| {
+            let mut scroll = egui::style::ScrollStyle::thin();
+            scroll.floating_allocated_width = 0.0;
+            ui.style_mut().spacing.scroll = scroll;
+            egui::ScrollArea::vertical()
+                .id_salt(("asst_left_scroll", def.id))
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    ui.set_max_width((left_w - 6.0).max(160.0));
+                    render_assistant_left_form(
+                        app,
+                        ui,
+                        t,
+                        state,
+                        def,
+                        source_values,
+                        tileset,
+                        tileset_tex,
+                        interactive,
                     );
                 });
-            },
-        );
+        });
+
+        ui.add_space(gap);
+
+        // Right Wide Tileset Atlas Viewer (locked fixed bounds)
+        crate::shared::ui::split_panel::lock_fixed_bounds(ui, vec2(atlas_w, total_h), |ui| {
+            render_assistant_tileset_atlas(
+                app,
+                ui,
+                t,
+                state,
+                def,
+                tileset,
+                tileset_tex,
+                interactive,
+            );
+        });
+    });
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -137,6 +132,7 @@ fn render_assistant_left_form(
     ComboBox::from_id_salt(("asst_main_val", def.id))
         .selected_text(main_lbl)
         .width(ui.available_width())
+        .truncate()
         .show_ui(ui, |ui| {
             for v in source_values {
                 let c = Color32::from_rgba_unmultiplied(v.color[0], v.color[1], v.color[2], 255);
@@ -179,6 +175,7 @@ fn render_assistant_left_form(
     ComboBox::from_id_salt(("asst_outer_val", def.id))
         .selected_text(outer_lbl)
         .width(ui.available_width())
+        .truncate()
         .show_ui(ui, |ui| {
             if ui
                 .selectable_label(
@@ -233,6 +230,7 @@ fn render_assistant_left_form(
     ComboBox::from_id_salt(("asst_preset", def.id))
         .selected_text(state.assistant.preset.label())
         .width(ui.available_width())
+        .truncate()
         .show_ui(ui, |ui| {
             for p in [
                 AutoRuleWizardPreset::AssistantSlots,
@@ -443,10 +441,13 @@ fn render_slot_panel(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn render_assistant_tileset_atlas(
+    app: &ShellApp,
     ui: &mut Ui,
     t: &Tokens,
     state: &mut LayerViewState,
+    def: &LayerDef,
     tileset: Option<&TilesetDef>,
     tileset_tex: Option<&TextureHandle>,
     interactive: bool,
@@ -458,6 +459,11 @@ fn render_assistant_tileset_atlas(
         .corner_radius(CornerRadius::ZERO)
         .inner_margin(Margin::same(8))
         .show(ui, |ui| {
+            let inner_w = (avail.x - 16.0).max(160.0);
+            let inner_h = (avail.y - 16.0).max(160.0);
+            ui.set_min_size(vec2(inner_w, inner_h));
+            ui.set_max_size(vec2(inner_w, inner_h));
+
             let Some(ts) = tileset else {
                 ui.label(
                     RichText::new("No tileset bound to this layer.")
@@ -466,96 +472,356 @@ fn render_assistant_tileset_atlas(
                 );
                 return;
             };
-            ui.label(
-                RichText::new(format!(
-                    "TILESET ATLAS: {} (Click tile to map active slot)",
-                    ts.name
-                ))
-                .size(11.0)
-                .strong()
-                .color(t.muted),
-            );
+
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new(format!(
+                        "TILESET ATLAS: {} (Click tile to map active slot)",
+                        ts.name
+                    ))
+                    .size(11.0)
+                    .strong()
+                    .color(t.muted),
+                );
+
+                let bound_ts = def.effective_tileset_ids();
+                if bound_ts.len() > 1 {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ComboBox::from_id_salt(("asst_atlas_tileset_combo", def.id))
+                            .selected_text(&ts.name)
+                            .width(150.0)
+                            .truncate()
+                            .show_ui(ui, |ui| {
+                                for ts_id in &bound_ts {
+                                    if let Some(opt_ts) = app.project.defs.tileset(*ts_id) {
+                                        if ui
+                                            .selectable_label(ts.id == opt_ts.id, &opt_ts.name)
+                                            .clicked()
+                                            && interactive
+                                        {
+                                            state.active_auto_tileset_id = Some(opt_ts.id);
+                                            state.assistant.atlas_canvas.needs_initial_fit = true;
+                                        }
+                                    }
+                                }
+                            });
+                    });
+                }
+            });
             ui.add_space(6.0);
 
-            ScrollArea::both()
-                .id_salt(("asst_atlas_scroll", ts.id))
-                .max_height((avail.y - 38.0).max(300.0))
-                .auto_shrink([false, false])
-                .show(ui, |ui| {
-                    let tw = ts.tile_size.x.max(1);
-                    let th = ts.tile_size.y.max(1);
-                    let (cols, rows) = if let Some(tex) = tileset_tex {
-                        let sz = tex.size_vec2();
-                        let ew = (sz.x as u32).saturating_sub(ts.padding * 2);
-                        let eh = (sz.y as u32).saturating_sub(ts.padding * 2);
-                        let c = (ew + ts.spacing)
-                            .checked_div(tw + ts.spacing)
-                            .unwrap_or(8)
-                            .max(1);
-                        let r = (eh + ts.spacing)
-                            .checked_div(th + ts.spacing)
-                            .unwrap_or(8)
-                            .max(1);
-                        (c, r)
-                    } else {
-                        (8, 8)
-                    };
+            let Some(tex) = tileset_tex else {
+                ui.label(
+                    RichText::new(format!("Could not load tileset texture: {}", ts.path))
+                        .size(11.5)
+                        .color(t.muted),
+                );
+                return;
+            };
 
-                    let draw_cell = 28.0f32;
-                    let total_sz = vec2(cols as f32 * draw_cell, rows as f32 * draw_cell);
-                    let (atlas_rect, _) = ui.allocate_exact_size(total_sz, Sense::hover());
-                    draw_checkerboard(ui.painter(), atlas_rect, 12.0, t);
+            let sz = tex.size();
+            let (img_w, img_h) = (sz[0] as u32, sz[1] as u32);
+            if img_w == 0 || img_h == 0 {
+                return;
+            }
 
-                    for r in 0..rows {
-                        for c in 0..cols {
-                            let tid = r * cols + c;
-                            let cell_r = egui::Rect::from_min_size(
-                                pos2(
-                                    atlas_rect.min.x + c as f32 * draw_cell,
-                                    atlas_rect.min.y + r as f32 * draw_cell,
-                                ),
-                                vec2(draw_cell, draw_cell),
-                            );
-                            let resp = ui.interact(
-                                cell_r,
-                                egui::Id::new(("asst_atlas_tile", ts.id, tid)),
-                                Sense::click(),
-                            );
-                            if ui.is_rect_visible(cell_r) {
-                                draw_tile_in_rect(
-                                    ui.painter(),
-                                    cell_r,
-                                    Some(ts),
-                                    tileset_tex,
-                                    tid,
-                                    false,
-                                    false,
-                                    Color32::WHITE,
-                                );
-                                let is_mapped =
-                                    state.assistant.slot_tiles.values().any(|&v| v == tid);
-                                let stroke = if resp.hovered() {
-                                    Stroke::new(1.5, Color32::from_rgb(245, 190, 60))
-                                } else if is_mapped {
-                                    Stroke::new(1.5, Color32::from_rgb(100, 220, 120))
-                                } else {
-                                    Stroke::new(0.5, Color32::from_white_alpha(20))
-                                };
-                                ui.painter().rect_stroke(
-                                    cell_r,
-                                    CornerRadius::ZERO,
-                                    stroke,
-                                    StrokeKind::Inside,
-                                );
-                            }
-                            if resp.clicked() && interactive {
-                                if let Some(slot_idx) = state.assistant.selected_slot_idx {
-                                    state.assistant.preset = AutoRuleWizardPreset::AssistantSlots;
-                                    state.assistant.slot_tiles.insert(slot_idx, tid);
-                                }
-                            }
+            if state.assistant.atlas_tileset_id != Some(ts.id) {
+                state.assistant.atlas_tileset_id = Some(ts.id);
+                state.assistant.atlas_canvas.needs_initial_fit = true;
+            }
+
+            let metrics =
+                compute_tileset_grid([img_w, img_h], ts.tile_size, ts.spacing, ts.padding);
+            let grid = TileGrid::new(
+                ts.tile_size.x.max(1),
+                ts.tile_size.y.max(1),
+                ts.spacing,
+                ts.padding,
+                metrics.cols,
+                metrics.rows,
+            );
+            let page_bg = load_page_background(ui.ctx(), &mut state.assistant.atlas_page_bg);
+            let mapped_tiles: HashSet<u32> = state.assistant.slot_tiles.values().copied().collect();
+
+            let mut overlay = |painter: &egui::Painter, (col, row): (u32, u32), cell_rect: Rect| {
+                let tid = grid.tile_id(col, row);
+                if mapped_tiles.contains(&tid) {
+                    painter.rect_stroke(
+                        cell_rect,
+                        CornerRadius::ZERO,
+                        Stroke::new(1.5, Color32::from_rgb(100, 220, 120)),
+                        StrokeKind::Inside,
+                    );
+                }
+            };
+
+            state.assistant.atlas_canvas.suppress_pointer =
+                !interactive || egui::Popup::is_any_open(ui.ctx());
+            let (_, events) = render_atlas_canvas(
+                ui,
+                t,
+                &mut state.assistant.atlas_canvas,
+                tex,
+                page_bg.as_ref(),
+                &grid,
+                vec2(img_w as f32, img_h as f32),
+                Some(&mut overlay as &mut TileOverlayCallback<'_>),
+                None,
+            );
+
+            if interactive {
+                for ev in events {
+                    if let AtlasEvent::Clicked {
+                        tile_id,
+                        button: PointerButton::Primary,
+                        ..
+                    } = ev
+                    {
+                        if let Some(slot_idx) = state.assistant.selected_slot_idx {
+                            state.assistant.preset = AutoRuleWizardPreset::AssistantSlots;
+                            state.assistant.slot_tiles.insert(slot_idx, tile_id);
                         }
                     }
-                });
+                }
+            }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::render_center_rules_assistant;
+    use crate::features::editor::shell_app::ShellApp;
+    use crate::features::layers::state::LayerViewState;
+    use egui::{
+        vec2, Color32, ColorImage, Context, Event, PointerButton, Pos2, RawInput, Rect,
+        TextureOptions,
+    };
+    use lc_canvas::theme::{self, ThemeChoice, Tokens};
+    use lc_core::defs::{IntGridValueDef, LayerDef, TilesetDef};
+    use lc_core::id::{LayerDefId, TilesetDefId};
+    use lc_core::layer::LayerKind;
+    use lc_core::project::Project;
+
+    #[test]
+    fn assistant_atlas_auto_fits_pans_and_maps_clicked_tile() {
+        let mut project = Project::new("WizardAtlasTest");
+        let ts = TilesetDef {
+            id: TilesetDefId(1),
+            name: "DungeonTiles".to_string(),
+            path: "dungeon.png".to_string(),
+            tile_size: glam::UVec2::new(16, 16),
+            spacing: 0,
+            padding: 0,
+            ..Default::default()
+        };
+        project.defs.tilesets.push(ts.clone());
+        let mut layer = LayerDef::new(LayerDefId::new(1), "Walls", LayerKind::IntGrid);
+        layer.tileset_id = Some(ts.id);
+        project.defs.layers.push(layer.clone());
+
+        let mut app = ShellApp::new(project);
+        let mut state = LayerViewState::default();
+        state.assistant.selected_slot_idx = Some(5);
+        let src_vals = vec![IntGridValueDef {
+            value: 1,
+            name: "Solid".to_string(),
+            color: [200, 60, 60, 255],
+            ..Default::default()
+        }];
+
+        let ctx = Context::default();
+        theme::install_fonts(&ctx);
+        theme::apply(&ctx, ThemeChoice::Dark);
+        let tex = ctx.load_texture(
+            "test_dungeon",
+            ColorImage::filled([64, 64], Color32::DARK_GRAY),
+            TextureOptions::NEAREST,
+        );
+
+        let screen = Rect::from_min_size(Pos2::ZERO, vec2(960.0, 640.0));
+        let mut out1 = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(screen),
+                ..Default::default()
+            },
+            |ui| {
+                let t = Tokens::get(ui.ctx());
+                render_center_rules_assistant(
+                    &mut app,
+                    ui,
+                    &t,
+                    &mut state,
+                    &layer,
+                    &src_vals,
+                    Some(&ts),
+                    Some(&tex),
+                    true,
+                );
+            },
+        );
+        out1.textures_delta.clear();
+
+        assert!(!state.assistant.atlas_canvas.needs_initial_fit);
+        assert!(
+            state.assistant.atlas_canvas.view.zoom > 1.0,
+            "Atlas should auto-fit to viewport rather than staying fixed 28px; zoom={}",
+            state.assistant.atlas_canvas.view.zoom
+        );
+        let offset_before = state.assistant.atlas_canvas.view.offset;
+
+        // Middle-drag over the right atlas area across frames pans the view
+        let drag_start = Pos2::new(650.0, 320.0);
+        let drag_end = Pos2::new(690.0, 345.0);
+        let mut out2a = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(screen),
+                events: vec![
+                    Event::PointerMoved(drag_start),
+                    Event::PointerButton {
+                        pos: drag_start,
+                        button: PointerButton::Middle,
+                        pressed: true,
+                        modifiers: Default::default(),
+                    },
+                ],
+                ..Default::default()
+            },
+            |ui| {
+                let t = Tokens::get(ui.ctx());
+                render_center_rules_assistant(
+                    &mut app,
+                    ui,
+                    &t,
+                    &mut state,
+                    &layer,
+                    &src_vals,
+                    Some(&ts),
+                    Some(&tex),
+                    true,
+                );
+            },
+        );
+        out2a.textures_delta.clear();
+
+        let mut out2b = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(screen),
+                events: vec![Event::PointerMoved(drag_end)],
+                ..Default::default()
+            },
+            |ui| {
+                let t = Tokens::get(ui.ctx());
+                render_center_rules_assistant(
+                    &mut app,
+                    ui,
+                    &t,
+                    &mut state,
+                    &layer,
+                    &src_vals,
+                    Some(&ts),
+                    Some(&tex),
+                    true,
+                );
+            },
+        );
+        out2b.textures_delta.clear();
+
+        let mut out2c = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(screen),
+                events: vec![Event::PointerButton {
+                    pos: drag_end,
+                    button: PointerButton::Middle,
+                    pressed: false,
+                    modifiers: Default::default(),
+                }],
+                ..Default::default()
+            },
+            |ui| {
+                let t = Tokens::get(ui.ctx());
+                render_center_rules_assistant(
+                    &mut app,
+                    ui,
+                    &t,
+                    &mut state,
+                    &layer,
+                    &src_vals,
+                    Some(&ts),
+                    Some(&tex),
+                    true,
+                );
+            },
+        );
+        out2c.textures_delta.clear();
+
+        assert_ne!(
+            state.assistant.atlas_canvas.view.offset, offset_before,
+            "Middle-dragging the Rules Assistant atlas should pan the viewport"
+        );
+
+        // Primary-click on the centered atlas maps a tile to the active slot
+        let tile_center = state
+            .assistant
+            .atlas_canvas
+            .view
+            .page_to_screen(Pos2::new(8.0, 8.0));
+        let mut out3a = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(screen),
+                events: vec![
+                    Event::PointerMoved(tile_center),
+                    Event::PointerButton {
+                        pos: tile_center,
+                        button: PointerButton::Primary,
+                        pressed: true,
+                        modifiers: Default::default(),
+                    },
+                ],
+                ..Default::default()
+            },
+            |ui| {
+                let t = Tokens::get(ui.ctx());
+                render_center_rules_assistant(
+                    &mut app,
+                    ui,
+                    &t,
+                    &mut state,
+                    &layer,
+                    &src_vals,
+                    Some(&ts),
+                    Some(&tex),
+                    true,
+                );
+            },
+        );
+        out3a.textures_delta.clear();
+        let mut out3b = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(screen),
+                events: vec![Event::PointerButton {
+                    pos: tile_center,
+                    button: PointerButton::Primary,
+                    pressed: false,
+                    modifiers: Default::default(),
+                }],
+                ..Default::default()
+            },
+            |ui| {
+                let t = Tokens::get(ui.ctx());
+                render_center_rules_assistant(
+                    &mut app,
+                    ui,
+                    &t,
+                    &mut state,
+                    &layer,
+                    &src_vals,
+                    Some(&ts),
+                    Some(&tex),
+                    true,
+                );
+            },
+        );
+        out3b.textures_delta.clear();
+        assert_eq!(state.assistant.slot_tiles.get(&5), Some(&0));
+    }
 }

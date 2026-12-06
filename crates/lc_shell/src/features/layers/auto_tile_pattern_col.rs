@@ -1,8 +1,8 @@
 //! Center Area: Embedded LDtk 7x7 Rule Pattern Editor (without title or extra sidebars).
 
 use egui::{
-    pos2, vec2, Align2, Color32, ComboBox, CornerRadius, FontId, Frame, Margin, Rect, RichText,
-    Sense, Stroke, StrokeKind, TextureHandle, Ui,
+    pos2, vec2, Align2, Button, Color32, ComboBox, CornerRadius, FontId, Frame, Margin, Rect,
+    RichText, ScrollArea, Sense, Stroke, StrokeKind, TextureHandle, Ui,
 };
 use lc_canvas::theme::Tokens;
 use lc_core::auto_rules::{AutoLayerRuleDef, AutoRuleTileMode, IntGridValueGroupDef};
@@ -10,10 +10,10 @@ use lc_core::defs::{IntGridValueDef, LayerDef, TilesetDef};
 use lc_feature_layers::{UpdateAutoRuleCommand, UpdateAutoRuleGroupCommand};
 use lc_ui_api::AssetService;
 
+use super::auto_tile_rule_card::{open_rule_tile_picker, open_rule_tile_picker_at};
 use super::rule_pattern_widget::{draw_auto_tile_rect_composite, render_pattern_matrix};
 use super::state::LayerViewState;
 use crate::features::editor::shell_app::ShellApp;
-use crate::shared::ui::tile_picker::TilePicker;
 
 /// Height shared by the tile-mode combo and the output-tile slot so the
 /// top strip stays vertically aligned.
@@ -41,7 +41,9 @@ pub fn render_pattern_and_output_col(
         .corner_radius(CornerRadius::ZERO)
         .inner_margin(Margin::same(10))
         .show(ui, |ui| {
-            ui.set_width(ui.available_width());
+            let panel_w = ui.available_width();
+            ui.set_width(panel_w);
+            ui.set_max_width(panel_w);
             let Some(group) = state
                 .selected_group_id
                 .and_then(|gid| def.rule_group(gid))
@@ -215,106 +217,245 @@ pub fn render_pattern_and_output_col(
                         } else {
                             0.0
                         };
-                        let slot_w = (ui.available_width() - pivot_reserved - 8.0).max(120.0);
-                        let (slot_rect, slot_resp) = ui
-                            .allocate_exact_size(vec2(slot_w, OUTPUT_SLOT_HEIGHT), Sense::click());
-                        {
-                            let p = ui.painter().with_clip_rect(slot_rect);
-                            p.rect_filled(slot_rect, CornerRadius::ZERO, t.canvas);
-                            if draft.tile_rects.is_empty() {
-                                p.text(
-                                    slot_rect.center(),
-                                    Align2::CENTER_CENTER,
-                                    "Click to pick output tile(s)...",
-                                    FontId::proportional(11.0),
-                                    t.muted,
+                        let slot_w = (ui.available_width() - pivot_reserved - 8.0).max(140.0);
+                        let add_btn_w = 34.0;
+                        let scroller_w = (slot_w - add_btn_w - 10.0).max(60.0);
+                        let tile_rects_snapshot = draft.tile_rects.clone();
+                        let fallback_ts_id = def.primary_tileset_id();
+                        let mut override_req: Option<(usize, Option<lc_core::id::TilesetDefId>, Option<crate::shared::ui::tile_bounds::TileRect>)> = None;
+                        let mut remove_idx: Option<usize> = None;
+                        let mut add_clicked = false;
+
+                        Frame::new()
+                            .fill(t.canvas)
+                            .stroke(t.hairline())
+                            .corner_radius(CornerRadius::ZERO)
+                            .inner_margin(Margin::symmetric(4, 3))
+                            .show(ui, |ui| {
+                                let inner_w = (slot_w - 8.0).max(120.0);
+                                let inner_h = OUTPUT_SLOT_HEIGHT - 6.0;
+                                crate::shared::ui::split_panel::lock_fixed_bounds(
+                                    ui,
+                                    vec2(inner_w, inner_h),
+                                    |ui| {
+                                        ui.horizontal(|ui| {
+                                            ui.spacing_mut().item_spacing.x = 4.0;
+
+                                            // Horizontal scroller for selected output tiles
+                                            crate::shared::ui::split_panel::lock_fixed_bounds(
+                                                ui,
+                                                vec2(scroller_w, inner_h),
+                                                |ui| {
+                                                    let mut scroll =
+                                                        egui::style::ScrollStyle::thin();
+                                                    scroll.floating_allocated_width = 0.0;
+                                                    ui.style_mut().spacing.scroll = scroll;
+
+                                                    ScrollArea::horizontal()
+                                                        .id_salt((
+                                                            "rule_output_tiles_scroll",
+                                                            group.id,
+                                                            rule.id,
+                                                        ))
+                                                        .max_width(scroller_w)
+                                                        .max_height(inner_h)
+                                                        .auto_shrink([false, false])
+                                                        .show(ui, |ui| {
+                                                            ui.horizontal(|ui| {
+                                                                ui.spacing_mut().item_spacing.x = 4.0;
+                                                                if tile_rects_snapshot.is_empty() {
+                                                                    let (empty_r, empty_resp) = ui
+                                                                        .allocate_exact_size(
+                                                                            vec2(
+                                                                                (scroller_w - 4.0)
+                                                                                    .max(80.0),
+                                                                                inner_h,
+                                                                            ),
+                                                                            Sense::click(),
+                                                                        );
+                                                                    ui.painter().text(
+                                                                        empty_r.center(),
+                                                                        Align2::CENTER_CENTER,
+                                                                        "Click '+' to add output tile(s)...",
+                                                                        FontId::proportional(11.0),
+                                                                        t.muted,
+                                                                    );
+                                                                    if empty_resp.clicked()
+                                                                        && interactive
+                                                                    {
+                                                                        add_clicked = true;
+                                                                    }
+                                                                } else {
+                                                                    let tile_sz = 30.0;
+                                                                    for (idx, tr) in
+                                                                        tile_rects_snapshot
+                                                                            .iter()
+                                                                            .enumerate()
+                                                                    {
+                                                                        let tr_ts = tr
+                                                                            .tileset_id
+                                                                            .or(fallback_ts_id)
+                                                                            .and_then(|id| {
+                                                                                app.project
+                                                                                    .defs
+                                                                                    .tileset(id)
+                                                                            });
+                                                                        let tr_tex =
+                                                                            tr_ts.and_then(|ts| {
+                                                                                app.assets
+                                                                                    .load_texture(
+                                                                                        ui.ctx(),
+                                                                                        &ts.path,
+                                                                                    )
+                                                                                    .ok()
+                                                                            });
+                                                                        let use_ts =
+                                                                            tr_ts.or(tileset);
+                                                                        let use_tex = tr_tex
+                                                                            .as_ref()
+                                                                            .or(tileset_tex);
+                                                                        let (r, resp) = ui
+                                                                            .allocate_exact_size(
+                                                                                vec2(
+                                                                                    tile_sz,
+                                                                                    tile_sz,
+                                                                                ),
+                                                                                Sense::click(),
+                                                                            );
+                                                                        if ui.is_rect_visible(r) {
+                                                                            let p = ui
+                                                                                .painter()
+                                                                                .with_clip_rect(r);
+                                                                            draw_auto_tile_rect_composite(
+                                                                                &p,
+                                                                                r,
+                                                                                use_ts,
+                                                                                use_tex,
+                                                                                tr,
+                                                                                false,
+                                                                                false,
+                                                                                Color32::WHITE,
+                                                                            );
+                                                                            let stroke = if resp
+                                                                                .hovered()
+                                                                                && interactive
+                                                                            {
+                                                                                Stroke::new(
+                                                                                    1.5,
+                                                                                    t.accent,
+                                                                                )
+                                                                            } else {
+                                                                                t.hairline()
+                                                                            };
+                                                                            p.rect_stroke(
+                                                                                r,
+                                                                                CornerRadius::ZERO,
+                                                                                stroke,
+                                                                                StrokeKind::Inside,
+                                                                            );
+                                                                        }
+                                                                        if resp.clicked()
+                                                                            && interactive
+                                                                        {
+                                                                            let sel_ts_id = tr
+                                                                                .tileset_id
+                                                                                .or(fallback_ts_id);
+                                                                            let cur_rect = tr
+                                                                                .tiles
+                                                                                .first()
+                                                                                .copied()
+                                                                                .and_then(|tid| {
+                                                                                    use_ts.and_then(|ts| {
+                                                                                        let tex_sz = use_tex.map(|h| h.size_vec2())?;
+                                                                                        let tw = ts.tile_size.x.max(1);
+                                                                                        let eff_w = (tex_sz.x as u32).saturating_sub(ts.padding * 2);
+                                                                                        let cols = (eff_w + ts.spacing).checked_div(tw + ts.spacing).unwrap_or(1).max(1);
+                                                                                        Some(crate::shared::ui::tile_bounds::TileRect {
+                                                                                            col: tid % cols,
+                                                                                            row: tid / cols,
+                                                                                            w: tr.w.max(1),
+                                                                                            h: tr.h.max(1),
+                                                                                        })
+                                                                                    })
+                                                                                });
+                                                                            override_req = Some((
+                                                                                idx,
+                                                                                sel_ts_id,
+                                                                                cur_rect,
+                                                                            ));
+                                                                        } else if resp
+                                                                            .secondary_clicked()
+                                                                            && interactive
+                                                                        {
+                                                                            remove_idx = Some(idx);
+                                                                        }
+                                                                        resp.on_hover_text(
+                                                                            format!(
+                                                                                "Tile #{}: Left-click to override | Right-click to delete",
+                                                                                idx + 1
+                                                                            ),
+                                                                        );
+                                                                    }
+                                                                }
+                                                            });
+                                                        });
+                                                },
+                                            );
+
+                                            // Explicit '+ Add' button at the right end of preview strip
+                                            let add_btn = Button::new(
+                                                RichText::new("+")
+                                                    .size(15.0)
+                                                    .strong()
+                                                    .color(if interactive {
+                                                        t.accent_ink
+                                                    } else {
+                                                        t.muted
+                                                    }),
+                                            )
+                                            .fill(t.panel)
+                                            .stroke(t.hairline())
+                                            .corner_radius(CornerRadius::ZERO);
+                                            if ui
+                                                .add_enabled(
+                                                    interactive,
+                                                    add_btn.min_size(vec2(add_btn_w, inner_h)),
+                                                )
+                                                .on_hover_text(match draft.tile_mode {
+                                                    AutoRuleTileMode::Single => "Add output tile",
+                                                    AutoRuleTileMode::Stamp => {
+                                                        "Add output stamp/rectangle"
+                                                    }
+                                                })
+                                                .clicked()
+                                                && interactive
+                                            {
+                                                add_clicked = true;
+                                            }
+                                        });
+                                    },
                                 );
-                            } else {
-                                let mut cur_x = slot_rect.min.x + 4.0;
-                                let tile_sz = 30.0;
-                                let fallback_ts_id = def.primary_tileset_id();
-                                for tr in &draft.tile_rects {
-                                    if cur_x + tile_sz > slot_rect.max.x - 4.0 {
-                                        break;
-                                    }
-                                    let tr_ts = tr
-                                        .tileset_id
-                                        .or(fallback_ts_id)
-                                        .and_then(|id| app.project.defs.tileset(id));
-                                    let tr_tex = tr_ts.and_then(|ts| {
-                                        app.assets.load_texture(ui.ctx(), &ts.path).ok()
-                                    });
-                                    let use_ts = tr_ts.or(tileset);
-                                    let use_tex = tr_tex.as_ref().or(tileset_tex);
-                                    let r = Rect::from_min_size(
-                                        pos2(cur_x, slot_rect.min.y + 4.0),
-                                        vec2(tile_sz, tile_sz),
-                                    );
-                                    draw_auto_tile_rect_composite(
-                                        &p,
-                                        r,
-                                        use_ts,
-                                        use_tex,
-                                        tr,
-                                        false,
-                                        false,
-                                        Color32::WHITE,
-                                    );
-                                    p.rect_stroke(
-                                        r,
-                                        CornerRadius::ZERO,
-                                        t.hairline(),
-                                        StrokeKind::Inside,
-                                    );
-                                    cur_x += tile_sz + 4.0;
-                                }
-                            }
-                            let border = if slot_resp.hovered() && interactive {
-                                Stroke::new(1.5, Color32::from_rgb(245, 190, 60))
-                            } else {
-                                t.hairline()
-                            };
-                            p.rect_stroke(
-                                slot_rect,
-                                CornerRadius::ZERO,
-                                border,
-                                StrokeKind::Inside,
+                            });
+
+                        if let Some((idx, ts_id, cur_rect)) = override_req {
+                            open_rule_tile_picker_at(
+                                app,
+                                state,
+                                def,
+                                group.id,
+                                rule.id,
+                                Some(idx),
+                                ts_id,
+                                cur_rect,
                             );
+                        } else if add_clicked {
+                            open_rule_tile_picker(app, state, def, group.id, rule.id);
+                        } else if let Some(idx) = remove_idx {
+                            if idx < draft.tile_rects.len() {
+                                draft.tile_rects.remove(idx);
+                                changed = true;
+                            }
                         }
-                        if slot_resp.clicked() && interactive {
-                            if let Some(ts_id) = state
-                                .active_auto_tileset_id
-                                .or_else(|| def.primary_tileset_id())
-                            {
-                                let mut picker = TilePicker::new();
-                                picker.available_tilesets = def
-                                    .effective_tileset_ids()
-                                    .into_iter()
-                                    .filter_map(|id| {
-                                        app.project
-                                            .defs
-                                            .tileset(id)
-                                            .map(|ts| (id, ts.name.clone()))
-                                    })
-                                    .collect();
-                                picker.open(None, Some(ts_id), None);
-                                state.auto_tile_picker = Some((def.id, group.id, rule.id, picker));
-                            }
-                        } else if slot_resp.secondary_clicked()
-                            && interactive
-                            && !draft.tile_rects.is_empty()
-                        {
-                            draft.tile_rects.pop();
-                            changed = true;
-                        }
-                        slot_resp.on_hover_text(match draft.tile_mode {
-                            AutoRuleTileMode::Single => {
-                                "Left-click: pick individual tiles | Right-click: remove last tile"
-                            }
-                            AutoRuleTileMode::Stamp => {
-                                "Left-click: pick tiles (drag in the picker for a rectangle) | Right-click: remove last stamp"
-                            }
-                        });
 
                         // 3x3 Anchor/Pivot selector for Rectangles of tiles (Stamp) mode
                         if draft.tile_mode == AutoRuleTileMode::Stamp {

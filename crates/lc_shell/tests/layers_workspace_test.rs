@@ -393,10 +393,27 @@ fn auto_tile_tab_renders_interactive_rules_and_sidebar_groups_by_tag() {
         }
     }
     assert!(labels.iter().any(|s| s.contains("SnowEdges")));
-    assert!(labels.iter().any(|s| s == "PATTERN & OUTPUT"));
-    assert!(labels.iter().any(|s| s == "LIVE SANDBOX PREVIEW"));
-    assert!(labels.iter().any(|s| s == "TUNDRA" || s.contains("TUNDRA")));
-    assert!(labels.iter().any(|s| s == "DESERT" || s.contains("DESERT")));
+    assert!(labels.iter().any(|s| s == "Individual tiles"));
+    assert!(labels.iter().any(|s| s.eq_ignore_ascii_case("Preview")));
+    assert!(labels.iter().any(|s| s == "INTGRID VALUE"));
+
+    // Verify layer sidebar groups by tag in LAYERS DEF tab
+    app.layer_view_state.active_sub_tab = LAYER_DEF_SUB_TAB;
+    let out_def = run_layer_frame(&mut app);
+    let def_labels: Vec<String> = out_def
+        .shapes
+        .iter()
+        .filter_map(|cs| match &cs.shape {
+            egui::Shape::Text(t) => Some(t.galley.text().to_string()),
+            _ => None,
+        })
+        .collect();
+    assert!(def_labels
+        .iter()
+        .any(|s| s == "TUNDRA" || s.contains("TUNDRA")));
+    assert!(def_labels
+        .iter()
+        .any(|s| s == "DESERT" || s.contains("DESERT")));
 }
 
 #[test]
@@ -411,7 +428,28 @@ fn center_rules_assistant_renders_and_creates_rules_with_undo() {
     app.layer_view_state.select_layer(LayerDefId::new(1));
     app.layer_view_state.active_sub_tab = AUTO_TILE_SUB_TAB;
     app.layer_view_state.center_auto_mode = CenterAutoMode::RulesAssistant;
-    let out = run_layer_frame(&mut app);
+
+    let ctx = Context::default();
+    theme::install_fonts(&ctx);
+    theme::apply(&ctx, ThemeChoice::Dark);
+    let screen = Rect::from_min_size(Pos2::ZERO, vec2(1366.0, 768.0));
+    let mut out = ctx.run_ui(
+        RawInput {
+            screen_rect: Some(screen),
+            ..Default::default()
+        },
+        |ui| render_layer_view(&mut app, ui),
+    );
+    out.textures_delta.clear();
+    // Second frame completes anchored Window sizing/titlebar pass
+    out = ctx.run_ui(
+        RawInput {
+            screen_rect: Some(screen),
+            ..Default::default()
+        },
+        |ui| render_layer_view(&mut app, ui),
+    );
+    out.textures_delta.clear();
 
     let labels: Vec<String> = out
         .shapes
@@ -427,4 +465,208 @@ fn center_rules_assistant_renders_and_creates_rules_with_undo() {
     assert!(labels.iter().any(|s| s == "3. AUTO-RENDERED TILES"));
     assert!(labels.iter().any(|s| s == "4. OPTIONS"));
     assert!(labels.iter().any(|s| s.contains("TILESET ATLAS:")));
+}
+
+#[test]
+fn assistant_dialog_size_never_auto_stretches_when_content_changes() {
+    use lc_shell::features::layers::state::CenterAutoMode;
+
+    let mut app = make_layer_app();
+    if let Some(l1) = app.project.defs.layer_mut(LayerDefId::new(1)) {
+        l1.tileset_id = Some(TilesetDefId(1));
+    }
+    app.layer_view_state.select_layer(LayerDefId::new(1));
+    app.layer_view_state.active_sub_tab = AUTO_TILE_SUB_TAB;
+    app.layer_view_state.center_auto_mode = CenterAutoMode::RulesAssistant;
+
+    let find_dialog_rect = |shapes: &[egui::epaint::ClippedShape]| -> Rect {
+        let mut bounds = Rect::NOTHING;
+        for cs in shapes {
+            if let egui::Shape::Rect(r) = &cs.shape {
+                if r.rect.width() >= 600.0 && r.rect.height() >= 450.0 && r.rect.width() < 1200.0 {
+                    bounds = bounds.union(r.rect);
+                }
+            }
+        }
+        bounds
+    };
+
+    let out1 = run_layer_frame(&mut app);
+    let rect1 = find_dialog_rect(&out1.shapes);
+    assert!(rect1.width() > 600.0 && rect1.height() > 450.0);
+
+    // Mutate assistant with a very long group name and active slot
+    app.layer_view_state.assistant.group_name = "VeryLongGroupName_".repeat(12);
+    app.layer_view_state.assistant.selected_slot_idx = Some(7);
+
+    let out2 = run_layer_frame(&mut app);
+    let rect2 = find_dialog_rect(&out2.shapes);
+    assert!(
+        (rect2.width() - rect1.width()).abs() < 1.5
+            && (rect2.height() - rect1.height()).abs() < 1.5,
+        "Assistant dialog must stay fixed-size instead of auto-stretching: before={rect1:?}, after={rect2:?}"
+    );
+}
+
+#[test]
+fn biome_combobox_works_with_project_enum_without_entity_fields() {
+    use egui::{Event, PointerButton};
+    use lc_core::defs::{EnumDef, EnumValueDef};
+    use lc_core::id::EnumDefId;
+
+    let mut app = make_layer_app();
+    let mut biome_enum = EnumDef::new(EnumDefId(77), "WorldBiomes");
+    biome_enum.values.push(EnumValueDef {
+        id: "Tundra".to_string(),
+        name: "Tundra".to_string(),
+        color: [120, 180, 240, 255],
+        tile: None,
+    });
+    app.project.defs.enums.push(biome_enum);
+    assert!(app.project.defs.entities.is_empty());
+
+    app.layer_view_state.select_layer(LayerDefId::new(1));
+    app.layer_view_state.collapse_settings = true;
+    app.layer_view_state.collapse_visual = true;
+    app.layer_view_state.collapse_kind_config = false;
+    app.layer_view_state.active_sub_tab = 0;
+
+    let ctx = Context::default();
+    theme::install_fonts(&ctx);
+    theme::apply(&ctx, ThemeChoice::Dark);
+    let screen = Rect::from_min_size(Pos2::ZERO, vec2(1366.0, 768.0));
+
+    let mut out = ctx.run_ui(
+        RawInput {
+            screen_rect: Some(screen),
+            ..Default::default()
+        },
+        |ui| render_layer_view(&mut app, ui),
+    );
+    out.textures_delta.clear();
+
+    let combo_rect = out
+        .shapes
+        .iter()
+        .find_map(|cs| match &cs.shape {
+            egui::Shape::Text(t) if t.galley.text() == "No biome enum" => {
+                Some(t.galley.rect.translate(t.pos.to_vec2()))
+            }
+            _ => None,
+        })
+        .expect("Biome ComboBox must render in LAYERS DEF");
+
+    let click_pos = combo_rect.center();
+    for pressed in [true, false] {
+        let mut o = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(screen),
+                events: vec![
+                    Event::PointerMoved(click_pos),
+                    Event::PointerButton {
+                        pos: click_pos,
+                        button: PointerButton::Primary,
+                        pressed,
+                        modifiers: Default::default(),
+                    },
+                ],
+                ..Default::default()
+            },
+            |ui| render_layer_view(&mut app, ui),
+        );
+        o.textures_delta.clear();
+    }
+
+    let opened = ctx.run_ui(
+        RawInput {
+            screen_rect: Some(screen),
+            ..Default::default()
+        },
+        |ui| render_layer_view(&mut app, ui),
+    );
+    let has_enum_option = opened.shapes.iter().any(|cs| {
+        matches!(
+            &cs.shape,
+            egui::Shape::Text(t) if t.galley.text() == "WorldBiomes"
+        )
+    });
+    assert!(
+        has_enum_option,
+        "Clicking enabled Biome ComboBox must reveal project Enum 'WorldBiomes' even without Entity fields"
+    );
+}
+
+#[test]
+fn output_preview_shows_add_button_and_keeps_center_width_fixed_for_many_tiles() {
+    use lc_core::auto_rules::{AutoLayerRuleDef, AutoLayerRuleGroup, AutoTileRect};
+    use lc_core::id::{AutoRuleGroupId, AutoRuleId};
+
+    let mut app = make_layer_app();
+    if let Some(l1) = app.project.defs.layer_mut(LayerDefId::new(1)) {
+        l1.tileset_id = Some(TilesetDefId(1));
+        let mut grp = AutoLayerRuleGroup::new(AutoRuleGroupId(1), "G1");
+        let mut rule = AutoLayerRuleDef::new(AutoRuleId(1));
+        rule.resize_pattern(7);
+        for tid in 0..24u32 {
+            rule.tile_rects
+                .push(AutoTileRect::single_in_tileset(tid, TilesetDefId(1)));
+        }
+        grp.rules.push(rule);
+        l1.auto_rule_groups.push(grp);
+    }
+
+    app.layer_view_state.select_layer(LayerDefId::new(1));
+    app.layer_view_state.active_sub_tab = AUTO_TILE_SUB_TAB;
+    app.layer_view_state.selected_group_id = Some(AutoRuleGroupId(1));
+    app.layer_view_state.selected_rule_id = Some(AutoRuleId(1));
+
+    let out = run_layer_frame(&mut app);
+    let mut has_plus = false;
+    let mut max_text_x = 0.0f32;
+    for cs in &out.shapes {
+        if let egui::Shape::Text(t) = &cs.shape {
+            if t.galley.text() == "+" {
+                has_plus = true;
+            }
+            max_text_x = max_text_x.max(t.pos.x + t.galley.size().x);
+        }
+    }
+    assert!(
+        has_plus,
+        "Output preview must render explicit '+' Add Tile button"
+    );
+    assert!(
+        max_text_x <= 1366.0,
+        "Adding 24 output tiles must scroll horizontally inside fixed bounds instead of stretching past screen width (max_x={max_text_x})"
+    );
+}
+
+#[test]
+fn auto_tile_dock_layout_allows_scoped_move_and_rejects_cross_workspace() {
+    use lc_shell::features::layers::state::{LayerViewState, AUTO_PANEL_RULES};
+    use lc_shell::shared::ui::workspace_dock::WorkspaceDockSlot;
+    use lc_ui_api::view::{PanelId, PanelWorkspaceScope};
+
+    let mut state = LayerViewState::default();
+    let rules_id = PanelId::new(AUTO_PANEL_RULES);
+    assert!(state.auto_dock_layout.move_panel_scoped(
+        PanelWorkspaceScope::AutoTile,
+        &rules_id,
+        WorkspaceDockSlot::Bottom,
+        0
+    ));
+    assert_eq!(
+        state.auto_dock_layout.slot_of(&rules_id),
+        Some(WorkspaceDockSlot::Bottom)
+    );
+    assert!(!state.auto_dock_layout.move_panel_scoped(
+        PanelWorkspaceScope::LevelEditor,
+        &rules_id,
+        WorkspaceDockSlot::RightTop,
+        0
+    ));
+    assert_eq!(
+        state.auto_dock_layout.slot_of(&rules_id),
+        Some(WorkspaceDockSlot::Bottom)
+    );
 }

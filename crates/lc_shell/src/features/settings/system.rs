@@ -145,4 +145,3 @@ pub fn render_system_section(
         app.save_preferences();
     }
 }
-

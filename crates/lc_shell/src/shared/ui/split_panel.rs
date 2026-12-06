@@ -260,3 +260,17 @@ impl SidePanelShell {
             });
     }
 }
+
+/// Locks a container to an exact `[width, height]` so dynamic child content can never auto-resize it.
+pub fn lock_fixed_bounds(
+    ui: &mut egui::Ui,
+    size: egui::Vec2,
+    add_contents: impl FnOnce(&mut egui::Ui),
+) {
+    let clamped = egui::vec2(size.x.max(1.0), size.y.max(1.0));
+    ui.allocate_ui_with_layout(clamped, egui::Layout::top_down(egui::Align::Min), |ui| {
+        ui.set_min_size(clamped);
+        ui.set_max_size(clamped);
+        add_contents(ui);
+    });
+}

@@ -59,6 +59,26 @@ pub trait DocumentView: Send {
     fn doc_kind(&self) -> DocKind;
 }
 
+/// Workspace scope restricting where a dockable panel may be dragged and docked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum PanelWorkspaceScope {
+    /// Main Level Editor workspace (`AppMode::Editor`).
+    #[default]
+    LevelEditor,
+    /// Layers -> Auto-Tile workspace (`AUTO TILE` sub-tab).
+    AutoTile,
+    /// Layers -> Layer Definitions sub-tab.
+    LayerDefs,
+    /// Entity Definitions workspace (`AppMode::Entities`).
+    Entities,
+    /// Enum Definitions workspace (`AppMode::Enums`).
+    Enums,
+    /// Tileset Workspace (`AppMode::Tilesets`).
+    Tilesets,
+    /// Shared across all workspaces.
+    Global,
+}
+
 /// A dockable side or bottom panel view.
 pub trait PanelView: Send {
     /// Unique identifier of the panel.
@@ -66,6 +86,16 @@ pub trait PanelView: Send {
 
     /// User-visible title of the panel tab.
     fn title(&self) -> &str;
+
+    /// Whether this panel tab can be dragged and re-docked across dock slots.
+    fn can_dragable(&self) -> bool {
+        true
+    }
+
+    /// Workspace scope within which this panel is allowed to be docked/moved.
+    fn workspace_scope(&self) -> PanelWorkspaceScope {
+        PanelWorkspaceScope::LevelEditor
+    }
 
     /// Renders the panel contents.
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut EditorCtx);

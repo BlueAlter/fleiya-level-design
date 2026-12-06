@@ -406,9 +406,12 @@ pub struct LayerDef {
     /// Optional layer ID whose non-empty cells cull generated auto-tiles.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_tiles_killed_by_other_layer_id: Option<LayerDefId>,
-    /// Optional level Enum field ID used for biome-conditional rule groups.
+    /// Optional level Enum field ID used for biome-conditional rule groups (LDtk compat).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub biome_field_id: Option<FieldDefId>,
+    /// Direct project Enum definition ID used for biome-conditional rule groups.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub biome_enum_id: Option<EnumDefId>,
     /// Ordered Auto-Layer rule groups (used when `uses_auto_rules()` is true).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub auto_rule_groups: Vec<AutoLayerRuleGroup>,
@@ -450,6 +453,7 @@ impl Default for LayerDef {
             auto_source_layer_def_id: None,
             auto_tiles_killed_by_other_layer_id: None,
             biome_field_id: None,
+            biome_enum_id: None,
             auto_rule_groups: Vec::new(),
             required_tags: Vec::new(),
             excluded_tags: Vec::new(),
@@ -683,5 +687,13 @@ mod tests {
         assert_eq!(ts.anchor_for_frame(6), Some(5));
         assert_eq!(ts.anchor_for_frame(7), Some(5));
         assert_eq!(ts.anchor_for_frame(8), None);
+    }
+
+    #[test]
+    fn test_layer_def_biome_enum_id_default_and_assign() {
+        let mut layer = LayerDef::new(LayerDefId(1), "Walls", LayerKind::IntGrid);
+        assert_eq!(layer.biome_enum_id, None);
+        layer.biome_enum_id = Some(EnumDefId(42));
+        assert_eq!(layer.biome_enum_id, Some(EnumDefId(42)));
     }
 }

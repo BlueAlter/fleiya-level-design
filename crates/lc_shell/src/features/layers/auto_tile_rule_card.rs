@@ -1,12 +1,13 @@
-//! Compact LDtk Rule Card (drag handle, active switch, mini pattern + stacked output tiles, 2x5 modifiers, `⋮`).
+//! Fleiya-style Auto-Tile Rule array row (drag handle, rule badge, mini pattern + output tile,
+//! concise mode/tile summary, eye toggle, and `⋮` menu). Rule properties live in the `Properties` panel.
 
 use egui::{
-    pos2, vec2, Align2, Button, Color32, CornerRadius, CursorIcon, DragValue, FontId, Frame,
-    Margin, Popup, Rect, Response, RichText, Sense, Stroke, StrokeKind, TextureHandle, Ui,
+    pos2, vec2, Button, Color32, CornerRadius, CursorIcon, Frame, Margin, Popup, Rect, Response,
+    RichText, Sense, Stroke, StrokeKind, TextureHandle, Ui,
 };
 use lc_canvas::icons::Icon;
 use lc_canvas::theme::Tokens;
-use lc_core::auto_rules::{AutoLayerRuleDef, AutoLayerRuleGroup, AutoRuleCheckerMode};
+use lc_core::auto_rules::{AutoLayerRuleDef, AutoLayerRuleGroup, AutoRuleTileMode};
 use lc_core::defs::{LayerDef, TilesetDef};
 use lc_core::id::AutoRuleId;
 use lc_feature_layers::{AddAutoRuleCommand, RemoveAutoRuleCommand, UpdateAutoRuleCommand};
@@ -14,12 +15,12 @@ use lc_ui_api::AssetService;
 
 use super::auto_tile_groups_col::render_switch_pill;
 use super::rule_pattern_widget::draw_auto_tile_rect_composite;
-use super::state::{AutoRuleModalKind, CenterAutoMode, LayerViewState};
+use super::state::{CenterAutoMode, LayerViewState};
 use crate::features::editor::shell_app::ShellApp;
 use crate::shared::ui::drag_list::draw_drag_handle;
 use crate::shared::ui::tile_picker::TilePicker;
 
-/// Renders one compact LDtk-style Rule Card inside an expanded rule group.
+/// Renders one Fleiya-style Rule array row inside an expanded rule group card.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn render_compact_rule_card(
     app: &mut ShellApp,
@@ -38,9 +39,9 @@ pub(crate) fn render_compact_rule_card(
     let is_sel = !group_locked
         && state.selected_group_id == Some(grp.id)
         && state.selected_rule_id == Some(rule.id);
-    let card_bg = if is_sel { t.panel } else { t.sunken };
-    let card_stroke = if is_sel {
-        Stroke::new(1.5, Color32::from_rgb(245, 190, 60))
+    let row_bg = if is_sel { t.panel } else { t.sunken };
+    let row_stroke = if is_sel {
+        Stroke::new(1.5, t.accent)
     } else {
         t.hairline()
     };
@@ -51,14 +52,13 @@ pub(crate) fn render_compact_rule_card(
     let can_edit = interactive && !group_locked;
 
     let card_resp = Frame::new()
-        .fill(card_bg)
-        .stroke(card_stroke)
-        .corner_radius(CornerRadius::ZERO)
-        .outer_margin(Margin::symmetric(1, 0))
-        .inner_margin(Margin::same(3))
+        .fill(row_bg)
+        .stroke(row_stroke)
+        .corner_radius(CornerRadius::same(3))
+        .inner_margin(Margin::symmetric(6, 4))
         .show(ui, |ui| {
-            let inner_w = (list_w - 8.0).max(200.0);
-            let row_h = 44.0;
+            let inner_w = (list_w - 14.0).max(160.0);
+            let row_h = 30.0;
             ui.set_width(inner_w);
             ui.set_max_width(inner_w);
 
@@ -66,53 +66,41 @@ pub(crate) fn render_compact_rule_card(
                 vec2(inner_w, row_h),
                 egui::Layout::left_to_right(egui::Align::Center),
                 |ui| {
-                    ui.spacing_mut().item_spacing.x = 4.0;
-                    let can_drag = can_edit;
+                    ui.spacing_mut().item_spacing.x = 5.0;
 
-                    // 1. LEFT CARD: Drag holder & Eye visible toggle (vertically centered)
-                    Frame::new()
-                        .fill(t.canvas)
-                        .stroke(t.hairline())
-                        .corner_radius(CornerRadius::ZERO)
-                        .inner_margin(Margin::symmetric(3, 0))
-                        .show(ui, |ui| {
-                            ui.allocate_ui_with_layout(
-                                vec2(34.0, row_h),
-                                egui::Layout::left_to_right(egui::Align::Center),
-                                |ui| {
-                                    ui.spacing_mut().item_spacing.x = 2.0;
-                                    let (handle_rect, handle_resp) = ui.allocate_exact_size(
-                                        vec2(10.0, row_h),
-                                        if can_drag {
-                                            Sense::drag()
-                                        } else {
-                                            Sense::hover()
-                                        },
-                                    );
-                                    let handle_color = if !can_drag {
-                                        t.faint.gamma_multiply(0.4)
-                                    } else if handle_resp.hovered() || handle_resp.dragged() {
-                                        t.ink_strong
-                                    } else {
-                                        t.faint
-                                    };
-                                    draw_drag_handle(ui.painter(), handle_rect, handle_color);
-                                    if can_drag && handle_resp.hovered() {
-                                        ui.ctx().set_cursor_icon(CursorIcon::Grab);
-                                    }
-                                    if can_drag {
-                                        drag_handle_resp = Some(handle_resp);
-                                    }
+                    // 1. Drag handle
+                    let (handle_rect, handle_resp) = ui.allocate_exact_size(
+                        vec2(12.0, row_h),
+                        if can_edit {
+                            Sense::drag()
+                        } else {
+                            Sense::hover()
+                        },
+                    );
+                    let handle_color = if !can_edit {
+                        t.faint.gamma_multiply(0.4)
+                    } else if handle_resp.hovered() || handle_resp.dragged() {
+                        t.ink_strong
+                    } else {
+                        t.muted
+                    };
+                    draw_drag_handle(ui.painter(), handle_rect, handle_color);
+                    if can_edit && handle_resp.hovered() {
+                        ui.ctx().set_cursor_icon(CursorIcon::Grab);
+                    }
+                    if can_edit {
+                        drag_handle_resp = Some(handle_resp);
+                    }
 
-                                    if render_switch_pill(ui, t, rule.active, interactive) {
-                                        draft.active = !draft.active;
-                                        changed = true;
-                                    }
-                                },
-                            );
-                        });
+                    // 2. Monospace rule ID badge
+                    ui.label(
+                        RichText::new(format!("#{}", rule.id.0))
+                            .size(10.5)
+                            .monospace()
+                            .color(if is_sel { t.accent_ink } else { t.muted }),
+                    );
 
-                    // 2. MID CARD: 1:1 full-height Wizard/Pattern + Stacked Output Tile Preview
+                    // 3. Mini pattern + stacked output tile preview
                     let (preview_r, preview_resp) = ui.allocate_exact_size(
                         vec2(row_h, row_h),
                         if interactive {
@@ -135,465 +123,55 @@ pub(crate) fn render_compact_rule_card(
                     if preview_resp.double_clicked() && can_edit {
                         open_rule_tile_picker(app, state, def, grp.id, rule.id);
                     } else if preview_resp.clicked() && interactive {
-                        state.selected_group_id = Some(grp.id);
-                        if group_locked {
-                            state.center_auto_mode = CenterAutoMode::RulesAssistant;
-                        } else {
-                            state.selected_rule_id = Some(rule.id);
-                            state.center_auto_mode = CenterAutoMode::RuleEditor;
-                        }
+                        select_rule(state, grp.id, rule.id, group_locked);
                     }
 
-                    // 3. RIGHT CARD: 2x5 Component Properties + Menu (vertically centered)
-                    let right_w = ui.available_width().max(110.0);
-                    Frame::new()
-                        .fill(t.canvas)
-                        .stroke(t.hairline())
-                        .corner_radius(CornerRadius::ZERO)
-                        .inner_margin(Margin::symmetric(5, 2))
-                        .show(ui, |ui| {
-                            ui.allocate_ui_with_layout(
-                                vec2((right_w - 10.0).max(100.0), row_h - 4.0),
-                                egui::Layout::left_to_right(egui::Align::Center),
-                                |ui| {
-                                    ui.spacing_mut().item_spacing.x = 3.0;
-                                    let props_w = (ui.available_width() - 18.0).max(80.0);
-                                    ui.allocate_ui_with_layout(
-                                        vec2(props_w, row_h - 4.0),
-                                        egui::Layout::top_down(egui::Align::Min),
-                                        |ui| {
-                                            ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
-                                            // Row 1: Prefixed Chance, Prefixed Alpha, Break on match
-                                            ui.horizontal(|ui| {
-                                                ui.spacing_mut().item_spacing.x = 3.0;
-                                                // 1. Chance with icon inside field
-                                                let mut pct = (draft.chance * 100.0).round() as i32;
-                                                Frame::new()
-                                                    .fill(t.sunken)
-                                                    .stroke(t.hairline())
-                                                    .corner_radius(CornerRadius::ZERO)
-                                                    .inner_margin(Margin::symmetric(3, 1))
-                                                    .show(ui, |ui| {
-                                                        ui.horizontal(|ui| {
-                                                            ui.spacing_mut().item_spacing.x = 2.0;
-                                                            ui.label(Icon::Dice.rich(
-                                                                ui.ctx(),
-                                                                10.5,
-                                                                t.muted,
-                                                            ));
-                                                            if ui
-                                                                .add_enabled(
-                                                                    can_edit,
-                                                                    DragValue::new(&mut pct)
-                                                                        .range(0..=100)
-                                                                        .speed(1.0)
-                                                                        .suffix("%"),
-                                                                )
-                                                                .on_hover_text("Chance (%)")
-                                                                .changed()
-                                                            {
-                                                                draft.chance =
-                                                                    (pct.clamp(0, 100) as f32)
-                                                                        / 100.0;
-                                                                changed = true;
-                                                            }
-                                                        });
-                                                    });
-
-                                                // 2. Alpha with icon inside field
-                                                Frame::new()
-                                                    .fill(t.sunken)
-                                                    .stroke(t.hairline())
-                                                    .corner_radius(CornerRadius::ZERO)
-                                                    .inner_margin(Margin::symmetric(3, 1))
-                                                    .show(ui, |ui| {
-                                                        ui.horizontal(|ui| {
-                                                            ui.spacing_mut().item_spacing.x = 2.0;
-                                                            ui.label(Icon::Drop.rich(
-                                                                ui.ctx(),
-                                                                10.5,
-                                                                t.muted,
-                                                            ));
-                                                            if ui
-                                                                .add_enabled(
-                                                                    can_edit,
-                                                                    DragValue::new(
-                                                                        &mut draft.alpha,
-                                                                    )
-                                                                    .range(0.0..=1.0)
-                                                                    .speed(0.02),
-                                                                )
-                                                                .on_hover_text("Opacity / Alpha")
-                                                                .changed()
-                                                            {
-                                                                draft.alpha =
-                                                                    draft.alpha.clamp(0.0, 1.0);
-                                                                changed = true;
-                                                            }
-                                                        });
-                                                    });
-
-                                                // 3. Break on match (Hand icon)
-                                                let brk_bg = if draft.break_on_match {
-                                                    Color32::from_rgb(33, 120, 200)
-                                                } else {
-                                                    t.sunken
-                                                };
-                                                let brk_fg = if draft.break_on_match {
-                                                    Color32::WHITE
-                                                } else {
-                                                    t.muted
-                                                };
-                                                if ui
-                                                    .add_enabled(
-                                                        can_edit,
-                                                        Button::new(Icon::HandPalm.rich(
-                                                            ui.ctx(),
-                                                            11.0,
-                                                            brk_fg,
-                                                        ))
-                                                        .fill(brk_bg)
-                                                        .stroke(t.hairline())
-                                                        .corner_radius(CornerRadius::ZERO)
-                                                        .min_size(vec2(20.0, 18.0)),
-                                                    )
-                                                    .on_hover_text(
-                                                        "Break on match (stop rule cascade)",
-                                                    )
-                                                    .clicked()
-                                                {
-                                                    draft.break_on_match = !draft.break_on_match;
-                                                    changed = true;
-                                                }
-                                            });
-
-                                            // Row 2: X (text), Y (text), Random Position (icon), Modulo (text), Perlin (text)
-                                            ui.horizontal(|ui| {
-                                                ui.spacing_mut().item_spacing.x = 2.0;
-                                                let btn_h = 18.0;
-
-                                                if mod_text_toggle(
-                                                    ui,
-                                                    t,
-                                                    "X",
-                                                    draft.flip_x,
-                                                    false,
-                                                    18.0,
-                                                    btn_h,
-                                                    can_edit,
-                                                )
-                                                .on_hover_text("Mirror horizontally (Flip X)")
-                                                .clicked()
-                                                {
-                                                    draft.flip_x = !draft.flip_x;
-                                                    changed = true;
-                                                }
-
-                                                if mod_text_toggle(
-                                                    ui,
-                                                    t,
-                                                    "Y",
-                                                    draft.flip_y,
-                                                    false,
-                                                    18.0,
-                                                    btn_h,
-                                                    can_edit,
-                                                )
-                                                .on_hover_text("Mirror vertically (Flip Y)")
-                                                .clicked()
-                                                {
-                                                    draft.flip_y = !draft.flip_y;
-                                                    changed = true;
-                                                }
-
-                                                let has_offsets = draft.tile_x_offset != 0
-                                                    || draft.tile_y_offset != 0
-                                                    || draft.tile_random_x_min != 0
-                                                    || draft.tile_random_x_max != 0
-                                                    || draft.tile_random_y_min != 0
-                                                    || draft.tile_random_y_max != 0;
-                                                let off_bg = if has_offsets {
-                                                    Color32::from_rgb(165, 140, 35)
-                                                } else {
-                                                    t.sunken
-                                                };
-                                                let off_fg = if has_offsets {
-                                                    Color32::BLACK
-                                                } else {
-                                                    t.muted
-                                                };
-                                                if ui
-                                                    .add_enabled(
-                                                        can_edit,
-                                                        Button::new(Icon::Move.rich(
-                                                            ui.ctx(),
-                                                            11.0,
-                                                            off_fg,
-                                                        ))
-                                                        .fill(off_bg)
-                                                        .stroke(t.hairline())
-                                                        .corner_radius(CornerRadius::ZERO)
-                                                        .min_size(vec2(22.0, btn_h)),
-                                                    )
-                                                    .on_hover_text(
-                                                        "Tile offsets / Randomize position (click to edit)",
-                                                    )
-                                                    .clicked()
-                                                {
-                                                    state.selected_group_id = Some(grp.id);
-                                                    state.selected_rule_id = Some(rule.id);
-                                                    state.active_rule_modal = Some((
-                                                        grp.id,
-                                                        rule.id,
-                                                        AutoRuleModalKind::Offsets,
-                                                    ));
-                                                }
-
-                                                let mod_on = draft.x_modulo > 1
-                                                    || draft.y_modulo > 1
-                                                    || draft.x_offset != 0
-                                                    || draft.y_offset != 0
-                                                    || draft.checker != AutoRuleCheckerMode::None;
-                                                let mod_lbl =
-                                                    format!("{}-{}", draft.x_modulo, draft.y_modulo);
-                                                if mod_text_toggle(
-                                                    ui,
-                                                    t,
-                                                    &mod_lbl,
-                                                    mod_on,
-                                                    true,
-                                                    28.0,
-                                                    btn_h,
-                                                    can_edit,
-                                                )
-                                                .on_hover_text(
-                                                    "Modulo & checkerboard filter (click to edit)",
-                                                )
-                                                .clicked()
-                                                {
-                                                    state.selected_group_id = Some(grp.id);
-                                                    state.selected_rule_id = Some(rule.id);
-                                                    state.active_rule_modal = Some((
-                                                        grp.id,
-                                                        rule.id,
-                                                        AutoRuleModalKind::Modulo,
-                                                    ));
-                                                }
-
-                                                let p_resp = mod_text_toggle(
-                                                    ui,
-                                                    t,
-                                                    "P",
-                                                    draft.perlin_active,
-                                                    true,
-                                                    18.0,
-                                                    btn_h,
-                                                    can_edit,
-                                                )
-                                                .on_hover_text(
-                                                    "Perlin noise (Left-click: toggle | Right-click: settings)",
-                                                );
-                                                if p_resp.clicked() && can_edit {
-                                                    draft.perlin_active = !draft.perlin_active;
-                                                    changed = true;
-                                                } else if p_resp.secondary_clicked() && can_edit {
-                                                    state.selected_group_id = Some(grp.id);
-                                                    state.selected_rule_id = Some(rule.id);
-                                                    state.active_rule_modal = Some((
-                                                        grp.id,
-                                                        rule.id,
-                                                        AutoRuleModalKind::Perlin,
-                                                    ));
-                                                }
-                                            });
+                    // 4. Concise summary label (all detailed properties live in Properties panel)
+                    let summary = format_rule_summary(rule);
+                    let label_w = (ui.available_width() - 44.0).max(40.0);
+                    let summary_resp = ui
+                        .allocate_ui(vec2(label_w, row_h), |ui| {
+                            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                                ui.add(
+                                    egui::Label::new(RichText::new(summary).size(11.5).color(
+                                        if rule.active && !group_locked {
+                                            t.ink_strong
+                                        } else {
+                                            t.muted
                                         },
-                                    );
+                                    ))
+                                    .truncate()
+                                    .sense(Sense::click()),
+                                )
+                            })
+                            .inner
+                        })
+                        .inner;
+                    if summary_resp.double_clicked() && can_edit {
+                        open_rule_tile_picker(app, state, def, grp.id, rule.id);
+                    } else if summary_resp.clicked() && interactive {
+                        select_rule(state, grp.id, rule.id, group_locked);
+                    }
 
-                                    // Far right: `⋮` rule context menu (vertically centered)
-                                    ui.with_layout(
-                                        egui::Layout::right_to_left(egui::Align::Center),
-                                        |ui| {
-                                            let m = ui.add_enabled(
-                                                can_edit,
-                                                Button::new(Icon::DotsThreeVertical.rich(
-                                                    ui.ctx(),
-                                                    12.0,
-                                                    if group_locked { t.faint } else { t.muted },
-                                                ))
-                                                .frame(false),
-                                            );
-                                            if can_edit {
-                                                Popup::menu(&m).show(|ui| {
-                                                    ui.horizontal(|ui| {
-                                                        ui.spacing_mut().item_spacing.x = 4.0;
-                                                        if ui
-                                                            .add_sized(
-                                                                [34.0, 24.0],
-                                                                Button::new(Icon::Copy.rich(
-                                                                    ui.ctx(),
-                                                                    12.0,
-                                                                    t.ink_strong,
-                                                                ))
-                                                                .fill(t.sunken)
-                                                                .corner_radius(CornerRadius::ZERO),
-                                                            )
-                                                            .on_hover_text("Copy rule")
-                                                            .clicked()
-                                                        {
-                                                            state.copied_rule = Some(rule.clone());
-                                                            ui.close();
-                                                        }
-                                                        if ui
-                                                            .add_sized(
-                                                                [34.0, 24.0],
-                                                                Button::new(Icon::Clear.rich(
-                                                                    ui.ctx(),
-                                                                    12.0,
-                                                                    t.ink_strong,
-                                                                ))
-                                                                .fill(t.sunken)
-                                                                .corner_radius(CornerRadius::ZERO),
-                                                            )
-                                                            .on_hover_text("Cut rule")
-                                                            .clicked()
-                                                        {
-                                                            state.copied_rule = Some(rule.clone());
-                                                            app.execute_command(Box::new(
-                                                                RemoveAutoRuleCommand::new(
-                                                                    def.id, grp.id, rule.id,
-                                                                ),
-                                                            ));
-                                                            ui.close();
-                                                        }
-                                                        let has_clip = state.copied_rule.is_some();
-                                                        if ui
-                                                            .add_enabled(
-                                                                has_clip,
-                                                                Button::new(Icon::Paste.rich(
-                                                                    ui.ctx(),
-                                                                    12.0,
-                                                                    if has_clip {
-                                                                        t.ink_strong
-                                                                    } else {
-                                                                        t.faint
-                                                                    },
-                                                                ))
-                                                                .fill(t.sunken)
-                                                                .corner_radius(CornerRadius::ZERO)
-                                                                .min_size(vec2(34.0, 24.0)),
-                                                            )
-                                                            .on_hover_text("Paste rule")
-                                                            .clicked()
-                                                        {
-                                                            if let Some(mut pasted) =
-                                                                state.copied_rule.clone()
-                                                            {
-                                                                pasted.id = next_rule_id(def);
-                                                                app.execute_command(Box::new(
-                                                                    AddAutoRuleCommand::new(
-                                                                        def.id, grp.id, pasted,
-                                                                    ),
-                                                                ));
-                                                            }
-                                                            ui.close();
-                                                        }
-                                                        if ui
-                                                            .add_sized(
-                                                                [34.0, 24.0],
-                                                                Button::new(
-                                                                    RichText::new("x2")
-                                                                        .size(11.0)
-                                                                        .strong()
-                                                                        .color(t.ink_strong),
-                                                                )
-                                                                .fill(t.sunken)
-                                                                .corner_radius(CornerRadius::ZERO),
-                                                            )
-                                                            .on_hover_text("Duplicate rule")
-                                                            .clicked()
-                                                        {
-                                                            let mut dup = rule.clone();
-                                                            dup.id = next_rule_id(def);
-                                                            app.execute_command(Box::new(
-                                                                AddAutoRuleCommand::new(
-                                                                    def.id, grp.id, dup,
-                                                                ),
-                                                            ));
-                                                            ui.close();
-                                                        }
-                                                        if ui
-                                                            .add_sized(
-                                                                [34.0, 24.0],
-                                                                Button::new(Icon::Delete.rich(
-                                                                    ui.ctx(),
-                                                                    12.0,
-                                                                    t.bad,
-                                                                ))
-                                                                .fill(t.sunken)
-                                                                .corner_radius(CornerRadius::ZERO),
-                                                            )
-                                                            .on_hover_text("Delete rule")
-                                                            .clicked()
-                                                        {
-                                                            app.execute_command(Box::new(
-                                                                RemoveAutoRuleCommand::new(
-                                                                    def.id, grp.id, rule.id,
-                                                                ),
-                                                            ));
-                                                            ui.close();
-                                                        }
-                                                    });
-                                                    ui.separator();
-                                                    if ui.button("Edit Rule Pattern").clicked() {
-                                                        state.selected_group_id = Some(grp.id);
-                                                        state.selected_rule_id = Some(rule.id);
-                                                        state.center_auto_mode =
-                                                            CenterAutoMode::RuleEditor;
-                                                        ui.close();
-                                                    }
-                                                    if ui.button("Pick Output Tile...").clicked() {
-                                                        open_rule_tile_picker(
-                                                            app, state, def, grp.id, rule.id,
-                                                        );
-                                                        ui.close();
-                                                    }
-                                                    if ui.button("Tile Offsets...").clicked() {
-                                                        state.selected_group_id = Some(grp.id);
-                                                        state.selected_rule_id = Some(rule.id);
-                                                        state.active_rule_modal = Some((
-                                                            grp.id,
-                                                            rule.id,
-                                                            AutoRuleModalKind::Offsets,
-                                                        ));
-                                                        ui.close();
-                                                    }
-                                                    if ui.button("Modulo...").clicked() {
-                                                        state.selected_group_id = Some(grp.id);
-                                                        state.selected_rule_id = Some(rule.id);
-                                                        state.active_rule_modal = Some((
-                                                            grp.id,
-                                                            rule.id,
-                                                            AutoRuleModalKind::Modulo,
-                                                        ));
-                                                        ui.close();
-                                                    }
-                                                    if ui.button("Perlin Noise...").clicked() {
-                                                        state.selected_group_id = Some(grp.id);
-                                                        state.selected_rule_id = Some(rule.id);
-                                                        state.active_rule_modal = Some((
-                                                            grp.id,
-                                                            rule.id,
-                                                            AutoRuleModalKind::Perlin,
-                                                        ));
-                                                        ui.close();
-                                                    }
-                                                });
-                                            }
-                                        },
-                                    );
-                                },
-                            );
-                        });
+                    // 5. Right controls: Eye toggle + `⋮` context menu
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.spacing_mut().item_spacing.x = 2.0;
+                        render_rule_context_menu(
+                            app,
+                            ui,
+                            t,
+                            state,
+                            def,
+                            grp,
+                            rule,
+                            group_locked,
+                            can_edit,
+                        );
+                        if render_switch_pill(ui, t, rule.active, interactive) {
+                            draft.active = !draft.active;
+                            changed = true;
+                        }
+                    });
                 },
             );
         })
@@ -611,54 +189,172 @@ pub(crate) fn render_compact_rule_card(
     }
     let card_clicked = card_resp.hovered() && ui.input(|i| i.pointer.primary_clicked());
     if card_clicked && interactive {
-        state.selected_group_id = Some(grp.id);
-        if group_locked {
-            state.selected_rule_id = None;
-            state.center_auto_mode = CenterAutoMode::RulesAssistant;
-        } else {
-            state.selected_rule_id = Some(rule.id);
-            state.center_auto_mode = CenterAutoMode::RuleEditor;
-        }
+        select_rule(state, grp.id, rule.id, group_locked);
     }
     (card_resp.rect, drag_handle_resp)
 }
 
+fn select_rule(
+    state: &mut LayerViewState,
+    gid: lc_core::id::AutoRuleGroupId,
+    rid: AutoRuleId,
+    group_locked: bool,
+) {
+    state.selected_group_id = Some(gid);
+    if group_locked {
+        state.selected_rule_id = None;
+        state.center_auto_mode = CenterAutoMode::RulesAssistant;
+    } else {
+        state.selected_rule_id = Some(rid);
+        state.center_auto_mode = CenterAutoMode::RuleEditor;
+    }
+}
+
+fn format_rule_summary(rule: &AutoLayerRuleDef) -> String {
+    let mode = match rule.tile_mode {
+        AutoRuleTileMode::Single => "Single",
+        AutoRuleTileMode::Stamp => "Stamp",
+    };
+    let count = rule.tile_rects.len();
+    if count == 0 {
+        format!("{mode} • empty")
+    } else {
+        let unit = if rule.tile_mode == AutoRuleTileMode::Stamp {
+            if count == 1 {
+                "rect"
+            } else {
+                "rects"
+            }
+        } else if count == 1 {
+            "tile"
+        } else {
+            "tiles"
+        };
+        format!("{mode} • {count} {unit}")
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
-fn mod_text_toggle(
+fn render_rule_context_menu(
+    app: &mut ShellApp,
     ui: &mut Ui,
     t: &Tokens,
-    text: &str,
-    active: bool,
-    gold_highlight: bool,
-    min_w: f32,
-    h: f32,
-    enabled: bool,
-) -> Response {
-    let (bg, fg, stroke) = if active {
-        if gold_highlight {
-            (
-                Color32::from_rgb(175, 160, 40),
-                Color32::BLACK,
-                Stroke::new(1.0, Color32::from_rgb(220, 200, 60)),
-            )
-        } else {
-            (
-                Color32::from_rgb(180, 95, 50),
-                Color32::WHITE,
-                Stroke::new(1.0, Color32::from_rgb(220, 125, 70)),
-            )
+    state: &mut LayerViewState,
+    def: &LayerDef,
+    grp: &AutoLayerRuleGroup,
+    rule: &AutoLayerRuleDef,
+    group_locked: bool,
+    can_edit: bool,
+) {
+    let m = ui.add_enabled(
+        can_edit,
+        Button::new(Icon::DotsThreeVertical.rich(
+            ui.ctx(),
+            12.0,
+            if group_locked { t.faint } else { t.muted },
+        ))
+        .frame(false),
+    );
+    if !can_edit {
+        return;
+    }
+    Popup::menu(&m).show(|ui| {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            if ui
+                .add_sized(
+                    [34.0, 24.0],
+                    Button::new(Icon::Copy.rich(ui.ctx(), 12.0, t.ink_strong))
+                        .fill(t.sunken)
+                        .corner_radius(CornerRadius::ZERO),
+                )
+                .on_hover_text("Copy rule")
+                .clicked()
+            {
+                state.copied_rule = Some(rule.clone());
+                ui.close();
+            }
+            if ui
+                .add_sized(
+                    [34.0, 24.0],
+                    Button::new(Icon::Clear.rich(ui.ctx(), 12.0, t.ink_strong))
+                        .fill(t.sunken)
+                        .corner_radius(CornerRadius::ZERO),
+                )
+                .on_hover_text("Cut rule")
+                .clicked()
+            {
+                state.copied_rule = Some(rule.clone());
+                app.execute_command(Box::new(RemoveAutoRuleCommand::new(
+                    def.id, grp.id, rule.id,
+                )));
+                ui.close();
+            }
+            let has_clip = state.copied_rule.is_some();
+            if ui
+                .add_enabled(
+                    has_clip,
+                    Button::new(Icon::Paste.rich(
+                        ui.ctx(),
+                        12.0,
+                        if has_clip { t.ink_strong } else { t.faint },
+                    ))
+                    .fill(t.sunken)
+                    .corner_radius(CornerRadius::ZERO)
+                    .min_size(vec2(34.0, 24.0)),
+                )
+                .on_hover_text("Paste rule")
+                .clicked()
+            {
+                if let Some(mut pasted) = state.copied_rule.clone() {
+                    pasted.id = next_rule_id(def);
+                    app.execute_command(Box::new(AddAutoRuleCommand::new(def.id, grp.id, pasted)));
+                }
+                ui.close();
+            }
+            if ui
+                .add_sized(
+                    [34.0, 24.0],
+                    Button::new(RichText::new("x2").size(11.0).strong().color(t.ink_strong))
+                        .fill(t.sunken)
+                        .corner_radius(CornerRadius::ZERO),
+                )
+                .on_hover_text("Duplicate rule")
+                .clicked()
+            {
+                let mut dup = rule.clone();
+                dup.id = next_rule_id(def);
+                app.execute_command(Box::new(AddAutoRuleCommand::new(def.id, grp.id, dup)));
+                ui.close();
+            }
+            if ui
+                .add_sized(
+                    [34.0, 24.0],
+                    Button::new(Icon::Delete.rich(ui.ctx(), 12.0, t.bad))
+                        .fill(t.sunken)
+                        .corner_radius(CornerRadius::ZERO),
+                )
+                .on_hover_text("Delete rule")
+                .clicked()
+            {
+                app.execute_command(Box::new(RemoveAutoRuleCommand::new(
+                    def.id, grp.id, rule.id,
+                )));
+                ui.close();
+            }
+        });
+        ui.separator();
+        if ui.button("Edit Rule Pattern").clicked() {
+            state.selected_group_id = Some(grp.id);
+            state.selected_rule_id = Some(rule.id);
+            state.center_auto_mode = CenterAutoMode::RuleEditor;
+            ui.close();
         }
-    } else {
-        (t.canvas, t.muted, t.hairline())
-    };
-    ui.add_enabled(
-        enabled,
-        Button::new(RichText::new(text).size(10.0).strong().color(fg))
-            .fill(bg)
-            .stroke(stroke)
-            .corner_radius(CornerRadius::ZERO)
-            .min_size(vec2(min_w, h)),
-    )
+        if ui.button("Pick Output Tile...").clicked() {
+            open_rule_tile_picker(app, state, def, grp.id, rule.id);
+            ui.close();
+        }
+    });
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -704,7 +400,7 @@ fn paint_rule_pattern_and_stacked_tiles(
     p.rect_stroke(rect, CornerRadius::ZERO, t.hairline(), StrokeKind::Inside);
 
     // 2. Stacked tile preview in the center
-    let tile_rect = Rect::from_center_size(rect.center(), vec2(24.0, 24.0));
+    let tile_rect = Rect::from_center_size(rect.center(), vec2(18.0, 18.0));
     let tint = if rule.active && !group_locked {
         Color32::WHITE
     } else {
@@ -757,30 +453,74 @@ fn paint_rule_pattern_and_stacked_tiles(
     }
 }
 
-fn open_rule_tile_picker(
+pub(crate) fn configure_layer_tile_picker(
+    app: &ShellApp,
+    state: &LayerViewState,
+    def: &LayerDef,
+    initial_ts_id: Option<lc_core::id::TilesetDefId>,
+    initial_sel: Option<crate::shared::ui::tile_bounds::TileRect>,
+) -> Option<TilePicker> {
+    let bound_ids = def.effective_tileset_ids();
+    let ts_id = initial_ts_id
+        .or(state.active_auto_tileset_id)
+        .or_else(|| def.primary_tileset_id())
+        .or_else(|| app.project.defs.tilesets.first().map(|ts| ts.id))?;
+    let primary_id = def.primary_tileset_id();
+    let mut picker = TilePicker::new();
+    picker.available_tilesets = bound_ids
+        .iter()
+        .filter_map(|id| {
+            app.project.defs.tileset(*id).map(|ts| {
+                let label = if Some(ts.id) == primary_id {
+                    format!("{} (DEFAULT)", ts.name)
+                } else {
+                    ts.name.clone()
+                };
+                (*id, label)
+            })
+        })
+        .collect();
+    picker.project_tilesets = app
+        .project
+        .defs
+        .tilesets
+        .iter()
+        .filter(|ts| !bound_ids.contains(&ts.id))
+        .map(|ts| (ts.id, ts.name.clone()))
+        .collect();
+    picker.open(None, Some(ts_id), initial_sel);
+    Some(picker)
+}
+
+pub(crate) fn open_rule_tile_picker(
     app: &ShellApp,
     state: &mut LayerViewState,
     def: &LayerDef,
     group_id: lc_core::id::AutoRuleGroupId,
     rule_id: AutoRuleId,
 ) {
-    if let Some(ts_id) = state
-        .active_auto_tileset_id
-        .or_else(|| def.primary_tileset_id())
-    {
-        let mut picker = TilePicker::new();
-        picker.available_tilesets = def
-            .effective_tileset_ids()
-            .into_iter()
-            .filter_map(|id| {
-                app.project
-                    .defs
-                    .tileset(id)
-                    .map(|ts| (id, ts.name.clone()))
-            })
-            .collect();
-        picker.open(None, Some(ts_id), None);
-        state.auto_tile_picker = Some((def.id, group_id, rule_id, picker));
+    open_rule_tile_picker_at(app, state, def, group_id, rule_id, None, None, None);
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn open_rule_tile_picker_at(
+    app: &ShellApp,
+    state: &mut LayerViewState,
+    def: &LayerDef,
+    group_id: lc_core::id::AutoRuleGroupId,
+    rule_id: AutoRuleId,
+    replace_index: Option<usize>,
+    initial_ts_id: Option<lc_core::id::TilesetDefId>,
+    initial_sel: Option<crate::shared::ui::tile_bounds::TileRect>,
+) {
+    if let Some(picker) = configure_layer_tile_picker(app, state, def, initial_ts_id, initial_sel) {
+        state.auto_tile_picker = Some(super::state::AutoRuleTilePickerState {
+            layer_id: def.id,
+            group_id,
+            rule_id,
+            replace_index,
+            picker,
+        });
     }
 }
 
@@ -794,4 +534,98 @@ fn next_rule_id(def: &LayerDef) -> AutoRuleId {
             .unwrap_or(0)
             .saturating_add(1),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::render_compact_rule_card;
+    use crate::features::editor::shell_app::ShellApp;
+    use crate::features::layers::state::LayerViewState;
+    use egui::{vec2, Context, Pos2, RawInput, Rect};
+    use lc_canvas::theme::{self, ThemeChoice, Tokens};
+    use lc_core::auto_rules::{AutoLayerRuleDef, AutoLayerRuleGroup, AutoTileRect};
+    use lc_core::defs::LayerDef;
+    use lc_core::id::{AutoRuleGroupId, AutoRuleId, LayerDefId};
+    use lc_core::layer::LayerKind;
+    use lc_core::project::Project;
+
+    fn collect_texts(shapes: &[egui::epaint::ClippedShape]) -> Vec<(String, Rect)> {
+        fn walk(shape: &egui::Shape, out: &mut Vec<(String, Rect)>) {
+            match shape {
+                egui::Shape::Text(t) => {
+                    out.push((
+                        t.galley.text().to_string(),
+                        t.galley.rect.translate(t.pos.to_vec2()),
+                    ));
+                }
+                egui::Shape::Vec(v) => {
+                    for c in v {
+                        walk(c, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        for cs in shapes {
+            walk(&cs.shape, &mut out);
+        }
+        out
+    }
+
+    #[test]
+    fn rule_array_row_uses_feliya_layout_without_ldtk_inline_modifiers() {
+        let mut project = Project::new("RuleRowTest");
+        let mut layer = LayerDef::new(LayerDefId::new(1), "Collisions", LayerKind::IntGrid);
+        let mut rule = AutoLayerRuleDef::new(AutoRuleId(1));
+        rule.chance = 0.5;
+        rule.x_modulo = 3;
+        rule.y_modulo = 2;
+        rule.perlin_active = true;
+        rule.tile_rects.push(AutoTileRect::single(4));
+        let mut grp = AutoLayerRuleGroup::new(AutoRuleGroupId(1), "Walls");
+        grp.rules.push(rule.clone());
+        layer.auto_rule_groups.push(grp.clone());
+        project.defs.layers.push(layer.clone());
+
+        let mut app = ShellApp::new(project);
+        let mut state = LayerViewState::default();
+        let ctx = Context::default();
+        theme::install_fonts(&ctx);
+        theme::apply(&ctx, ThemeChoice::Dark);
+
+        let mut out = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(320.0, 200.0))),
+                ..Default::default()
+            },
+            |ui| {
+                let t = Tokens::get(ui.ctx());
+                render_compact_rule_card(
+                    &mut app, ui, &t, &mut state, &layer, &grp, &rule, 290.0, false, None, None,
+                    true,
+                );
+            },
+        );
+        out.textures_delta.clear();
+
+        let texts: Vec<String> = collect_texts(&out.shapes)
+            .into_iter()
+            .map(|(s, _)| s)
+            .collect();
+
+        assert!(
+            texts.iter().any(|s| s.contains("Single")),
+            "Feliya rule row should show concise rule summary; texts={texts:?}"
+        );
+        assert!(
+            !texts.iter().any(|s| s == "50"
+                || s == "%"
+                || s == "3-2"
+                || s == "P"
+                || s == "X"
+                || s == "Y"),
+            "LDtk 2x5 inline modifiers must be removed from rule row; texts={texts:?}"
+        );
+    }
 }

@@ -136,7 +136,9 @@ pub fn render_documentation_dialog_button(
     markdown: &str,
 ) {
     let open_id = egui::Id::new(id_salt).with("doc_dialog_open");
-    let mut is_open = ui.ctx().data_mut(|d| d.get_temp::<bool>(open_id).unwrap_or(false));
+    let mut is_open = ui
+        .ctx()
+        .data_mut(|d| d.get_temp::<bool>(open_id).unwrap_or(false));
 
     ui.horizontal(|ui| {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

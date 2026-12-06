@@ -167,4 +167,3 @@ pub fn render_appearance_section(app: &mut ShellApp, ui: &mut Ui, t: &Tokens) {
         app.save_preferences();
     }
 }
-
