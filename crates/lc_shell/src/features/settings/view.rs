@@ -2,7 +2,7 @@
 
 use egui::{
     vec2, Align, CornerRadius, CursorIcon, Frame, Layout, Margin, Pos2, Rect, RichText, ScrollArea,
-    Sense, Stroke, StrokeKind, TextEdit, Ui,
+    Sense, Stroke, StrokeKind, Ui,
 };
 use lc_canvas::icons::paint_icon;
 use lc_canvas::theme::{self, Tokens};
@@ -15,6 +15,7 @@ use crate::features::editor::shell_app::ShellApp;
 use crate::shared::i18n::tr;
 use crate::shared::ui::def_workspace::{def_footer, def_panel_width, DEF_FOOTER_HEIGHT};
 use crate::shared::ui::dock_tabs::panel_header;
+use crate::shared::ui::text_field::{text_field, FieldStyle};
 use crate::shared::ui::workspace_metrics::{CONTROL_HEIGHT_COMPACT, WORKSPACE_PADDING};
 
 /// Renders the full Settings Workspace page (`AppMode::Settings`).
@@ -24,54 +25,61 @@ pub fn render_settings_view(app: &mut ShellApp, ui: &mut Ui) {
 
     let mut state = std::mem::take(&mut app.settings_view_state);
 
-    let full_rect = ui.available_rect_before_wrap();
-    ui.painter()
-        .rect_filled(full_rect, CornerRadius::ZERO, t.bg);
+    // The category list is a resizable left panel, matching the Enums,
+    // Entities, Layers, and Tilesets workspaces.
+    egui::Panel::left("settings_mode_left_panel")
+        .default_size(def_panel_width())
+        .min_size(def_panel_width())
+        .max_size(440.0)
+        .resizable(true)
+        .frame(Frame::new().fill(t.panel))
+        .show(ui, |ui| {
+            crate::shared::ui::split_panel::lock_panel_content_width(ui, |ui| {
+                render_left_categories(ui, &t, &mut state);
+            });
+        });
 
-    let left_w = def_panel_width();
-    let left_rect = Rect::from_min_max(
-        full_rect.min,
-        Pos2::new(full_rect.min.x + left_w, full_rect.max.y),
-    );
-    ui.scope_builder(egui::UiBuilder::new().max_rect(left_rect), |ui| {
-        render_left_categories(ui, &t, &mut state);
-    });
+    egui::CentralPanel::default()
+        .frame(Frame::new().fill(t.bg))
+        .show(ui, |ui| {
+            let full_rect = ui.available_rect_before_wrap();
+            let body_bottom = (full_rect.max.y - DEF_FOOTER_HEIGHT).max(full_rect.min.y);
 
-    let right_rect = Rect::from_min_max(Pos2::new(left_rect.max.x, full_rect.min.y), full_rect.max);
-    let body_bottom = (right_rect.max.y - DEF_FOOTER_HEIGHT).max(right_rect.min.y);
+            // The detail page is a bordered panel that sits flush against the
+            // workspace edges, matching the enum workspace. The header carries
+            // the category title, so the body no longer repeats it.
+            let panel_rect =
+                Rect::from_min_max(full_rect.min, Pos2::new(full_rect.max.x, body_bottom));
+            ui.scope_builder(egui::UiBuilder::new().max_rect(panel_rect), |ui| {
+                render_right_content(app, ui, &t, &mut state);
+            });
 
-    // The detail page is a bordered panel that sits flush against the
-    // workspace edges, matching the enum workspace. The header carries the
-    // category title, so the body no longer repeats it.
-    let panel_rect = Rect::from_min_max(right_rect.min, Pos2::new(right_rect.max.x, body_bottom));
-    ui.scope_builder(egui::UiBuilder::new().max_rect(panel_rect), |ui| {
-        render_right_content(app, ui, &t, &mut state);
-    });
-
-    let footer_rect = Rect::from_min_max(Pos2::new(right_rect.min.x, body_bottom), right_rect.max);
-    ui.scope_builder(egui::UiBuilder::new().max_rect(footer_rect), |ui| {
-        render_footer(app, ui, &t, &mut state);
-    });
+            let footer_rect =
+                Rect::from_min_max(Pos2::new(full_rect.min.x, body_bottom), full_rect.max);
+            ui.scope_builder(egui::UiBuilder::new().max_rect(footer_rect), |ui| {
+                render_footer(app, ui, &t, &mut state);
+            });
+        });
 
     app.settings_view_state = state;
 }
 
 fn render_left_categories(ui: &mut Ui, t: &Tokens, state: &mut SettingsViewState) {
     let rect = ui.max_rect();
-    ui.painter().rect_filled(rect, CornerRadius::ZERO, t.panel);
-    ui.painter().vline(rect.max.x, rect.y_range(), t.hairline());
-
     let inner = rect.shrink(WORKSPACE_PADDING);
     ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
         ui.set_width(inner.width());
         hud(ui, tr(keys::HEADER), t.muted);
         ui.add_space(8.0);
 
-        let search = TextEdit::singleline(&mut state.search_query)
-            .hint_text(tr(keys::SEARCH_HINT))
-            .desired_width(f32::INFINITY)
-            .min_size(vec2(ui.available_width(), CONTROL_HEIGHT_COMPACT));
-        ui.add_sized([ui.available_width(), CONTROL_HEIGHT_COMPACT], search);
+        let _ = text_field(
+            ui,
+            &mut state.search_query,
+            FieldStyle::default()
+                .with_hint(tr(keys::SEARCH_HINT))
+                .with_height(CONTROL_HEIGHT_COMPACT)
+                .with_outline(true),
+        );
         ui.add_space(12.0);
 
         let query_lower = state.search_query.trim().to_lowercase();

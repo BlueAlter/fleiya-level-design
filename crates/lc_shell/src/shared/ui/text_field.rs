@@ -42,6 +42,8 @@ pub struct FieldStyle<'a> {
     pub error: Option<&'a str>,
     /// Whether to render text in monospace font.
     pub monospace: bool,
+    /// Optional fixed height in logical pixels. Defaults to [`CONTROL_HEIGHT_FORM`].
+    pub height: Option<f32>,
 }
 
 impl<'a> FieldStyle<'a> {
@@ -60,6 +62,14 @@ impl<'a> FieldStyle<'a> {
     /// Sets whether the field should render with a monospace font.
     pub fn with_monospace(mut self, monospace: bool) -> Self {
         self.monospace = monospace;
+        self
+    }
+
+    /// Sets a fixed field height, e.g. the compact search-field height.
+    ///
+    /// Text stays vertically centred at every height.
+    pub fn with_height(mut self, height: f32) -> Self {
+        self.height = Some(height);
         self
     }
 
@@ -185,6 +195,7 @@ pub fn validate_identifier(
 pub fn text_field(ui: &mut Ui, text: &mut String, style: FieldStyle<'_>) -> FieldResponse {
     let t = Tokens::get(ui.ctx());
     let width = ui.available_width();
+    let height = style.height.unwrap_or(CONTROL_HEIGHT_FORM);
     let mut edit = TextEdit::singleline(text)
         .desired_width(f32::INFINITY)
         .vertical_align(egui::Align::Center)
@@ -194,7 +205,7 @@ pub fn text_field(ui: &mut Ui, text: &mut String, style: FieldStyle<'_>) -> Fiel
                 .corner_radius(CornerRadius::same(3))
                 .inner_margin(egui::Margin::symmetric(8, 0)),
         )
-        .min_size(vec2(width, CONTROL_HEIGHT_FORM));
+        .min_size(vec2(width, height));
 
     if style.monospace {
         edit = edit.font(egui::TextStyle::Monospace);
@@ -203,7 +214,7 @@ pub fn text_field(ui: &mut Ui, text: &mut String, style: FieldStyle<'_>) -> Fiel
         edit = edit.hint_text(hint);
     }
 
-    let response = ui.add_sized([width, CONTROL_HEIGHT_FORM], edit);
+    let response = ui.add_sized([width, height], edit);
 
     let changed = response.changed();
     let esc_pressed = response.has_focus() && ui.input(|i| i.key_pressed(Key::Escape));

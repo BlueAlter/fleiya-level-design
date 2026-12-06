@@ -268,5 +268,7 @@ Headless Xvfb screenshots inspected at `/tmp/opencode/dock_reexpanded.png`,
 - [ ] Selecting a family repaints the whole editor immediately; switching between `Follow System`, `Dark`, and `Light` swaps that family's dark/light palette without resetting the family.
 - [ ] The three mode buttons are 1:1 squares (32 px) with monitor/moon/sun icons and do not stretch across the card; the active one is accent-filled.
 - [ ] Selecting `Follow System` follows an OS theme switch while the chosen family stays selected.
-- [ ] The Settings detail page is a bordered panel flush to the workspace edges: the active category name appears in the 28 px panel header (with its description at the right) and is not repeated as a large title in the body.
-- [ ] Search results use the same panel header (`Search Results` + the query) and the previous in-body search title is gone.
+- [ ] The Settings detail page is a bordered panel flush to the workspace edges: the active category name and its description are stacked and centred on both axes in the 28 px panel header, and the title is not repeated as a large title in the body.
+- [ ] Search results use the same centred panel header (`Search Results` + the query) and the previous in-body search title is gone.
+- [ ] The Settings category list is a resizable left panel like the Enums, Entities, Layers, and Tilesets workspaces; dragging its right edge changes the width and the width persists.
+- [ ] The Settings search field is the shared text field: its text is left-aligned and vertically centred (left-centre, not left-top), at the compact 28 px height.

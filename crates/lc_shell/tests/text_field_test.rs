@@ -166,6 +166,51 @@ fn test_text_field_text_position_and_vertical_centering() {
 }
 
 #[test]
+fn test_compact_text_field_keeps_text_left_centered() {
+    let ctx = Context::default();
+    theme::install_fonts(&ctx);
+    theme::apply(&ctx, ThemeChoice::Dark);
+
+    let raw_input = RawInput {
+        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1366.0, 768.0))),
+        ..Default::default()
+    };
+
+    let mut val = "Search settings...".to_string();
+    let mut field_rect = Rect::ZERO;
+
+    let mut output = ctx.run_ui(raw_input, |ui| {
+        let res = text_field(ui, &mut val, FieldStyle::default().with_height(28.0));
+        field_rect = res.response.rect;
+    });
+
+    let mut text_shapes = Vec::new();
+    collect_text_shapes(&output.shapes, &mut text_shapes);
+    output.textures_delta.clear();
+
+    let text = text_shapes
+        .into_iter()
+        .find(|t| t.galley.job.text == "Search settings...")
+        .expect("compact text_field text should be painted");
+
+    assert!(
+        (field_rect.height() - 28.0).abs() < 0.5,
+        "compact field height ({}) must be 28.0",
+        field_rect.height()
+    );
+    assert!(
+        (text.pos.x - field_rect.min.x - 8.0).abs() < 0.5,
+        "text must stay left-aligned with an 8 px inset"
+    );
+
+    let text_center_y = text.pos.y + text.galley.size().y / 2.0;
+    assert!(
+        (text_center_y - field_rect.center().y).abs() < 0.5,
+        "compact text must be vertically centred"
+    );
+}
+
+#[test]
 fn test_text_field_long_text_does_not_grow_width() {
     let ctx = Context::default();
     theme::install_fonts(&ctx);
