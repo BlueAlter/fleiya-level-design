@@ -15,7 +15,9 @@ pub use left_panel::{
 };
 pub use tag_groups::{group_items_by_tag, tag_group_container, TagGroup};
 
-use egui::{vec2, Align, CornerRadius, Frame, Layout, Margin, Pos2, Rect, RichText, Ui};
+use egui::{
+    vec2, Align, CornerRadius, Frame, Layout, Margin, Pos2, Rect, RichText, Stroke, StrokeKind, Ui,
+};
 use lc_canvas::theme::Tokens;
 
 use super::sub_tabs::sub_tabs;
@@ -196,17 +198,26 @@ pub fn def_field_row<R>(
     .inner
 }
 
-/// Renders a docked definition footer with a top divider line, status info, and right buttons.
+/// Renders a docked definition footer with an outline, status info, and right buttons.
+///
+/// The footer paints its own panel fill and a full outline so it stays visually
+/// separated from an adjacent side panel, then lays out the status text and
+/// buttons on top.
 pub fn def_footer(ui: &mut Ui, t: &Tokens, left_text: &str, right_buttons: impl FnOnce(&mut Ui)) {
-    let cursor = ui.cursor().min;
-    let avail_w = ui.available_width();
-    ui.painter().line_segment(
-        [cursor, Pos2::new(cursor.x + avail_w, cursor.y)],
-        t.hairline(),
+    let footer_rect = Rect::from_min_size(
+        ui.cursor().min,
+        vec2(ui.available_width(), DEF_FOOTER_HEIGHT),
+    );
+    ui.painter()
+        .rect_filled(footer_rect, CornerRadius::ZERO, t.panel);
+    ui.painter().rect_stroke(
+        footer_rect,
+        CornerRadius::ZERO,
+        Stroke::new(1.0, t.line_strong),
+        StrokeKind::Inside,
     );
 
     Frame::new()
-        .fill(t.panel)
         .inner_margin(Margin::symmetric(20, 10))
         .show(ui, |ui| {
             ui.set_min_height(DEF_FOOTER_HEIGHT - 20.0);

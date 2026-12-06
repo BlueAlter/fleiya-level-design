@@ -9,6 +9,7 @@ use lc_io::{ShortcutAction, ShortcutBinding, ShortcutKey, ThemeFamilyPreference,
 use lc_shell::features::editor::app_mode::{render_workspace_rail, AppMode};
 use lc_shell::features::editor::menu::handle_global_shortcuts;
 use lc_shell::features::settings::SettingsCategory;
+use lc_shell::shared::ui::def_workspace::{def_panel_width, DEF_FOOTER_HEIGHT};
 use lc_shell::ShellApp;
 
 fn run_key_frame(ctx: &Context, key: Key, modifiers: Modifiers) {
@@ -109,6 +110,68 @@ fn settings_workspace_renders_every_category_and_search_without_panicking() {
     });
     out.textures_delta.clear();
     assert!(!out.shapes.is_empty());
+}
+
+#[test]
+fn settings_left_header_is_centred_and_the_footer_is_outlined() {
+    let ctx = Context::default();
+    theme::install_fonts(&ctx);
+    theme::apply(&ctx, ThemeChoice::Dark);
+
+    let mut app = ShellApp::new(Project::new("Settings Chrome"));
+    app.active_mode = AppMode::Settings;
+    app.settings_view_state.selected_category = SettingsCategory::General;
+
+    let raw_input = RawInput {
+        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1366.0, 768.0))),
+        ..Default::default()
+    };
+    let mut out = ctx.run_ui(raw_input, |ui| {
+        app.ui(ui);
+    });
+    out.textures_delta.clear();
+
+    let rail_width = 44.0;
+    let left_panel_right = rail_width + def_panel_width();
+    let header = out
+        .shapes
+        .iter()
+        .find_map(|clipped| {
+            if let egui::Shape::Text(t) = &clipped.shape {
+                if t.galley.text() == "SETTINGS" {
+                    return Some(t);
+                }
+            }
+            None
+        })
+        .expect("the left SETTINGS header must render");
+    let header_center_x = header.pos.x + header.galley.size().x / 2.0;
+    let expected_center_x = (rail_width + left_panel_right) / 2.0;
+    assert!(
+        (header_center_x - expected_center_x).abs() < 1.0,
+        "SETTINGS header must be centred in the left panel, got {header_center_x} instead of {expected_center_x}"
+    );
+
+    let footer = out
+        .shapes
+        .iter()
+        .find_map(|clipped| {
+            if let egui::Shape::Rect(r) = &clipped.shape {
+                if r.stroke.width > 0.0
+                    && (r.rect.height() - DEF_FOOTER_HEIGHT).abs() < 0.5
+                    && (r.rect.max.y - 768.0).abs() < 0.5
+                    && r.rect.min.x >= rail_width - 0.5
+                {
+                    return Some(r.rect);
+                }
+            }
+            None
+        })
+        .expect("the Settings footer must paint an outline");
+    assert!(
+        (footer.min.x - left_panel_right).abs() < 1.0,
+        "the footer outline must start at the left panel edge, got {footer:?}"
+    );
 }
 
 #[test]

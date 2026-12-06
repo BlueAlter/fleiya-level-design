@@ -41,15 +41,9 @@ pub fn render_left_panel(
         .frame(
             Frame::new()
                 .fill(t.panel)
-                // No top padding: the first row lines up with the flush panel
-                // header on the right, while the horizontal body padding still
-                // matches the detail panel body.
-                .inner_margin(Margin {
-                    left: WORKSPACE_PADDING as i8,
-                    right: WORKSPACE_PADDING as i8,
-                    top: 0,
-                    bottom: WORKSPACE_PADDING as i8,
-                }),
+                // Match the Settings and definition panels: the same padding on
+                // every side keeps the first row and the body aligned.
+                .inner_margin(Margin::same(WORKSPACE_PADDING as i8)),
         )
         .show(ui, |ui| {
             ui.set_width(ui.available_width());

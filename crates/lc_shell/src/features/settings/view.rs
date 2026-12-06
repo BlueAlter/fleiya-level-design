@@ -69,7 +69,9 @@ fn render_left_categories(ui: &mut Ui, t: &Tokens, state: &mut SettingsViewState
     let inner = rect.shrink(WORKSPACE_PADDING);
     ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
         ui.set_width(inner.width());
-        hud(ui, tr(keys::HEADER), t.muted);
+        ui.vertical_centered(|ui| {
+            hud(ui, tr(keys::HEADER), t.muted);
+        });
         ui.add_space(8.0);
 
         let _ = text_field(

@@ -95,13 +95,11 @@ pub fn dock_tab_header<T: Copy + PartialEq>(
     picked
 }
 
-/// Renders a flat panel header with a centred title and optional description.
+/// Renders a flat panel header with a left-aligned title.
 ///
 /// Used by workspaces whose detail panel is a single page rather than a tabbed
 /// document (for example Settings). The bar matches [`dock_tab_header`] so all
 /// bordered panels share the same header height, fill and bottom hairline.
-/// The title and description are stacked and centred on both axes; when the
-/// header is narrow, only the centred title is shown.
 pub fn panel_header(ui: &mut Ui, t: &Tokens, title: &str, subtitle: Option<&str>) -> Rect {
     let total_w = ui.available_width().max(1.0);
     let (rect, _) = ui.allocate_exact_size(vec2(total_w, DOCK_TAB_HEADER_HEIGHT), Sense::hover());
@@ -112,28 +110,23 @@ pub fn panel_header(ui: &mut Ui, t: &Tokens, title: &str, subtitle: Option<&str>
         Stroke::new(1.0, t.line_strong),
     );
 
-    let show_subtitle = subtitle.is_some() && total_w > 560.0;
-    let title_y = if show_subtitle {
-        rect.center().y - 5.5
-    } else {
-        rect.center().y
-    };
-
     ui.painter().text(
-        pos2(rect.center().x, title_y),
-        Align2::CENTER_CENTER,
+        pos2(rect.min.x + 12.0, rect.center().y),
+        Align2::LEFT_CENTER,
         title,
         FontId::proportional(11.5),
         t.ink_strong,
     );
 
+    // Only show the description when there is room, so it never collides with
+    // the title on narrow layouts.
     if let Some(subtitle) = subtitle {
-        if show_subtitle {
+        if total_w > 560.0 {
             ui.painter().text(
-                pos2(rect.center().x, rect.center().y + 6.0),
-                Align2::CENTER_CENTER,
+                pos2(rect.max.x - 12.0, rect.center().y),
+                Align2::RIGHT_CENTER,
                 subtitle,
-                FontId::proportional(9.5),
+                FontId::proportional(11.0),
                 t.muted,
             );
         }
@@ -238,7 +231,7 @@ mod tests {
     }
 
     #[test]
-    fn panel_header_centres_title_and_description() {
+    fn panel_header_left_aligns_title_and_right_aligns_description() {
         use egui::{vec2, Pos2, RawInput};
 
         let ctx = Context::default();
@@ -271,26 +264,24 @@ mod tests {
             .find(|t| t.galley.job.text == "Choose editor color palette")
             .expect("header description should be painted");
 
-        let title_center_x = title.pos.x + title.galley.size().x / 2.0;
-        let subtitle_center_x = subtitle.pos.x + subtitle.galley.size().x / 2.0;
         assert!(
-            (title_center_x - header_rect.center().x).abs() < 0.5,
-            "title must be horizontally centred"
+            (title.pos.x - (header_rect.min.x + 12.0)).abs() < 0.5,
+            "title must start 12 px from the left edge"
         );
         assert!(
-            (subtitle_center_x - header_rect.center().x).abs() < 0.5,
-            "description must be horizontally centred"
+            (subtitle.pos.x + subtitle.galley.size().x - (header_rect.max.x - 12.0)).abs() < 0.5,
+            "description must end 12 px from the right edge"
         );
 
         let title_center_y = title.pos.y + title.galley.size().y / 2.0;
         let subtitle_center_y = subtitle.pos.y + subtitle.galley.size().y / 2.0;
         assert!(
-            title_center_y < header_rect.center().y && subtitle_center_y > header_rect.center().y,
-            "title and description must straddle the header centre"
+            (title_center_y - header_rect.center().y).abs() < 0.5,
+            "title must be vertically centred"
         );
         assert!(
-            title_center_y > header_rect.min.y && subtitle_center_y < header_rect.max.y,
-            "title and description must stay inside the header"
+            (subtitle_center_y - header_rect.center().y).abs() < 0.5,
+            "description must be vertically centred"
         );
     }
 
