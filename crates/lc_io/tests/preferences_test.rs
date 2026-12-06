@@ -1,7 +1,7 @@
 use lc_io::{
     load_preferences, load_preferences_or_default, save_preferences, AppPreferences,
-    ShortcutAction, ShortcutBinding, ShortcutKey, ShortcutMap, ThemePreference,
-    WorkspaceStartupMode,
+    ShortcutAction, ShortcutBinding, ShortcutKey, ShortcutMap, ThemeFamilyPreference,
+    ThemePreference, WorkspaceStartupMode,
 };
 use std::path::PathBuf;
 
@@ -24,6 +24,7 @@ fn preferences_round_trip_disk_persistence() {
     prefs.general.default_workspace = WorkspaceStartupMode::Entities;
     prefs.general.last_project_path = Some("C:/Projects/Demo/project.lcproj".to_string());
     prefs.appearance.theme = ThemePreference::SolarizedDark;
+    prefs.appearance.theme_family = ThemeFamilyPreference::Catppuccin;
     prefs.appearance.ui_scale = 1.25;
     prefs.canvas.zoom_sensitivity = 1.5;
     prefs.canvas.checkerboard_tile_px = 24;
@@ -83,6 +84,11 @@ fn partial_json_uses_serde_defaults() {
 
     let loaded = load_preferences(&path).expect("load partial json");
     assert_eq!(loaded.appearance.theme, ThemePreference::ProDark);
+    assert_eq!(
+        loaded.appearance.theme_family,
+        ThemeFamilyPreference::Studio,
+        "older files without a family fall back to Studio"
+    );
     assert_eq!(loaded.appearance.ui_scale, 1.0);
     assert_eq!(
         loaded.shortcuts.get(ShortcutAction::SaveProject),

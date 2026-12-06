@@ -1,14 +1,16 @@
 //! Category content renderers for the Settings workspace.
 
 use egui::{ComboBox, DragValue, RichText, Slider, Ui};
-use lc_canvas::theme::{ThemeChoice, Tokens};
+use lc_canvas::theme::{ThemeFamily, ThemeMode, Tokens};
 use lc_canvas::widgets::{button, hud, meta_row, ButtonKind};
 use lc_core::{ProjectSettings, RenameProjectCommand, UpdateProjectSettingsCommand};
 use lc_io::WorkspaceStartupMode;
 
 use super::keybindings::render_keybindings_section;
 use super::state::{SettingsCategory, SettingsViewState};
-use super::theme::{theme_choice_from_pref, theme_pref_from_choice, THEME_LABEL};
+use super::theme::{
+    theme_family_from_pref, theme_family_pref, theme_mode_from_pref, theme_pref_from_mode,
+};
 use crate::features::editor::shell_app::ShellApp;
 use crate::shared::ui::checkbox::styled_checkbox;
 use crate::shared::ui::icon_button::{icon_button, IconButtonStyle};
@@ -134,15 +136,24 @@ fn render_appearance_section(app: &mut ShellApp, ui: &mut Ui, t: &Tokens) {
         &mut collapsed,
         |_| {},
         |ui| {
-            // The palette is fixed; the combo is kept so future themes have a
-            // home. Light and dark are modes of this one theme, picked below.
+            // Theme family: the palette itself. The mode below picks which of
+            // the family's two variants (dark/light) is used.
             ui.horizontal(|ui| {
                 card_label(ui, "Editor Theme", t);
-                ComboBox::from_id_salt("settings_theme_choice")
-                    .selected_text(THEME_LABEL)
-                    .width(160.0)
+                let active_family = theme_family_from_pref(app.preferences.appearance.theme_family);
+                ComboBox::from_id_salt("settings_theme_family")
+                    .selected_text(active_family.label())
+                    .width(200.0)
                     .show_ui(ui, |ui| {
-                        let _ = ui.selectable_label(true, THEME_LABEL);
+                        for family in ThemeFamily::ALL {
+                            if ui
+                                .selectable_label(active_family == family, family.label())
+                                .clicked()
+                            {
+                                app.preferences.appearance.theme_family = theme_family_pref(family);
+                                changed = true;
+                            }
+                        }
                     });
             });
 
@@ -153,15 +164,15 @@ fn render_appearance_section(app: &mut ShellApp, ui: &mut Ui, t: &Tokens) {
                 card_label(ui, "Theme Mode", t);
                 let gap = 6.0;
                 ui.spacing_mut().item_spacing.x = gap;
-                let active_choice = theme_choice_from_pref(app.preferences.appearance.theme);
-                for choice in ThemeChoice::MODES {
+                let active_mode = theme_mode_from_pref(app.preferences.appearance.theme);
+                for mode in ThemeMode::ALL {
                     let style = IconButtonStyle::bordered()
-                        .selected(active_choice == choice)
+                        .selected(active_mode == mode)
                         .square();
-                    let resp = icon_button(ui, choice.mode_icon(), CONTROL_HEIGHT_FORM, style)
-                        .on_hover_text(choice.mode_label());
+                    let resp = icon_button(ui, mode.icon(), CONTROL_HEIGHT_FORM, style)
+                        .on_hover_text(mode.label());
                     if resp.clicked() {
-                        app.preferences.appearance.theme = theme_pref_from_choice(choice);
+                        app.preferences.appearance.theme = theme_pref_from_mode(mode);
                         changed = true;
                     }
                 }

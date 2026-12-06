@@ -140,12 +140,45 @@ pub enum ThemePreference {
     SolarizedDark,
 }
 
+/// Serializable theme family mirroring `lc_canvas::theme::ThemeFamily`.
+///
+/// The family picks the palette; [`ThemePreference`] still records the legacy
+/// palette value and now acts as the dark/light/system mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum ThemeFamilyPreference {
+    /// Level Craft Studio palette (default).
+    #[default]
+    Studio,
+    /// Catppuccin (Mocha / Latte).
+    Catppuccin,
+    /// Nord.
+    Nord,
+    /// Gruvbox.
+    Gruvbox,
+    /// Dracula (Dracula / Alucard).
+    Dracula,
+    /// Tokyo Night (Night / Day).
+    TokyoNight,
+    /// One Dark / One Light.
+    OneDark,
+    /// Solarized (Dark / Light).
+    Solarized,
+    /// Rosé Pine (Main / Dawn).
+    RosePine,
+    /// Kanagawa (Wave / Lotus).
+    Kanagawa,
+    /// Everforest.
+    Everforest,
+}
+
 /// Appearance and chrome visibility preferences.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppearancePreferences {
-    /// Active editor color theme.
+    /// Active editor color theme (legacy palette value; also the mode).
     pub theme: ThemePreference,
+    /// Active theme family whose dark/light palette `theme` selects.
+    pub theme_family: ThemeFamilyPreference,
     /// UI zoom multiplier (`0.75` to `2.0`).
     pub ui_scale: f32,
     /// Show the centered workspace title in the top menu bar.
@@ -158,6 +191,7 @@ impl Default for AppearancePreferences {
     fn default() -> Self {
         Self {
             theme: ThemePreference::Dark,
+            theme_family: ThemeFamilyPreference::Studio,
             ui_scale: 1.0,
             show_workspace_titles: true,
             show_status_bar_coords: true,

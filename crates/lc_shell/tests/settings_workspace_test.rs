@@ -5,7 +5,7 @@ use egui::{vec2, Context, Event, Key, Modifiers, Pos2, RawInput, Rect};
 use lc_canvas::theme::{self, ThemeChoice, Tokens};
 use lc_core::project::Project;
 use lc_core::{ProjectSettings, RenameProjectCommand, UpdateProjectSettingsCommand};
-use lc_io::{ShortcutAction, ShortcutBinding, ShortcutKey, ThemePreference};
+use lc_io::{ShortcutAction, ShortcutBinding, ShortcutKey, ThemeFamilyPreference, ThemePreference};
 use lc_shell::features::editor::app_mode::{render_workspace_rail, AppMode};
 use lc_shell::features::editor::menu::handle_global_shortcuts;
 use lc_shell::features::settings::SettingsCategory;
@@ -146,10 +146,12 @@ fn set_theme_syncs_preferences_and_project_commands_are_undoable() {
     let mut app = ShellApp::new(Project::new("InitialName"));
 
     app.set_theme(&ctx, ThemeChoice::SolarizedDark);
+    // Persisted as the Solarized family in dark mode, so the picker can show it.
     assert_eq!(
-        app.preferences.appearance.theme,
-        ThemePreference::SolarizedDark
+        app.preferences.appearance.theme_family,
+        ThemeFamilyPreference::Solarized
     );
+    assert_eq!(app.preferences.appearance.theme, ThemePreference::Dark);
 
     app.execute_command(Box::new(RenameProjectCommand::new("UpdatedName")));
     app.execute_command(Box::new(UpdateProjectSettingsCommand::new(

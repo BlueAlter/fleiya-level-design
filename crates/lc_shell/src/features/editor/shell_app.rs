@@ -20,7 +20,7 @@ use crate::shared::file_dialog::{
     normalize_project_path, FileDialogHandle, FileDialogOutcome, FileDialogService,
     NativeFileDialogService,
 };
-use lc_canvas::theme::{self, ThemeChoice};
+use lc_canvas::theme::{self, ThemeSelection};
 use lc_ui_api::session::SessionState;
 use std::sync::Arc;
 
@@ -93,8 +93,8 @@ pub struct ShellApp {
     pub zoom_level: f32,
     /// Tracks if there are unsaved modifications.
     pub is_dirty: bool,
-    /// Selected appearance preference.
-    pub theme_choice: ThemeChoice,
+    /// Selected appearance family and mode.
+    pub theme_selection: ThemeSelection,
     /// Shared console log ring buffer.
     pub console_buffer: SharedRingBuffer,
     /// Last recorded bounding rect of the central document area.
@@ -254,7 +254,7 @@ impl ShellApp {
             cursor_grid_pos: None,
             zoom_level: 1.0,
             is_dirty: false,
-            theme_choice: ThemeChoice::Dark,
+            theme_selection: ThemeSelection::DEFAULT,
             console_buffer,
             last_central_rect: None,
             file_dialogs: Arc::new(NativeFileDialogService::new()),
@@ -583,12 +583,15 @@ impl ShellApp {
         self.is_dirty
     }
 
-    /// Applies a new appearance preference immediately.
-    pub fn set_theme(&mut self, ctx: &egui::Context, choice: ThemeChoice) {
-        self.theme_choice = choice;
+    /// Applies a new appearance selection immediately.
+    pub fn set_theme(&mut self, ctx: &egui::Context, selection: impl Into<ThemeSelection>) {
+        let selection = selection.into();
+        self.theme_selection = selection;
+        self.preferences.appearance.theme_family =
+            crate::features::settings::theme::theme_family_pref(selection.family);
         self.preferences.appearance.theme =
-            crate::features::settings::theme::theme_pref_from_choice(choice);
-        theme::apply(ctx, choice);
+            crate::features::settings::theme::theme_pref_from_mode(selection.mode);
+        theme::apply(ctx, selection);
         self.save_preferences();
     }
 
@@ -619,16 +622,12 @@ impl ShellApp {
 
     /// Applies current [`Self::preferences`] values to the active egui context and editor services.
     pub fn apply_preferences(&mut self, ctx: &egui::Context) {
-        let choice = crate::features::settings::theme::theme_choice_from_pref(
+        let selection = crate::features::settings::theme::theme_selection_from_prefs(
+            self.preferences.appearance.theme_family,
             self.preferences.appearance.theme,
         );
-        // The appearance picker exposes one palette with System/Dark/Light.
-        // Fold legacy palette preferences so the in-memory state matches what
-        // the settings page and top-bar menu display.
-        self.preferences.appearance.theme =
-            crate::features::settings::theme::theme_pref_from_choice(choice);
-        self.theme_choice = choice;
-        theme::apply(ctx, choice);
+        self.theme_selection = selection;
+        theme::apply(ctx, selection);
 
         let scale = self.preferences.appearance.ui_scale.clamp(0.75, 2.0);
         if (ctx.zoom_factor() - scale).abs() > f32::EPSILON {

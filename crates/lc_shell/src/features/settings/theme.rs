@@ -1,45 +1,87 @@
-//! Editor appearance settings: theme picker and preference conversion helpers.
+//! Editor appearance settings: theme family/mode pickers and preference helpers.
 
 use egui::{RichText, Ui};
-use lc_canvas::theme::{self, ThemeChoice};
-use lc_io::ThemePreference;
+use lc_canvas::theme::{self, ThemeFamily, ThemeMode, ThemeSelection};
+use lc_io::{ThemeFamilyPreference, ThemePreference};
 
 use crate::features::editor::shell_app::ShellApp;
 
-/// Name of the single bundled editor theme.
-pub const THEME_LABEL: &str = "Studio";
-
-/// Converts a serialized [`ThemePreference`] into a [`ThemeChoice`].
-///
-/// The editor exposes one palette with three modes. Legacy palette preferences
-/// from older preference files are folded into the matching Studio mode so a
-/// project never starts with a palette the picker cannot show.
-pub const fn theme_choice_from_pref(pref: ThemePreference) -> ThemeChoice {
+/// Converts a serialized [`ThemeFamilyPreference`] into a [`ThemeFamily`].
+pub const fn theme_family_from_pref(pref: ThemeFamilyPreference) -> ThemeFamily {
     match pref {
-        ThemePreference::System => ThemeChoice::System,
+        ThemeFamilyPreference::Studio => ThemeFamily::Studio,
+        ThemeFamilyPreference::Catppuccin => ThemeFamily::Catppuccin,
+        ThemeFamilyPreference::Nord => ThemeFamily::Nord,
+        ThemeFamilyPreference::Gruvbox => ThemeFamily::Gruvbox,
+        ThemeFamilyPreference::Dracula => ThemeFamily::Dracula,
+        ThemeFamilyPreference::TokyoNight => ThemeFamily::TokyoNight,
+        ThemeFamilyPreference::OneDark => ThemeFamily::OneDark,
+        ThemeFamilyPreference::Solarized => ThemeFamily::Solarized,
+        ThemeFamilyPreference::RosePine => ThemeFamily::RosePine,
+        ThemeFamilyPreference::Kanagawa => ThemeFamily::Kanagawa,
+        ThemeFamilyPreference::Everforest => ThemeFamily::Everforest,
+    }
+}
+
+/// Converts a [`ThemeFamily`] into its serialized preference.
+pub const fn theme_family_pref(family: ThemeFamily) -> ThemeFamilyPreference {
+    match family {
+        ThemeFamily::Studio => ThemeFamilyPreference::Studio,
+        ThemeFamily::Catppuccin => ThemeFamilyPreference::Catppuccin,
+        ThemeFamily::Nord => ThemeFamilyPreference::Nord,
+        ThemeFamily::Gruvbox => ThemeFamilyPreference::Gruvbox,
+        ThemeFamily::Dracula => ThemeFamilyPreference::Dracula,
+        ThemeFamily::TokyoNight => ThemeFamilyPreference::TokyoNight,
+        ThemeFamily::OneDark => ThemeFamilyPreference::OneDark,
+        ThemeFamily::Solarized => ThemeFamilyPreference::Solarized,
+        ThemeFamily::RosePine => ThemeFamilyPreference::RosePine,
+        ThemeFamily::Kanagawa => ThemeFamilyPreference::Kanagawa,
+        ThemeFamily::Everforest => ThemeFamilyPreference::Everforest,
+    }
+}
+
+/// Converts the persisted theme field into a [`ThemeMode`].
+///
+/// Older preference files stored a palette here. Those values are folded into
+/// the matching dark or light mode, keeping the picker in a state it can show.
+pub const fn theme_mode_from_pref(pref: ThemePreference) -> ThemeMode {
+    match pref {
+        ThemePreference::System => ThemeMode::System,
         ThemePreference::Dark
         | ThemePreference::ProDark
         | ThemePreference::ProMedium
         | ThemePreference::SoftDark
-        | ThemePreference::SolarizedDark => ThemeChoice::Dark,
+        | ThemePreference::SolarizedDark => ThemeMode::Dark,
         ThemePreference::Light | ThemePreference::ProLight | ThemePreference::SoftLight => {
-            ThemeChoice::Light
+            ThemeMode::Light
         }
     }
 }
 
-/// Converts a [`ThemeChoice`] into a serializable [`ThemePreference`].
-pub const fn theme_pref_from_choice(choice: ThemeChoice) -> ThemePreference {
-    match choice {
-        ThemeChoice::System => ThemePreference::System,
-        ThemeChoice::Dark => ThemePreference::Dark,
-        ThemeChoice::Light => ThemePreference::Light,
-        ThemeChoice::ProDark => ThemePreference::ProDark,
-        ThemeChoice::ProMedium => ThemePreference::ProMedium,
-        ThemeChoice::ProLight => ThemePreference::ProLight,
-        ThemeChoice::SoftDark => ThemePreference::SoftDark,
-        ThemeChoice::SoftLight => ThemePreference::SoftLight,
-        ThemeChoice::SolarizedDark => ThemePreference::SolarizedDark,
+/// Converts a [`ThemeMode`] into the persisted theme field.
+pub const fn theme_pref_from_mode(mode: ThemeMode) -> ThemePreference {
+    match mode {
+        ThemeMode::System => ThemePreference::System,
+        ThemeMode::Dark => ThemePreference::Dark,
+        ThemeMode::Light => ThemePreference::Light,
+    }
+}
+
+/// Resolves a serialized family and legacy theme value into a selection.
+///
+/// A pre-family preference file that still points at `SolarizedDark` opens the
+/// Solarized family instead of silently losing its palette.
+pub fn theme_selection_from_prefs(
+    family: ThemeFamilyPreference,
+    pref: ThemePreference,
+) -> ThemeSelection {
+    let family = match (family, pref) {
+        (ThemeFamilyPreference::Studio, ThemePreference::SolarizedDark) => ThemeFamily::Solarized,
+        _ => theme_family_from_pref(family),
+    };
+    ThemeSelection {
+        family,
+        mode: theme_mode_from_pref(pref),
     }
 }
 
@@ -53,12 +95,14 @@ pub fn theme_menu(ui: &mut Ui, app: &mut ShellApp) {
         ))
         .color(t.muted);
     ui.menu_button(label, |ui| {
-        for choice in ThemeChoice::MODES {
+        for mode in ThemeMode::ALL {
             if ui
-                .selectable_label(app.theme_choice == choice, choice.mode_label())
+                .selectable_label(app.theme_selection.mode == mode, mode.label())
                 .clicked()
             {
-                app.set_theme(ui.ctx(), choice);
+                let mut selection = app.theme_selection;
+                selection.mode = mode;
+                app.set_theme(ui.ctx(), selection);
                 ui.close();
             }
         }
@@ -68,37 +112,66 @@ pub fn theme_menu(ui: &mut Ui, app: &mut ShellApp) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lc_io::ThemePreference;
 
     #[test]
-    fn legacy_palettes_fold_into_studio_modes() {
+    fn legacy_palettes_fold_into_modes() {
         assert_eq!(
-            theme_choice_from_pref(ThemePreference::ProDark),
-            ThemeChoice::Dark
+            theme_mode_from_pref(ThemePreference::ProDark),
+            ThemeMode::Dark
         );
         assert_eq!(
-            theme_choice_from_pref(ThemePreference::ProMedium),
-            ThemeChoice::Dark
+            theme_mode_from_pref(ThemePreference::ProMedium),
+            ThemeMode::Dark
         );
         assert_eq!(
-            theme_choice_from_pref(ThemePreference::SoftDark),
-            ThemeChoice::Dark
+            theme_mode_from_pref(ThemePreference::SoftDark),
+            ThemeMode::Dark
         );
         assert_eq!(
-            theme_choice_from_pref(ThemePreference::SolarizedDark),
-            ThemeChoice::Dark
+            theme_mode_from_pref(ThemePreference::SolarizedDark),
+            ThemeMode::Dark
         );
         assert_eq!(
-            theme_choice_from_pref(ThemePreference::ProLight),
-            ThemeChoice::Light
+            theme_mode_from_pref(ThemePreference::ProLight),
+            ThemeMode::Light
         );
         assert_eq!(
-            theme_choice_from_pref(ThemePreference::SoftLight),
-            ThemeChoice::Light
+            theme_mode_from_pref(ThemePreference::SoftLight),
+            ThemeMode::Light
         );
         assert_eq!(
-            theme_choice_from_pref(ThemePreference::System),
-            ThemeChoice::System
+            theme_mode_from_pref(ThemePreference::System),
+            ThemeMode::System
         );
+    }
+
+    #[test]
+    fn legacy_solarized_pref_keeps_its_family() {
+        let selection = theme_selection_from_prefs(
+            ThemeFamilyPreference::Studio,
+            ThemePreference::SolarizedDark,
+        );
+        assert_eq!(selection.family, ThemeFamily::Solarized);
+        assert_eq!(selection.mode, ThemeMode::Dark);
+
+        let selection =
+            theme_selection_from_prefs(ThemeFamilyPreference::Nord, ThemePreference::Light);
+        assert_eq!(selection.family, ThemeFamily::Nord);
+        assert_eq!(selection.mode, ThemeMode::Light);
+    }
+
+    #[test]
+    fn every_family_round_trips_through_preferences() {
+        for family in ThemeFamily::ALL {
+            assert_eq!(
+                theme_family_from_pref(theme_family_pref(family)),
+                family,
+                "{} must survive preference round-trip",
+                family.label()
+            );
+        }
+        for mode in ThemeMode::ALL {
+            assert_eq!(theme_mode_from_pref(theme_pref_from_mode(mode)), mode);
+        }
     }
 }

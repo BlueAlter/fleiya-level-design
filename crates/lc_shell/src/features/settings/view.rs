@@ -14,6 +14,7 @@ use super::state::{SettingsCategory, SettingsViewState};
 use crate::features::editor::shell_app::ShellApp;
 use crate::shared::i18n::tr;
 use crate::shared::ui::def_workspace::{def_footer, def_panel_width, DEF_FOOTER_HEIGHT};
+use crate::shared::ui::dock_tabs::panel_header;
 use crate::shared::ui::workspace_metrics::{CONTROL_HEIGHT_COMPACT, WORKSPACE_PADDING};
 
 /// Renders the full Settings Workspace page (`AppMode::Settings`).
@@ -38,18 +39,12 @@ pub fn render_settings_view(app: &mut ShellApp, ui: &mut Ui) {
 
     let right_rect = Rect::from_min_max(Pos2::new(left_rect.max.x, full_rect.min.y), full_rect.max);
     let body_bottom = (right_rect.max.y - DEF_FOOTER_HEIGHT).max(right_rect.min.y);
-    let content_rect = Rect::from_min_max(
-        Pos2::new(
-            right_rect.min.x + WORKSPACE_PADDING,
-            right_rect.min.y + WORKSPACE_PADDING,
-        ),
-        Pos2::new(
-            (right_rect.max.x - WORKSPACE_PADDING).max(right_rect.min.x + WORKSPACE_PADDING),
-            (body_bottom - WORKSPACE_PADDING).max(right_rect.min.y + WORKSPACE_PADDING),
-        ),
-    );
 
-    ui.scope_builder(egui::UiBuilder::new().max_rect(content_rect), |ui| {
+    // The detail page is a bordered panel that sits flush against the
+    // workspace edges, matching the enum workspace. The header carries the
+    // category title, so the body no longer repeats it.
+    let panel_rect = Rect::from_min_max(right_rect.min, Pos2::new(right_rect.max.x, body_bottom));
+    ui.scope_builder(egui::UiBuilder::new().max_rect(panel_rect), |ui| {
         render_right_content(app, ui, &t, &mut state);
     });
 
@@ -153,97 +148,107 @@ fn render_right_content(
     let query_lower = state.search_query.trim().to_lowercase();
     let active_cat = state.selected_category;
 
-    ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = 0.0;
+    let panel_h = ui.available_height();
+    Frame::new()
+        .fill(t.bg)
+        .stroke(t.hairline())
+        .corner_radius(CornerRadius::ZERO)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.set_min_height((panel_h - 2.0).max(0.0));
 
-        if let Some(notice) = state.notice.clone() {
-            let mut dismiss = false;
+            let (title, subtitle) = if query_lower.is_empty() {
+                (active_cat.label(), active_cat.description().to_string())
+            } else {
+                (
+                    "Search Results",
+                    format!("Matches for \"{}\"", state.search_query.trim()),
+                )
+            };
+            panel_header(ui, t, title, Some(&subtitle));
+
             Frame::new()
-                .fill(theme::tint(t.accent, 0.12))
-                .stroke(Stroke::new(1.0, t.accent))
-                .corner_radius(CornerRadius::ZERO)
-                .inner_margin(Margin::symmetric(12, 8))
+                .inner_margin(Margin::same(WORKSPACE_PADDING as i8))
                 .show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new(&notice).color(t.ink_strong));
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            if button(ui, "DISMISS", ButtonKind::Ghost, true).clicked() {
-                                dismiss = true;
+                    ui.set_width(ui.available_width());
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 0.0;
+
+                        if let Some(notice) = state.notice.clone() {
+                            let mut dismiss = false;
+                            Frame::new()
+                                .fill(theme::tint(t.accent, 0.12))
+                                .stroke(Stroke::new(1.0, t.accent))
+                                .corner_radius(CornerRadius::ZERO)
+                                .inner_margin(Margin::symmetric(12, 8))
+                                .show(ui, |ui| {
+                                    ui.horizontal(|ui| {
+                                        ui.label(RichText::new(&notice).color(t.ink_strong));
+                                        ui.with_layout(
+                                            Layout::right_to_left(Align::Center),
+                                            |ui| {
+                                                if button(ui, "DISMISS", ButtonKind::Ghost, true)
+                                                    .clicked()
+                                                {
+                                                    dismiss = true;
+                                                }
+                                            },
+                                        );
+                                    });
+                                });
+                            if dismiss {
+                                state.notice = None;
                             }
-                        });
-                    });
-                });
-            if dismiss {
-                state.notice = None;
-            }
-            ui.add_space(10.0);
-        }
+                            ui.add_space(10.0);
+                        }
 
-        if query_lower.is_empty() {
-            ui.label(
-                RichText::new(active_cat.label())
-                    .font(egui::FontId::new(22.0, theme::display_for(ui.ctx())))
-                    .color(t.ink_strong),
-            );
-            ui.add_space(4.0);
-            ui.label(
-                RichText::new(active_cat.description())
-                    .size(12.0)
-                    .color(t.muted),
-            );
-        } else {
-            ui.label(
-                RichText::new(format!(
-                    "Search results for \"{}\"",
-                    state.search_query.trim()
-                ))
-                .font(egui::FontId::new(20.0, theme::display_for(ui.ctx())))
-                .color(t.ink_strong),
-            );
-            ui.add_space(4.0);
-            ui.label(
-                RichText::new("Matching categories across application and project settings.")
-                    .size(12.0)
-                    .color(t.muted),
-            );
-        }
-        ui.add_space(14.0);
-
-        ScrollArea::vertical()
-            .id_salt(("settings_detail_scroll", active_cat, &query_lower))
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                if query_lower.is_empty() {
-                    render_category_sections(app, ui, t, state, active_cat, "");
-                } else {
-                    let matching: Vec<SettingsCategory> = SettingsCategory::ALL
-                        .iter()
-                        .copied()
-                        .filter(|c| c.matches_query(&query_lower))
-                        .collect();
-                    if matching.is_empty() {
-                        Frame::new()
-                            .fill(t.panel)
-                            .stroke(t.hairline())
-                            .corner_radius(CornerRadius::ZERO)
-                            .inner_margin(Margin::same(16))
+                        ScrollArea::vertical()
+                            .id_salt(("settings_detail_scroll", active_cat, &query_lower))
+                            .auto_shrink([false, false])
                             .show(ui, |ui| {
                                 ui.set_width(ui.available_width());
-                                ui.label(
-                                    RichText::new("No settings matched your query.").color(t.muted),
-                                );
+                                if query_lower.is_empty() {
+                                    render_category_sections(app, ui, t, state, active_cat, "");
+                                } else {
+                                    let matching: Vec<SettingsCategory> = SettingsCategory::ALL
+                                        .iter()
+                                        .copied()
+                                        .filter(|c| c.matches_query(&query_lower))
+                                        .collect();
+                                    if matching.is_empty() {
+                                        Frame::new()
+                                            .fill(t.panel)
+                                            .stroke(t.hairline())
+                                            .corner_radius(CornerRadius::ZERO)
+                                            .inner_margin(Margin::same(16))
+                                            .show(ui, |ui| {
+                                                ui.set_width(ui.available_width());
+                                                ui.label(
+                                                    RichText::new(
+                                                        "No settings matched your query.",
+                                                    )
+                                                    .color(t.muted),
+                                                );
+                                            });
+                                    } else {
+                                        for cat in matching {
+                                            render_category_sections(
+                                                app,
+                                                ui,
+                                                t,
+                                                state,
+                                                cat,
+                                                &query_lower,
+                                            );
+                                            ui.add_space(14.0);
+                                        }
+                                    }
+                                }
+                                ui.add_space(16.0);
                             });
-                    } else {
-                        for cat in matching {
-                            render_category_sections(app, ui, t, state, cat, &query_lower);
-                            ui.add_space(14.0);
-                        }
-                    }
-                }
-                ui.add_space(16.0);
-            });
-    });
+                    });
+                });
+        });
 }
 
 fn render_footer(app: &mut ShellApp, ui: &mut Ui, t: &Tokens, state: &mut SettingsViewState) {

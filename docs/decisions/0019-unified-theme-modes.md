@@ -1,5 +1,9 @@
 # ADR-0019 — One theme palette with System / Dark / Light modes
 
+> **Superseded by [ADR-0020](0020-theme-families.md).** The System / Dark /
+> Light mode buttons remain, but the combo box now lists multiple open-source
+> theme families instead of a single Studio palette.
+
 ## Context
 
 Appearance preferences used to expose nine palettes (Studio, Pro, Soft,

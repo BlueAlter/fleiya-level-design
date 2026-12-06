@@ -50,37 +50,6 @@ impl ThemeChoice {
         Self::SolarizedDark,
     ];
 
-    /// Modes exposed by the unified appearance picker.
-    ///
-    /// The editor now ships a single palette; only its dark/light mode can be
-    /// chosen, either explicitly or by following the operating system.
-    pub const MODES: [Self; 3] = [Self::System, Self::Dark, Self::Light];
-
-    /// Label for the unified mode picker.
-    pub const fn mode_label(self) -> &'static str {
-        match self {
-            Self::System => "Follow System",
-            Self::Dark => "Dark",
-            Self::Light => "Light",
-            Self::ProDark => "Pro (Dark)",
-            Self::ProMedium => "Pro (Medium Gray)",
-            Self::ProLight => "Pro (Light)",
-            Self::SoftDark => "Soft Dark",
-            Self::SoftLight => "Soft Light",
-            Self::SolarizedDark => "Solarized Dark",
-        }
-    }
-
-    /// Icon for the unified mode picker.
-    pub const fn mode_icon(self) -> crate::icons::Icon {
-        match self {
-            Self::System => crate::icons::Icon::Monitor,
-            Self::Dark => crate::icons::Icon::Moon,
-            Self::Light => crate::icons::Icon::Sun,
-            _ => crate::icons::Icon::Palette,
-        }
-    }
-
     /// Short label for menus.
     pub fn label(self) -> &'static str {
         match self {
@@ -118,12 +87,258 @@ impl ThemeChoice {
     }
 }
 
+impl From<ThemeChoice> for ThemeSelection {
+    fn from(choice: ThemeChoice) -> Self {
+        match choice {
+            ThemeChoice::System => Self {
+                family: ThemeFamily::Studio,
+                mode: ThemeMode::System,
+            },
+            ThemeChoice::Dark | ThemeChoice::ProDark | ThemeChoice::ProMedium => Self {
+                family: ThemeFamily::Studio,
+                mode: ThemeMode::Dark,
+            },
+            ThemeChoice::Light | ThemeChoice::ProLight | ThemeChoice::SoftLight => Self {
+                family: ThemeFamily::Studio,
+                mode: ThemeMode::Light,
+            },
+            ThemeChoice::SoftDark => Self {
+                family: ThemeFamily::Studio,
+                mode: ThemeMode::Dark,
+            },
+            ThemeChoice::SolarizedDark => Self {
+                family: ThemeFamily::Solarized,
+                mode: ThemeMode::Dark,
+            },
+        }
+    }
+}
+
+/// Dark/light/system mode applied to the selected [`ThemeFamily`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ThemeMode {
+    /// Follow the operating system's dark/light preference.
+    #[default]
+    System,
+    /// Use the family's dark palette.
+    Dark,
+    /// Use the family's light palette.
+    Light,
+}
+
+impl ThemeMode {
+    /// All modes, in picker order.
+    pub const ALL: [Self; 3] = [Self::System, Self::Dark, Self::Light];
+
+    /// Label for the mode picker and tooltips.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::System => "Follow System",
+            Self::Dark => "Dark",
+            Self::Light => "Light",
+        }
+    }
+
+    /// Icon for the 1:1 mode buttons.
+    pub const fn icon(self) -> crate::icons::Icon {
+        match self {
+            Self::System => crate::icons::Icon::Monitor,
+            Self::Dark => crate::icons::Icon::Moon,
+            Self::Light => crate::icons::Icon::Sun,
+        }
+    }
+}
+
+/// Bundled theme families. Each family ships a dark and a light palette.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ThemeFamily {
+    /// Level Craft's own Studio palette.
+    #[default]
+    Studio,
+    /// Catppuccin (MIT).
+    Catppuccin,
+    /// Nord (MIT).
+    Nord,
+    /// Gruvbox (MIT).
+    Gruvbox,
+    /// Dracula (MIT).
+    Dracula,
+    /// Tokyo Night (MIT).
+    TokyoNight,
+    /// One Dark / One Light (MIT).
+    OneDark,
+    /// Solarized (MIT).
+    Solarized,
+    /// Rosé Pine (MIT).
+    RosePine,
+    /// Kanagawa (MIT).
+    Kanagawa,
+    /// Everforest (MIT).
+    Everforest,
+}
+
+impl ThemeFamily {
+    /// All families, in combo-box order.
+    pub const ALL: [Self; 11] = [
+        Self::Studio,
+        Self::Catppuccin,
+        Self::Nord,
+        Self::Gruvbox,
+        Self::Dracula,
+        Self::TokyoNight,
+        Self::OneDark,
+        Self::Solarized,
+        Self::RosePine,
+        Self::Kanagawa,
+        Self::Everforest,
+    ];
+
+    /// Display name in the theme picker.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Studio => "Studio",
+            Self::Catppuccin => "Catppuccin",
+            Self::Nord => "Nord",
+            Self::Gruvbox => "Gruvbox",
+            Self::Dracula => "Dracula",
+            Self::TokyoNight => "Tokyo Night",
+            Self::OneDark => "One Dark",
+            Self::Solarized => "Solarized",
+            Self::RosePine => "Rosé Pine",
+            Self::Kanagawa => "Kanagawa",
+            Self::Everforest => "Everforest",
+        }
+    }
+
+    /// The family's dark palette.
+    pub const fn dark_tokens(self) -> Tokens {
+        match self {
+            Self::Studio => Tokens::DARK,
+            Self::Catppuccin => Tokens::CATPPUCCIN_MOCHA,
+            Self::Nord => Tokens::NORD_DARK,
+            Self::Gruvbox => Tokens::GRUVBOX_DARK,
+            Self::Dracula => Tokens::DRACULA_DARK,
+            Self::TokyoNight => Tokens::TOKYO_NIGHT_DARK,
+            Self::OneDark => Tokens::ONE_DARK,
+            Self::Solarized => Tokens::SOLARIZED_DARK,
+            Self::RosePine => Tokens::ROSE_PINE_MAIN,
+            Self::Kanagawa => Tokens::KANAGAWA_WAVE,
+            Self::Everforest => Tokens::EVERFOREST_DARK,
+        }
+    }
+
+    /// The family's light palette.
+    pub const fn light_tokens(self) -> Tokens {
+        match self {
+            Self::Studio => Tokens::LIGHT,
+            Self::Catppuccin => Tokens::CATPPUCCIN_LATTE,
+            Self::Nord => Tokens::NORD_LIGHT,
+            Self::Gruvbox => Tokens::GRUVBOX_LIGHT,
+            Self::Dracula => Tokens::DRACULA_ALUCARD,
+            Self::TokyoNight => Tokens::TOKYO_NIGHT_DAY,
+            Self::OneDark => Tokens::ONE_LIGHT,
+            Self::Solarized => Tokens::SOLARIZED_LIGHT,
+            Self::RosePine => Tokens::ROSE_PINE_DAWN,
+            Self::Kanagawa => Tokens::KANAGAWA_LOTUS,
+            Self::Everforest => Tokens::EVERFOREST_LIGHT,
+        }
+    }
+}
+
+/// A theme family plus the mode that selects its dark or light palette.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ThemeSelection {
+    /// Theme family to render.
+    pub family: ThemeFamily,
+    /// Which variant of the family to use.
+    pub mode: ThemeMode,
+}
+
+impl ThemeSelection {
+    /// Editor default: Studio in dark mode.
+    pub const DEFAULT: Self = Self {
+        family: ThemeFamily::Studio,
+        mode: ThemeMode::Dark,
+    };
+
+    /// Resolves the palette for this selection given whether the OS is dark.
+    pub const fn tokens(self, system_is_dark: bool) -> Tokens {
+        let use_dark = match self.mode {
+            ThemeMode::System => system_is_dark,
+            ThemeMode::Dark => true,
+            ThemeMode::Light => false,
+        };
+        if use_dark {
+            self.family.dark_tokens()
+        } else {
+            self.family.light_tokens()
+        }
+    }
+}
+
 const fn rgb(r: u8, g: u8, b: u8) -> Color32 {
     Color32::from_rgb(r, g, b)
 }
 
 const fn rgba(r: u8, g: u8, b: u8, a: u8) -> Color32 {
     Color32::from_rgba_unmultiplied_const(r, g, b, a)
+}
+
+/// Builds a full token set from a palette's core colours.
+///
+/// Grid, axis and selection overlays are derived from those colours so new
+/// open-source palettes only have to declare their surfaces and semantics.
+#[allow(clippy::too_many_arguments)]
+const fn palette(
+    dark: bool,
+    bg: Color32,
+    panel: Color32,
+    sunken: Color32,
+    canvas: Color32,
+    ink: Color32,
+    ink_strong: Color32,
+    muted: Color32,
+    faint: Color32,
+    line: Color32,
+    line_strong: Color32,
+    accent: Color32,
+    accent_ink: Color32,
+    invert_bg: Color32,
+    invert_fg: Color32,
+    good: Color32,
+    warn: Color32,
+    bad: Color32,
+) -> Tokens {
+    let (grid_minor_a, grid_major_a) = if dark { (14, 30) } else { (16, 34) };
+    let axis_a = if dark { 90 } else { 80 };
+    let selection_a = if dark { 46 } else { 36 };
+
+    Tokens {
+        dark,
+        bg,
+        panel,
+        sunken,
+        canvas,
+        ink,
+        ink_strong,
+        muted,
+        faint,
+        line,
+        line_strong,
+        accent,
+        accent_ink,
+        invert_bg,
+        invert_fg,
+        good,
+        warn,
+        bad,
+        grid_minor: rgba(ink.r(), ink.g(), ink.b(), grid_minor_a),
+        grid_major: rgba(ink.r(), ink.g(), ink.b(), grid_major_a),
+        axis_x: rgba(bad.r(), bad.g(), bad.b(), axis_a),
+        axis_y: rgba(good.r(), good.g(), good.b(), axis_a),
+        selection_fill: rgba(accent.r(), accent.g(), accent.b(), selection_a),
+        selection_stroke: accent_ink,
+    }
 }
 
 /// Colour tokens for one appearance.
@@ -176,7 +391,7 @@ pub struct Tokens {
     pub selection_stroke: Color32,
 }
 
-const ACTIVE_THEME_CHOICE: &str = "lc_active_theme_choice";
+const ACTIVE_THEME_SELECTION: &str = "lc_active_theme_selection";
 
 impl Tokens {
     /// PhotoCraft Studio (Dark) palette — default dark appearance.
@@ -403,13 +618,433 @@ impl Tokens {
         selection_stroke: rgb(253, 246, 227),
     };
 
-    /// Tokens for the currently active PhotoCraft theme.
+    // --- Open-source theme families -------------------------------------
+
+    /// Catppuccin Mocha (dark).
+    pub const CATPPUCCIN_MOCHA: Self = palette(
+        true,
+        rgb(30, 30, 46),
+        rgb(24, 24, 37),
+        rgb(49, 50, 68),
+        rgb(17, 17, 27),
+        rgb(205, 214, 244),
+        rgb(245, 224, 220),
+        rgb(166, 173, 200),
+        rgb(108, 112, 134),
+        rgb(49, 50, 68),
+        rgb(69, 71, 90),
+        rgb(180, 190, 254),
+        rgb(203, 166, 247),
+        rgb(205, 214, 244),
+        rgb(30, 30, 46),
+        rgb(166, 227, 161),
+        rgb(249, 226, 175),
+        rgb(243, 139, 168),
+    );
+
+    /// Catppuccin Latte (light).
+    pub const CATPPUCCIN_LATTE: Self = palette(
+        false,
+        rgb(239, 241, 245),
+        rgb(230, 233, 239),
+        rgb(204, 208, 218),
+        rgb(220, 224, 232),
+        rgb(76, 79, 105),
+        rgb(30, 32, 48),
+        rgb(108, 111, 133),
+        rgb(140, 143, 161),
+        rgb(204, 208, 218),
+        rgb(188, 192, 204),
+        rgb(30, 102, 245),
+        rgb(136, 57, 239),
+        rgb(76, 79, 105),
+        rgb(239, 241, 245),
+        rgb(64, 160, 43),
+        rgb(223, 142, 29),
+        rgb(210, 15, 57),
+    );
+
+    /// Nord dark.
+    pub const NORD_DARK: Self = palette(
+        true,
+        rgb(46, 52, 64),
+        rgb(59, 66, 82),
+        rgb(67, 76, 94),
+        rgb(39, 44, 54),
+        rgb(216, 222, 233),
+        rgb(236, 239, 244),
+        rgb(163, 171, 184),
+        rgb(124, 132, 148),
+        rgb(59, 66, 82),
+        rgb(76, 86, 106),
+        rgb(136, 192, 208),
+        rgb(143, 188, 187),
+        rgb(216, 222, 233),
+        rgb(46, 52, 64),
+        rgb(163, 190, 140),
+        rgb(235, 203, 139),
+        rgb(191, 97, 106),
+    );
+
+    /// Nord light.
+    pub const NORD_LIGHT: Self = palette(
+        false,
+        rgb(236, 239, 244),
+        rgb(229, 233, 240),
+        rgb(216, 222, 233),
+        rgb(229, 233, 240),
+        rgb(46, 52, 64),
+        rgb(30, 36, 48),
+        rgb(94, 102, 116),
+        rgb(124, 132, 148),
+        rgb(216, 222, 233),
+        rgb(200, 207, 219),
+        rgb(94, 129, 172),
+        rgb(79, 116, 160),
+        rgb(46, 52, 64),
+        rgb(236, 239, 244),
+        rgb(111, 137, 91),
+        rgb(180, 142, 62),
+        rgb(176, 74, 83),
+    );
+
+    /// Gruvbox dark.
+    pub const GRUVBOX_DARK: Self = palette(
+        true,
+        rgb(40, 40, 40),
+        rgb(60, 56, 54),
+        rgb(80, 73, 69),
+        rgb(29, 32, 33),
+        rgb(235, 219, 178),
+        rgb(251, 241, 199),
+        rgb(168, 153, 132),
+        rgb(146, 131, 116),
+        rgb(60, 56, 54),
+        rgb(80, 73, 69),
+        rgb(250, 189, 47),
+        rgb(131, 165, 152),
+        rgb(235, 219, 178),
+        rgb(40, 40, 40),
+        rgb(184, 187, 38),
+        rgb(250, 189, 47),
+        rgb(251, 73, 52),
+    );
+
+    /// Gruvbox light.
+    pub const GRUVBOX_LIGHT: Self = palette(
+        false,
+        rgb(251, 241, 199),
+        rgb(242, 229, 188),
+        rgb(235, 219, 178),
+        rgb(249, 245, 215),
+        rgb(60, 56, 54),
+        rgb(40, 40, 40),
+        rgb(124, 111, 100),
+        rgb(146, 131, 116),
+        rgb(235, 219, 178),
+        rgb(213, 196, 161),
+        rgb(215, 153, 33),
+        rgb(181, 118, 20),
+        rgb(60, 56, 54),
+        rgb(251, 241, 199),
+        rgb(121, 116, 14),
+        rgb(181, 118, 20),
+        rgb(157, 0, 6),
+    );
+
+    /// Dracula dark.
+    pub const DRACULA_DARK: Self = palette(
+        true,
+        rgb(40, 42, 54),
+        rgb(33, 34, 44),
+        rgb(68, 71, 90),
+        rgb(30, 31, 41),
+        rgb(248, 248, 242),
+        rgb(255, 255, 255),
+        rgb(189, 192, 204),
+        rgb(98, 114, 164),
+        rgb(68, 71, 90),
+        rgb(98, 114, 164),
+        rgb(189, 147, 249),
+        rgb(255, 121, 198),
+        rgb(248, 248, 242),
+        rgb(40, 42, 54),
+        rgb(80, 250, 123),
+        rgb(241, 250, 140),
+        rgb(255, 85, 85),
+    );
+
+    /// Dracula Alucard (light).
+    pub const DRACULA_ALUCARD: Self = palette(
+        false,
+        rgb(255, 251, 235),
+        rgb(245, 240, 225),
+        rgb(236, 230, 212),
+        rgb(250, 245, 230),
+        rgb(31, 31, 31),
+        rgb(16, 16, 16),
+        rgb(108, 102, 75),
+        rgb(140, 134, 106),
+        rgb(236, 230, 212),
+        rgb(214, 206, 184),
+        rgb(100, 74, 201),
+        rgb(163, 20, 77),
+        rgb(31, 31, 31),
+        rgb(255, 251, 235),
+        rgb(20, 113, 10),
+        rgb(132, 110, 21),
+        rgb(203, 58, 42),
+    );
+
+    /// Tokyo Night (dark).
+    pub const TOKYO_NIGHT_DARK: Self = palette(
+        true,
+        rgb(26, 27, 38),
+        rgb(22, 22, 30),
+        rgb(41, 46, 66),
+        rgb(22, 22, 30),
+        rgb(192, 202, 245),
+        rgb(255, 255, 255),
+        rgb(120, 124, 153),
+        rgb(86, 95, 137),
+        rgb(41, 46, 66),
+        rgb(59, 66, 97),
+        rgb(122, 162, 247),
+        rgb(187, 154, 247),
+        rgb(192, 202, 245),
+        rgb(26, 27, 38),
+        rgb(158, 206, 106),
+        rgb(224, 175, 104),
+        rgb(247, 118, 142),
+    );
+
+    /// Tokyo Night Day (light).
+    pub const TOKYO_NIGHT_DAY: Self = palette(
+        false,
+        rgb(225, 226, 231),
+        rgb(213, 214, 219),
+        rgb(196, 200, 218),
+        rgb(232, 233, 237),
+        rgb(52, 59, 88),
+        rgb(26, 27, 38),
+        rgb(97, 104, 136),
+        rgb(132, 139, 168),
+        rgb(196, 200, 218),
+        rgb(178, 182, 200),
+        rgb(46, 125, 233),
+        rgb(98, 86, 201),
+        rgb(52, 59, 88),
+        rgb(225, 226, 231),
+        rgb(88, 117, 57),
+        rgb(177, 92, 0),
+        rgb(245, 42, 101),
+    );
+
+    /// One Dark.
+    pub const ONE_DARK: Self = palette(
+        true,
+        rgb(40, 44, 52),
+        rgb(33, 37, 43),
+        rgb(44, 49, 58),
+        rgb(30, 34, 39),
+        rgb(171, 178, 191),
+        rgb(215, 218, 224),
+        rgb(127, 132, 142),
+        rgb(92, 99, 112),
+        rgb(58, 63, 75),
+        rgb(75, 82, 99),
+        rgb(97, 175, 239),
+        rgb(198, 120, 221),
+        rgb(171, 178, 191),
+        rgb(40, 44, 52),
+        rgb(152, 195, 121),
+        rgb(229, 192, 123),
+        rgb(224, 108, 117),
+    );
+
+    /// One Light.
+    pub const ONE_LIGHT: Self = palette(
+        false,
+        rgb(250, 250, 250),
+        rgb(240, 240, 240),
+        rgb(229, 229, 230),
+        rgb(250, 250, 250),
+        rgb(56, 58, 66),
+        rgb(32, 34, 39),
+        rgb(105, 108, 119),
+        rgb(160, 161, 167),
+        rgb(229, 229, 230),
+        rgb(208, 208, 208),
+        rgb(64, 120, 242),
+        rgb(166, 38, 164),
+        rgb(56, 58, 66),
+        rgb(250, 250, 250),
+        rgb(80, 161, 79),
+        rgb(193, 132, 1),
+        rgb(228, 86, 73),
+    );
+
+    /// Solarized Light.
+    pub const SOLARIZED_LIGHT: Self = palette(
+        false,
+        rgb(253, 246, 227),
+        rgb(238, 232, 213),
+        rgb(230, 223, 200),
+        rgb(253, 246, 227),
+        rgb(88, 110, 117),
+        rgb(7, 54, 66),
+        rgb(101, 123, 131),
+        rgb(147, 161, 161),
+        rgb(238, 232, 213),
+        rgb(213, 205, 182),
+        rgb(38, 139, 210),
+        rgb(42, 161, 152),
+        rgb(7, 54, 66),
+        rgb(253, 246, 227),
+        rgb(133, 153, 0),
+        rgb(181, 137, 0),
+        rgb(220, 50, 47),
+    );
+
+    /// Rosé Pine Main (dark).
+    pub const ROSE_PINE_MAIN: Self = palette(
+        true,
+        rgb(25, 23, 36),
+        rgb(31, 29, 46),
+        rgb(38, 35, 58),
+        rgb(20, 18, 30),
+        rgb(224, 222, 244),
+        rgb(242, 240, 255),
+        rgb(110, 106, 134),
+        rgb(144, 140, 170),
+        rgb(38, 35, 58),
+        rgb(64, 61, 82),
+        rgb(196, 167, 231),
+        rgb(156, 207, 216),
+        rgb(224, 222, 244),
+        rgb(25, 23, 36),
+        rgb(49, 116, 143),
+        rgb(246, 193, 119),
+        rgb(235, 111, 146),
+    );
+
+    /// Rosé Pine Dawn (light).
+    pub const ROSE_PINE_DAWN: Self = palette(
+        false,
+        rgb(250, 244, 237),
+        rgb(255, 250, 243),
+        rgb(242, 233, 225),
+        rgb(250, 244, 237),
+        rgb(87, 82, 121),
+        rgb(38, 35, 58),
+        rgb(152, 147, 165),
+        rgb(121, 117, 147),
+        rgb(242, 233, 225),
+        rgb(224, 213, 201),
+        rgb(144, 122, 169),
+        rgb(86, 148, 159),
+        rgb(87, 82, 121),
+        rgb(250, 244, 237),
+        rgb(40, 105, 131),
+        rgb(234, 157, 52),
+        rgb(180, 99, 122),
+    );
+
+    /// Kanagawa Wave (dark).
+    pub const KANAGAWA_WAVE: Self = palette(
+        true,
+        rgb(31, 31, 40),
+        rgb(42, 42, 55),
+        rgb(54, 54, 70),
+        rgb(22, 22, 29),
+        rgb(220, 215, 186),
+        rgb(230, 226, 216),
+        rgb(154, 154, 148),
+        rgb(114, 113, 105),
+        rgb(42, 42, 55),
+        rgb(84, 84, 109),
+        rgb(126, 156, 216),
+        rgb(149, 127, 184),
+        rgb(220, 215, 186),
+        rgb(31, 31, 40),
+        rgb(118, 148, 106),
+        rgb(192, 163, 110),
+        rgb(232, 36, 36),
+    );
+
+    /// Kanagawa Lotus (light).
+    pub const KANAGAWA_LOTUS: Self = palette(
+        false,
+        rgb(242, 236, 188),
+        rgb(231, 219, 160),
+        rgb(220, 213, 172),
+        rgb(242, 236, 188),
+        rgb(84, 84, 100),
+        rgb(31, 31, 40),
+        rgb(138, 137, 128),
+        rgb(160, 159, 148),
+        rgb(220, 213, 172),
+        rgb(199, 192, 152),
+        rgb(77, 105, 155),
+        rgb(98, 79, 132),
+        rgb(84, 84, 100),
+        rgb(242, 236, 188),
+        rgb(111, 137, 78),
+        rgb(119, 113, 63),
+        rgb(200, 64, 83),
+    );
+
+    /// Everforest dark.
+    pub const EVERFOREST_DARK: Self = palette(
+        true,
+        rgb(45, 53, 59),
+        rgb(52, 63, 68),
+        rgb(61, 72, 77),
+        rgb(39, 46, 51),
+        rgb(211, 198, 170),
+        rgb(232, 226, 200),
+        rgb(133, 146, 137),
+        rgb(109, 122, 114),
+        rgb(61, 72, 77),
+        rgb(79, 88, 94),
+        rgb(167, 192, 128),
+        rgb(219, 188, 127),
+        rgb(211, 198, 170),
+        rgb(45, 53, 59),
+        rgb(167, 192, 128),
+        rgb(219, 188, 127),
+        rgb(230, 126, 128),
+    );
+
+    /// Everforest light.
+    pub const EVERFOREST_LIGHT: Self = palette(
+        false,
+        rgb(247, 242, 222),
+        rgb(239, 234, 214),
+        rgb(232, 227, 208),
+        rgb(247, 242, 222),
+        rgb(92, 106, 114),
+        rgb(45, 53, 59),
+        rgb(130, 145, 129),
+        rgb(160, 173, 155),
+        rgb(239, 235, 212),
+        rgb(214, 208, 184),
+        rgb(141, 161, 1),
+        rgb(53, 167, 124),
+        rgb(92, 106, 114),
+        rgb(253, 246, 227),
+        rgb(141, 161, 1),
+        rgb(223, 160, 0),
+        rgb(248, 85, 82),
+    );
+
+    /// Tokens for the active theme selection.
     pub fn get(ctx: &egui::Context) -> Self {
         let system_is_dark = ctx.theme() == egui::Theme::Dark;
-        let choice = ctx
-            .data(|d| d.get_temp::<ThemeChoice>(Id::new(ACTIVE_THEME_CHOICE)))
-            .unwrap_or(ThemeChoice::System);
-        choice.tokens(system_is_dark)
+        let selection = ctx
+            .data(|d| d.get_temp::<ThemeSelection>(Id::new(ACTIVE_THEME_SELECTION)))
+            .unwrap_or_default();
+        selection.tokens(system_is_dark)
     }
 
     /// A 1 px hairline stroke.
@@ -502,23 +1137,28 @@ fn visuals(t: &Tokens) -> Visuals {
 ///
 /// `ctx.set_fonts` (called by [`install_fonts`]) only takes effect on the next
 /// frame. Call this once during startup, before the first frame is drawn.
-pub fn apply(ctx: &egui::Context, choice: ThemeChoice) {
-    ctx.data_mut(|d| d.insert_temp(Id::new(ACTIVE_THEME_CHOICE), choice));
-    match choice {
-        ThemeChoice::System => {
-            ctx.set_visuals_of(egui::Theme::Dark, visuals(&Tokens::DARK));
-            ctx.set_visuals_of(egui::Theme::Light, visuals(&Tokens::LIGHT));
+pub fn apply(ctx: &egui::Context, selection: impl Into<ThemeSelection>) {
+    let selection = selection.into();
+    ctx.data_mut(|d| d.insert_temp(Id::new(ACTIVE_THEME_SELECTION), selection));
+    match selection.mode {
+        ThemeMode::System => {
+            ctx.set_visuals_of(egui::Theme::Dark, visuals(&selection.family.dark_tokens()));
+            ctx.set_visuals_of(
+                egui::Theme::Light,
+                visuals(&selection.family.light_tokens()),
+            );
             ctx.set_theme(egui::ThemePreference::System);
         }
-        other => {
-            let t = other.tokens(true);
-            if t.dark {
-                ctx.set_visuals_of(egui::Theme::Dark, visuals(&t));
-                ctx.set_theme(egui::ThemePreference::Dark);
-            } else {
-                ctx.set_visuals_of(egui::Theme::Light, visuals(&t));
-                ctx.set_theme(egui::ThemePreference::Light);
-            }
+        ThemeMode::Dark => {
+            ctx.set_visuals_of(egui::Theme::Dark, visuals(&selection.family.dark_tokens()));
+            ctx.set_theme(egui::ThemePreference::Dark);
+        }
+        ThemeMode::Light => {
+            ctx.set_visuals_of(
+                egui::Theme::Light,
+                visuals(&selection.family.light_tokens()),
+            );
+            ctx.set_theme(egui::ThemePreference::Light);
         }
     }
 
@@ -749,17 +1389,115 @@ mod tests {
     }
 
     #[test]
-    fn unified_modes_have_labels_and_icons() {
+    fn theme_modes_have_labels_and_icons() {
         assert_eq!(
-            ThemeChoice::MODES,
-            [ThemeChoice::System, ThemeChoice::Dark, ThemeChoice::Light]
+            ThemeMode::ALL,
+            [ThemeMode::System, ThemeMode::Dark, ThemeMode::Light]
         );
-        assert_eq!(ThemeChoice::System.mode_icon(), crate::icons::Icon::Monitor);
-        assert_eq!(ThemeChoice::Dark.mode_icon(), crate::icons::Icon::Moon);
-        assert_eq!(ThemeChoice::Light.mode_icon(), crate::icons::Icon::Sun);
-        assert_eq!(ThemeChoice::System.mode_label(), "Follow System");
-        assert_eq!(ThemeChoice::Dark.mode_label(), "Dark");
-        assert_eq!(ThemeChoice::Light.mode_label(), "Light");
+        assert_eq!(ThemeMode::System.icon(), crate::icons::Icon::Monitor);
+        assert_eq!(ThemeMode::Dark.icon(), crate::icons::Icon::Moon);
+        assert_eq!(ThemeMode::Light.icon(), crate::icons::Icon::Sun);
+        assert_eq!(ThemeMode::System.label(), "Follow System");
+        assert_eq!(ThemeMode::Dark.label(), "Dark");
+        assert_eq!(ThemeMode::Light.label(), "Light");
+    }
+
+    #[test]
+    fn every_theme_family_has_distinct_dark_and_light_palettes() {
+        for family in ThemeFamily::ALL {
+            let dark = family.dark_tokens();
+            let light = family.light_tokens();
+            assert!(dark.dark, "{} dark palette must be dark", family.label());
+            assert!(
+                !light.dark,
+                "{} light palette must be light",
+                family.label()
+            );
+            assert_ne!(
+                dark.bg,
+                light.bg,
+                "{} needs distinct dark/light backgrounds",
+                family.label()
+            );
+            assert_ne!(
+                dark.ink,
+                light.ink,
+                "{} needs distinct dark/light foregrounds",
+                family.label()
+            );
+        }
+
+        // Families must be visually distinguishable from one another.
+        for (i, a) in ThemeFamily::ALL.iter().enumerate() {
+            for b in ThemeFamily::ALL.iter().skip(i + 1) {
+                assert_ne!(
+                    a.dark_tokens().bg,
+                    b.dark_tokens().bg,
+                    "{} and {} share a dark background",
+                    a.label(),
+                    b.label()
+                );
+                assert_ne!(
+                    a.light_tokens().bg,
+                    b.light_tokens().bg,
+                    "{} and {} share a light background",
+                    a.label(),
+                    b.label()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn theme_selection_resolves_family_and_mode() {
+        let dark = ThemeSelection {
+            family: ThemeFamily::Catppuccin,
+            mode: ThemeMode::Dark,
+        };
+        let light = ThemeSelection {
+            family: ThemeFamily::Catppuccin,
+            mode: ThemeMode::Light,
+        };
+        let system_dark = ThemeSelection {
+            family: ThemeFamily::Nord,
+            mode: ThemeMode::System,
+        };
+        assert_eq!(dark.tokens(false), Tokens::CATPPUCCIN_MOCHA);
+        assert_eq!(light.tokens(true), Tokens::CATPPUCCIN_LATTE);
+        assert_eq!(system_dark.tokens(true), Tokens::NORD_DARK);
+        assert_eq!(system_dark.tokens(false), Tokens::NORD_LIGHT);
+        assert_eq!(
+            ThemeSelection::default(),
+            ThemeSelection {
+                family: ThemeFamily::Studio,
+                mode: ThemeMode::System
+            }
+        );
+    }
+
+    #[test]
+    fn legacy_choices_map_to_families() {
+        assert_eq!(
+            ThemeSelection::from(ThemeChoice::Dark),
+            ThemeSelection {
+                family: ThemeFamily::Studio,
+                mode: ThemeMode::Dark
+            }
+        );
+        assert_eq!(
+            ThemeSelection::from(ThemeChoice::Light),
+            ThemeSelection {
+                family: ThemeFamily::Studio,
+                mode: ThemeMode::Light
+            }
+        );
+        assert_eq!(
+            ThemeSelection::from(ThemeChoice::SolarizedDark),
+            ThemeSelection {
+                family: ThemeFamily::Solarized,
+                mode: ThemeMode::Dark
+            }
+        );
     }
 
     #[test]

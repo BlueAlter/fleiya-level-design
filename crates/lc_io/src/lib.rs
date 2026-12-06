@@ -26,6 +26,7 @@ pub use log::{RotatingLogConfig, RotatingLogWriter};
 pub use preferences::{
     default_preferences_path, load_preferences, load_preferences_or_default, save_preferences,
     AppPreferences, AppearancePreferences, CanvasPreferences, GeneralPreferences,
-    SystemPreferences, ThemePreference, WorkspaceStartupMode, PREFERENCES_VERSION,
+    SystemPreferences, ThemeFamilyPreference, ThemePreference, WorkspaceStartupMode,
+    PREFERENCES_VERSION,
 };
 pub use shortcuts::{ShortcutAction, ShortcutBinding, ShortcutKey, ShortcutMap};

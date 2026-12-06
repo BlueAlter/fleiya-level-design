@@ -95,6 +95,46 @@ pub fn dock_tab_header<T: Copy + PartialEq>(
     picked
 }
 
+/// Renders a flat panel header with a left-aligned title.
+///
+/// Used by workspaces whose detail panel is a single page rather than a tabbed
+/// document (for example Settings). The bar matches [`dock_tab_header`] so all
+/// bordered panels share the same header height, fill and bottom hairline.
+pub fn panel_header(ui: &mut Ui, t: &Tokens, title: &str, subtitle: Option<&str>) -> Rect {
+    let total_w = ui.available_width().max(1.0);
+    let (rect, _) = ui.allocate_exact_size(vec2(total_w, DOCK_TAB_HEADER_HEIGHT), Sense::hover());
+    ui.painter().rect_filled(rect, CornerRadius::ZERO, t.sunken);
+    ui.painter().hline(
+        rect.x_range(),
+        rect.bottom(),
+        Stroke::new(1.0, t.line_strong),
+    );
+
+    ui.painter().text(
+        pos2(rect.min.x + 12.0, rect.center().y),
+        Align2::LEFT_CENTER,
+        title,
+        FontId::proportional(11.5),
+        t.ink_strong,
+    );
+
+    // Only show the description when there is room, so it never collides with
+    // the title on narrow layouts.
+    if let Some(subtitle) = subtitle {
+        if total_w > 560.0 {
+            ui.painter().text(
+                pos2(rect.max.x - 12.0, rect.center().y),
+                Align2::RIGHT_CENTER,
+                subtitle,
+                FontId::proportional(11.0),
+                t.muted,
+            );
+        }
+    }
+
+    rect
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -176,6 +216,18 @@ mod tests {
             Some(1),
             "releasing over the Document tab must report it"
         );
+    }
+
+    #[test]
+    fn panel_header_uses_the_shared_header_height() {
+        let ctx = Context::default();
+        let mut output = ctx.run_ui(Default::default(), |ui| {
+            let before = ui.min_rect().min;
+            let rect = panel_header(ui, &Tokens::DARK, "Appearance", Some("Description"));
+            assert!((rect.min - before).length() < 0.5);
+            assert!((rect.height() - DOCK_TAB_HEADER_HEIGHT).abs() < 0.5);
+        });
+        output.textures_delta.clear();
     }
 
     #[test]
