@@ -265,6 +265,24 @@ pub struct AutoLayerRuleDef {
     /// Perlin noise octave count (`>= 1`).
     #[serde(default = "default_perlin_octaves")]
     pub perlin_octaves: u32,
+    /// Fixed horizontal pixel offset applied to output tiles.
+    #[serde(default, skip_serializing_if = "is_zero_i32")]
+    pub tile_x_offset: i32,
+    /// Fixed vertical pixel offset applied to output tiles.
+    #[serde(default, skip_serializing_if = "is_zero_i32")]
+    pub tile_y_offset: i32,
+    /// Minimum random horizontal pixel offset.
+    #[serde(default, skip_serializing_if = "is_zero_i32")]
+    pub tile_random_x_min: i32,
+    /// Maximum random horizontal pixel offset.
+    #[serde(default, skip_serializing_if = "is_zero_i32")]
+    pub tile_random_x_max: i32,
+    /// Minimum random vertical pixel offset.
+    #[serde(default, skip_serializing_if = "is_zero_i32")]
+    pub tile_random_y_min: i32,
+    /// Maximum random vertical pixel offset.
+    #[serde(default, skip_serializing_if = "is_zero_i32")]
+    pub tile_random_y_max: i32,
 }
 
 impl Default for AutoLayerRuleDef {
@@ -293,6 +311,12 @@ impl Default for AutoLayerRuleDef {
             perlin_seed: 0,
             perlin_scale: 0.2,
             perlin_octaves: 2,
+            tile_x_offset: 0,
+            tile_y_offset: 0,
+            tile_random_x_min: 0,
+            tile_random_x_max: 0,
+            tile_random_y_min: 0,
+            tile_random_y_max: 0,
         }
     }
 }
@@ -464,4 +488,8 @@ pub struct EvaluatedAutoTile {
     pub alpha: f32,
     /// Rule ID that generated this tile.
     pub rule_id: AutoRuleId,
+    /// Pixel X offset (fixed + deterministic random offset).
+    pub offset_x: i32,
+    /// Pixel Y offset (fixed + deterministic random offset).
+    pub offset_y: i32,
 }

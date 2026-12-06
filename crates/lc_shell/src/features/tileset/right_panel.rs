@@ -226,7 +226,8 @@ fn render_marking_body(
     let prev_enum = tileset.marking.source_enum;
     let mut chosen_enum = prev_enum;
 
-    if tileset_select_full_width(ui, &enum_items, &mut chosen_enum, true) && chosen_enum != prev_enum
+    if tileset_select_full_width(ui, &enum_items, &mut chosen_enum, true)
+        && chosen_enum != prev_enum
     {
         commands.push(Box::new(SetMarkingSourceCommand::new(
             tileset.id,
@@ -599,13 +600,6 @@ fn render_custom_data_section(
     ui.horizontal(|ui| {
         if button(ui, "Edit...", ButtonKind::Primary, true).clicked() {
             state.custom_data_dialog.open(tileset.id, tile_id, existing);
-        }
-        if button(ui, "Clear", ButtonKind::Secondary, existing.is_some()).clicked() {
-            commands.push(Box::new(SetTileCustomDataCommand::new(
-                tileset.id,
-                tile_id,
-                None::<String>,
-            )));
         }
     });
 }

@@ -167,16 +167,6 @@ fn render_right_content(
             ui.set_width(ui.available_width());
             ui.set_min_height((panel_h - 2.0).max(0.0));
 
-            let (title, subtitle) = if query_lower.is_empty() {
-                (active_cat.label(), active_cat.description().to_string())
-            } else {
-                (
-                    "Search Results",
-                    format!("Matches for \"{}\"", state.search_query.trim()),
-                )
-            };
-            panel_header(ui, t, title, Some(&subtitle));
-
             Frame::new()
                 .inner_margin(Margin::same(WORKSPACE_PADDING as i8))
                 .show(ui, |ui| {

@@ -236,7 +236,7 @@ pub(super) fn render_entries_scroll(
     }
 }
 
-/// Renders the `Value` / `Array` / `Clear` footer controls for custom data or collision properties.
+/// Renders the `Value` / `Array` footer controls for custom data or collision properties.
 pub(super) fn render_entries_footer(
     ui: &mut Ui,
     t: &Tokens,
@@ -245,9 +245,7 @@ pub(super) fn render_entries_footer(
     dirty: &mut bool,
 ) {
     let avail_w = ui.available_width().max(160.0);
-    let has_entries = !entries.is_empty();
-    let clear_w = if has_entries { 52.0 } else { 0.0 };
-    let btns_w = (avail_w - clear_w).max(120.0);
+    let btns_w = avail_w.max(120.0);
 
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
@@ -271,11 +269,6 @@ pub(super) fn render_entries_footer(
                 *dirty = true;
             }
         });
-
-        if has_entries && button(ui, "Clear", ButtonKind::Ghost, true).clicked() {
-            entries.clear();
-            *dirty = true;
-        }
     });
 }
 
@@ -307,7 +300,9 @@ pub(super) fn handle_entries_tile_picker(
         let mut parts = target_key.split(':');
         if let Some(Ok(entry_idx)) = parts.next().map(str::parse::<usize>) {
             if let Some(entry) = entries.get_mut(entry_idx) {
-                let new_val = tile_ref_opt.map(|tr| tr.tile_id.to_string()).unwrap_or_default();
+                let new_val = tile_ref_opt
+                    .map(|tr| tr.tile_id.to_string())
+                    .unwrap_or_default();
                 if let Some(Ok(e_idx)) = parts.next().map(str::parse::<usize>) {
                     let mut elems = split_array_values(&entry.value);
                     if let Some(el) = elems.get_mut(e_idx) {
@@ -354,11 +349,6 @@ pub fn render_custom_data_panel(
             t.line,
             |ui| {
                 ui.horizontal(|ui| {
-                    ui.add(
-                        Image::new(custom_data_svg_icon())
-                            .tint(t.accent_ink)
-                            .fit_to_exact_size(vec2(14.0, 14.0)),
-                    );
                     ui.label(
                         RichText::new("CUSTOM DATA")
                             .size(11.5)
@@ -412,13 +402,11 @@ pub fn render_custom_data_panel(
                 );
             },
             |ui| {
-                let Some(_tile_id) = selected_tile else {
-                    ui.label(RichText::new("Select a tile first").size(11.0).color(t.muted));
-                    return;
-                };
-                let mut borrow = cell.borrow_mut();
-                let (entries, dirty) = &mut *borrow;
-                render_entries_footer(ui, t, project, entries, dirty);
+                ui.add_enabled_ui(selected_tile.is_some(), |ui| {
+                    let mut borrow = cell.borrow_mut();
+                    let (entries, dirty) = &mut *borrow;
+                    render_entries_footer(ui, t, project, entries, dirty);
+                });
             },
         );
 

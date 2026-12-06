@@ -1,0 +1,106 @@
+//! General settings tab.
+
+use egui::{ComboBox, DragValue, RichText, Slider, Ui};
+use lc_canvas::theme::{ThemeFamily, ThemeMode, Tokens};
+use lc_canvas::widgets::{button, hud, meta_row, ButtonKind};
+use lc_core::{ProjectSettings, RenameProjectCommand, UpdateProjectSettingsCommand};
+use lc_io::WorkspaceStartupMode;
+
+use super::state::SettingsViewState;
+use super::theme::{
+    theme_family_from_pref, theme_family_pref, theme_mode_from_pref, theme_pref_from_mode,
+};
+use crate::features::editor::shell_app::ShellApp;
+use crate::shared::ui::checkbox::styled_checkbox;
+use crate::shared::ui::icon_button::{icon_button, IconButtonStyle};
+use crate::shared::ui::section_container::SectionContainer;
+use crate::shared::ui::text_field::{text_field, FieldStyle};
+use crate::shared::ui::workspace_metrics::{card_label, CONTROL_HEIGHT_FORM};
+
+pub fn render_general_section(
+    app: &mut ShellApp,
+    ui: &mut Ui,
+    t: &Tokens,
+    state: &mut SettingsViewState,
+) {
+    let mut changed = false;
+    let mut collapsed = false;
+    SectionContainer::new("STARTUP & WORKFLOW").show(
+        ui,
+        t,
+        &mut collapsed,
+        |_| {},
+        |ui| {
+            ui.horizontal(|ui| {
+                card_label(ui, "Startup Mode", t);
+                let current = app.preferences.general.default_workspace;
+                ComboBox::from_id_salt("settings_startup_workspace")
+                    .selected_text(current.label())
+                    .show_ui(ui, |ui| {
+                        for mode in WorkspaceStartupMode::ALL {
+                            if ui.selectable_label(current == mode, mode.label()).clicked() {
+                                app.preferences.general.default_workspace = mode;
+                                changed = true;
+                            }
+                        }
+                    });
+            });
+            ui.add_space(6.0);
+
+            ui.horizontal(|ui| {
+                card_label(ui, "Language", t);
+                let current_lang = app.preferences.general.language.clone();
+                ComboBox::from_id_salt("settings_language")
+                    .selected_text(current_lang.as_str())
+                    .show_ui(ui, |ui| {
+                        if ui
+                            .selectable_label(current_lang == "en-US", "English (en-US)")
+                            .clicked()
+                        {
+                            app.preferences.general.language = "en-US".to_string();
+                            changed = true;
+                        }
+                    });
+            });
+            ui.add_space(6.0);
+
+            if styled_checkbox(
+                ui,
+                t,
+                &mut app.preferences.general.auto_open_last_project,
+                "Auto-open last project on startup",
+            )
+            .changed()
+            {
+                changed = true;
+            }
+            if styled_checkbox(
+                ui,
+                t,
+                &mut app.preferences.general.confirm_before_exit_unsaved,
+                "Confirm before discarding unsaved changes",
+            )
+            .changed()
+            {
+                changed = true;
+            }
+
+            if let Some(last) = app.preferences.general.last_project_path.clone() {
+                ui.add_space(8.0);
+                meta_row(ui, "LAST PROJECT", &last);
+                ui.add_space(4.0);
+                if button(ui, "CLEAR RECENT PATH", ButtonKind::Ghost, true).clicked() {
+                    app.preferences.general.last_project_path = None;
+                    state.notice = Some("Cleared recent project path.".to_string());
+                    changed = true;
+                }
+            }
+        },
+    );
+
+    if changed {
+        app.apply_preferences(ui.ctx());
+        app.save_preferences();
+    }
+}
+

@@ -69,9 +69,7 @@ pub fn render_collision_panel(
                         if let Some((tid, _)) = selected_target {
                             ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                                 ui.label(
-                                    RichText::new(format!("#{tid}"))
-                                        .size(11.0)
-                                        .color(t.muted),
+                                    RichText::new(format!("#{tid}")).size(11.0).color(t.muted),
                                 );
                             });
                         }
@@ -288,7 +286,8 @@ fn render_all_shapes_list(
                                                         ("POLY", format!("{} pts", points.len()))
                                                     }
                                                     CollisionShapeGeometry::Circle {
-                                                        radius, ..
+                                                        radius,
+                                                        ..
                                                     } => ("CIRCLE", format!("r={radius:.0}")),
                                                 };
 
@@ -563,11 +562,6 @@ fn render_custom_properties_panel(
                 .inner_margin(Margin::symmetric(10, 8)),
         )
         .show(ui, |ui| {
-            ui.painter().hline(
-                ui.max_rect().x_range(),
-                ui.max_rect().top(),
-                Stroke::new(1.0, t.line),
-            );
             render_entries_footer(ui, t, project, &mut entries, &mut dirty);
         });
 

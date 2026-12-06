@@ -34,6 +34,73 @@
     ],
     "enums": [
       {
+        "id": 2,
+        "name": "ItemRarity",
+        "tileset_id": 2,
+        "values": [
+          {
+            "id": "Uncommon",
+            "name": "Uncommon Item",
+            "color": [
+              61,
+              214,
+              184,
+              255
+            ],
+            "tile": null
+          },
+          {
+            "id": "Common",
+            "name": "Common Item",
+            "color": [
+              156,
+              163,
+              175,
+              255
+            ],
+            "tile": {
+              "tileset_id": 2,
+              "tile_id": 566,
+              "flip_x": false,
+              "flip_y": false
+            }
+          },
+          {
+            "id": "Rare",
+            "name": "Rare Item",
+            "color": [
+              45,
+              129,
+              255,
+              255
+            ],
+            "tile": null
+          },
+          {
+            "id": "Epic",
+            "name": "Epic Artifact",
+            "color": [
+              168,
+              85,
+              247,
+              255
+            ],
+            "tile": null
+          },
+          {
+            "id": "Legendary",
+            "name": "Legendary Relic",
+            "color": [
+              255,
+              193,
+              77,
+              255
+            ],
+            "tile": null
+          }
+        ]
+      },
+      {
         "id": 1,
         "name": "BiomeType",
         "tileset_id": 1,
@@ -78,73 +145,6 @@
               178,
               34,
               34,
-              255
-            ],
-            "tile": null
-          }
-        ]
-      },
-      {
-        "id": 2,
-        "name": "ItemRarity",
-        "tileset_id": 2,
-        "values": [
-          {
-            "id": "Common",
-            "name": "Common Item",
-            "color": [
-              156,
-              163,
-              175,
-              255
-            ],
-            "tile": {
-              "tileset_id": 2,
-              "tile_id": 566,
-              "flip_x": false,
-              "flip_y": false
-            }
-          },
-          {
-            "id": "Uncommon",
-            "name": "Uncommon Item",
-            "color": [
-              61,
-              214,
-              184,
-              255
-            ],
-            "tile": null
-          },
-          {
-            "id": "Rare",
-            "name": "Rare Item",
-            "color": [
-              45,
-              129,
-              255,
-              255
-            ],
-            "tile": null
-          },
-          {
-            "id": "Epic",
-            "name": "Epic Artifact",
-            "color": [
-              168,
-              85,
-              247,
-              255
-            ],
-            "tile": null
-          },
-          {
-            "id": "Legendary",
-            "name": "Legendary Relic",
-            "color": [
-              255,
-              193,
-              77,
               255
             ],
             "tile": null
@@ -288,6 +288,21 @@
             "default_value": {
               "Bool": true
             }
+          },
+          {
+            "name": "field_3",
+            "field_type": "Tile",
+            "default_value": {
+              "Tile": {
+                "tileset_id": 2,
+                "x": 176,
+                "y": 704,
+                "w": 16,
+                "h": 16
+              }
+            },
+            "editor_display_mode": "EntityTile",
+            "tileset_id": 2
           }
         ]
       }
@@ -301,7 +316,7 @@
           16,
           16
         ],
-        "tileset_id": null,
+        "tileset_id": 1,
         "int_grid_values": [
           {
             "value": 1,
@@ -311,6 +326,70 @@
               128,
               128,
               255
+            ]
+          }
+        ],
+        "auto_rule_groups": [
+          {
+            "id": 1,
+            "name": "SolidWall",
+            "uses_wizard": true,
+            "biome_requirement_mode": "Require",
+            "rules": [
+              {
+                "id": 1,
+                "size": 3,
+                "pattern": [
+                  0,
+                  -1,
+                  0,
+                  -1,
+                  1,
+                  1,
+                  0,
+                  1,
+                  0
+                ],
+                "tile_rects": [
+                  {
+                    "tiles": [
+                      4
+                    ]
+                  }
+                ],
+                "tile_mode": "Single",
+                "checker": "None",
+                "out_of_bounds_value": 0,
+                "perlin_scale": 0.2,
+                "perlin_octaves": 2
+              },
+              {
+                "id": 2,
+                "size": 3,
+                "pattern": [
+                  0,
+                  0,
+                  0,
+                  0,
+                  1,
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "tile_rects": [
+                  {
+                    "tiles": [
+                      9
+                    ]
+                  }
+                ],
+                "tile_mode": "Single",
+                "checker": "None",
+                "out_of_bounds_value": 0,
+                "perlin_scale": 0.2,
+                "perlin_octaves": 2
+              }
             ]
           }
         ]

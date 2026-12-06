@@ -28,17 +28,6 @@ pub fn render_attributes(
     let current_enum_id = app.enum_draft[enum_idx].id;
     let _is_val_dragging = state.value_drag.is_active();
 
-    // The tab strip lives in the detail panel header; the page starts directly
-    // with the shared description because the selected enum is already
-    // highlighted in the left panel.
-    ui.label(
-        RichText::new(tr(keys::ENUMS_DESCRIPTION))
-            .size(11.5)
-            .color(t.muted),
-    );
-
-    ui.add_space(10.0);
-
     // 3. Section: ENUM IDENTIFIER & ATTRIBUTES (Frozen top card)
     let mut collapse_attributes = state.collapse_attributes;
     SectionContainer::new("ENUM IDENTIFIER & ATTRIBUTES")

@@ -172,6 +172,18 @@ pub enum ThemeFamilyPreference {
 }
 
 /// Appearance and chrome visibility preferences.
+/// How workspace documentation is displayed in definition workspaces.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum DocumentationDisplayMode {
+    /// Show the `DOCUMENT` tab in the main workspace panel.
+    #[default]
+    TabBar,
+    /// Hide the `DOCUMENT` tab and open documentation in a modal dialog.
+    Dialog,
+    /// Hide documentation completely.
+    Disabled,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppearancePreferences {
@@ -185,6 +197,8 @@ pub struct AppearancePreferences {
     pub show_workspace_titles: bool,
     /// Show cursor grid coordinates in the status bar.
     pub show_status_bar_coords: bool,
+    /// How workspace documentation is displayed.
+    pub documentation_mode: DocumentationDisplayMode,
 }
 
 impl Default for AppearancePreferences {
@@ -195,6 +209,7 @@ impl Default for AppearancePreferences {
             ui_scale: 1.0,
             show_workspace_titles: true,
             show_status_bar_coords: true,
+            documentation_mode: DocumentationDisplayMode::TabBar,
         }
     }
 }

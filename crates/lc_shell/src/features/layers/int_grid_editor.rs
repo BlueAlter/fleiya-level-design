@@ -13,6 +13,7 @@ use super::state::LayerViewState;
 use super::type_settings_card::render_layer_ops_modals;
 use super::visuals_card::render_autolayer_bindings;
 use crate::features::editor::shell_app::ShellApp;
+use crate::shared::ui::icon_button::{icon_button, IconButtonStyle};
 use crate::shared::ui::reorder_list::{reorder_list, ListItem};
 use crate::shared::ui::reorder_row::{GhostPreview, Slot as BodySlot, Trailing, ROW_LAYOUT_VALUES};
 use crate::shared::ui::section_container::SectionContainer;
@@ -173,25 +174,24 @@ fn render_grid_values_inner(
 ) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
-        let folder_w = CONTROL_HEIGHT_COMPACT;
+        // Match the 32x32 delete button used by each IntGrid value row.
+        let button_h = CONTROL_HEIGHT_FORM;
+        ui.spacing_mut().interact_size = egui::vec2(0.0, button_h);
+        let folder_w = button_h;
         let plus_w = (ui.available_width() - folder_w - 6.0).max(80.0);
         let top_plus = Button::new(Icon::Add.rich(ui.ctx(), 14.0, t.ink_strong))
             .fill(t.sunken)
             .stroke(t.hairline())
-            .corner_radius(CornerRadius::ZERO);
+            .corner_radius(CornerRadius::ZERO)
+            .min_size(egui::vec2(plus_w, button_h));
         if ui
-            .add_sized([plus_w, CONTROL_HEIGHT_COMPACT], top_plus)
+            .add_sized([plus_w, button_h], top_plus)
             .on_hover_text("Add IntGrid value")
             .clicked()
         {
             *add_clicked = true;
         }
-        let grp_btn = Button::new(Icon::Folder.rich(ui.ctx(), 14.0, t.ink_strong))
-            .fill(t.sunken)
-            .stroke(t.hairline())
-            .corner_radius(CornerRadius::ZERO);
-        if ui
-            .add_sized([folder_w, CONTROL_HEIGHT_COMPACT], grp_btn)
+        if icon_button(ui, Icon::Folder, folder_w, IconButtonStyle::bordered())
             .on_hover_text("Create IntGrid value group")
             .clicked()
         {

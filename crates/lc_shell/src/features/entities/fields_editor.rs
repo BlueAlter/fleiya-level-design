@@ -89,15 +89,8 @@ pub fn render_entity_fields_section(
         let card_h = (app_height - 368.0).clamp(MIN_CARD_H, MAX_CARD_H);
 
         let (right_rect, _) = ui.allocate_exact_size(vec2(total_w, card_h), Sense::hover());
-        let inner_rect = right_rect.shrink(12.0);
+        let inner_rect = right_rect;
         let inner_w = inner_rect.width().max(160.0);
-        ui.painter().rect(
-            right_rect,
-            CornerRadius::ZERO,
-            t.panel,
-            t.hairline(),
-            egui::StrokeKind::Inside,
-        );
         ui.scope_builder(
             egui::UiBuilder::new()
                 .max_rect(inner_rect)
@@ -226,14 +219,7 @@ pub(super) fn render_entity_values_list_panel(
                         let scroll_w = (ui.available_width() - 8.0).max(120.0);
                         ui.set_width(scroll_w);
                         ui.set_max_width(scroll_w);
-                        render_field_list(
-                            ui,
-                            t,
-                            state,
-                            def,
-                            &mut delete_name,
-                            &mut reorder_pair,
-                        );
+                        render_field_list(ui, t, state, def, &mut delete_name, &mut reorder_pair);
                     });
             }
         });

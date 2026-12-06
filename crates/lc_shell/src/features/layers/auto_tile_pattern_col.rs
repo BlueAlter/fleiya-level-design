@@ -5,15 +5,19 @@ use egui::{
     Sense, Stroke, StrokeKind, TextureHandle, Ui,
 };
 use lc_canvas::theme::Tokens;
-use lc_core::auto_rules::{AutoRuleTileMode, IntGridValueGroupDef};
+use lc_core::auto_rules::{AutoLayerRuleDef, AutoRuleTileMode, IntGridValueGroupDef};
 use lc_core::defs::{IntGridValueDef, LayerDef, TilesetDef};
 use lc_feature_layers::{UpdateAutoRuleCommand, UpdateAutoRuleGroupCommand};
 use lc_ui_api::AssetService;
 
-use super::rule_pattern_widget::{draw_tile_in_rect, render_pattern_matrix};
+use super::rule_pattern_widget::{draw_auto_tile_rect_composite, render_pattern_matrix};
 use super::state::LayerViewState;
 use crate::features::editor::shell_app::ShellApp;
 use crate::shared::ui::tile_picker::TilePicker;
+
+/// Height shared by the tile-mode combo and the output-tile slot so the
+/// top strip stays vertically aligned.
+const OUTPUT_SLOT_HEIGHT: f32 = 38.0;
 
 /// Renders the embedded 7x7 Rule Pattern Editor in the Center Area (`RuleEditor` mode).
 #[allow(clippy::too_many_arguments)]
@@ -67,9 +71,11 @@ pub fn render_pattern_and_output_col(
                     );
                     ui.add_space(6.0);
                     ui.label(
-                        RichText::new("Unlock this group to select and edit individual rules manually.")
-                            .size(11.5)
-                            .color(t.muted),
+                        RichText::new(
+                            "Unlock this group to select and edit individual rules manually.",
+                        )
+                        .size(11.5)
+                        .color(t.muted),
                     );
                     ui.add_space(12.0);
                     let unlock_btn = egui::Button::new(
@@ -126,35 +132,92 @@ pub fn render_pattern_and_output_col(
                             AutoRuleTileMode::Single => "Individual tiles",
                             AutoRuleTileMode::Stamp => "Rectangles of tiles",
                         };
-                        ComboBox::from_id_salt(("auto_rule_tile_mode", rule.id))
-                            .selected_text(mode_lbl)
-                            .width(142.0)
-                            .show_ui(ui, |ui| {
-                                if ui
-                                    .selectable_label(
-                                        draft.tile_mode == AutoRuleTileMode::Single,
-                                        "Individual tiles",
-                                    )
-                                    .clicked()
-                                {
-                                    draft.tile_mode = AutoRuleTileMode::Single;
-                                    changed = true;
-                                }
-                                if ui
-                                    .selectable_label(
-                                        draft.tile_mode == AutoRuleTileMode::Stamp,
-                                        "Rectangles of tiles",
-                                    )
-                                    .clicked()
-                                {
-                                    draft.tile_mode = AutoRuleTileMode::Stamp;
-                                    changed = true;
-                                }
-                            });
+                        // Matches LDtk: switching tile mode clears the picked
+                        // tile rects, because the two modes store incompatible
+                        // data (`Single` = tile IDs, `Stamp` = rects).
+                        let mut next_mode = draft.tile_mode;
+                        // A plain `ComboBox` button is clamped to
+                        // `interact_size.y`, so raise it inside a scope to match
+                        // the output-tile slot next to it.
+                        ui.scope(|ui| {
+                            ui.spacing_mut().interact_size.y = OUTPUT_SLOT_HEIGHT;
+                            ComboBox::from_id_salt(("auto_rule_tile_mode", rule.id))
+                                .selected_text(mode_lbl)
+                                .width(142.0)
+                                .show_ui(ui, |ui| {
+                                    if ui
+                                        .selectable_label(
+                                            draft.tile_mode == AutoRuleTileMode::Single,
+                                            "Individual tiles",
+                                        )
+                                        .clicked()
+                                    {
+                                        next_mode = AutoRuleTileMode::Single;
+                                    }
+                                    if ui
+                                        .selectable_label(
+                                            draft.tile_mode == AutoRuleTileMode::Stamp,
+                                            "Rectangles of tiles",
+                                        )
+                                        .clicked()
+                                    {
+                                        next_mode = AutoRuleTileMode::Stamp;
+                                    }
+                                });
+                        });
+                        if apply_tile_mode_change(&mut draft, next_mode) {
+                            changed = true;
+                        }
 
-                        let slot_w = (ui.available_width() - 8.0).max(120.0);
-                        let (slot_rect, slot_resp) =
-                            ui.allocate_exact_size(vec2(slot_w, 38.0), Sense::click());
+                        let bound_ts = def.effective_tileset_ids();
+                        if bound_ts.len() > 1 {
+                            let active_ts_id = state
+                                .active_auto_tileset_id
+                                .filter(|id| bound_ts.contains(id))
+                                .or_else(|| bound_ts.first().copied());
+                            let ts_label = active_ts_id
+                                .and_then(|id| app.project.defs.tileset(id))
+                                .map(|ts| ts.name.clone())
+                                .unwrap_or_else(|| "Tileset".to_string());
+                            ui.scope(|ui| {
+                                ui.spacing_mut().interact_size.y = OUTPUT_SLOT_HEIGHT;
+                                ComboBox::from_id_salt(("auto_pattern_tileset_combo", rule.id))
+                                    .selected_text(ts_label)
+                                    .width(128.0)
+                                    .truncate()
+                                    .show_ui(ui, |ui| {
+                                        for ts_id in &bound_ts {
+                                            if let Some(ts) = app.project.defs.tileset(*ts_id) {
+                                                let lbl = if Some(ts.id) == def.primary_tileset_id()
+                                                {
+                                                    format!("{} (DEFAULT)", ts.name)
+                                                } else {
+                                                    ts.name.clone()
+                                                };
+                                                if ui
+                                                    .selectable_label(
+                                                        active_ts_id == Some(ts.id),
+                                                        lbl,
+                                                    )
+                                                    .clicked()
+                                                    && interactive
+                                                {
+                                                    state.active_auto_tileset_id = Some(ts.id);
+                                                }
+                                            }
+                                        }
+                                    });
+                            });
+                        }
+
+                        let pivot_reserved = if draft.tile_mode == AutoRuleTileMode::Stamp {
+                            OUTPUT_SLOT_HEIGHT + 8.0
+                        } else {
+                            0.0
+                        };
+                        let slot_w = (ui.available_width() - pivot_reserved - 8.0).max(120.0);
+                        let (slot_rect, slot_resp) = ui
+                            .allocate_exact_size(vec2(slot_w, OUTPUT_SLOT_HEIGHT), Sense::click());
                         {
                             let p = ui.painter().with_clip_rect(slot_rect);
                             p.rect_filled(slot_rect, CornerRadius::ZERO, t.canvas);
@@ -171,6 +234,9 @@ pub fn render_pattern_and_output_col(
                                 let tile_sz = 30.0;
                                 let fallback_ts_id = def.primary_tileset_id();
                                 for tr in &draft.tile_rects {
+                                    if cur_x + tile_sz > slot_rect.max.x - 4.0 {
+                                        break;
+                                    }
                                     let tr_ts = tr
                                         .tileset_id
                                         .or(fallback_ts_id)
@@ -180,26 +246,27 @@ pub fn render_pattern_and_output_col(
                                     });
                                     let use_ts = tr_ts.or(tileset);
                                     let use_tex = tr_tex.as_ref().or(tileset_tex);
-                                    for &tid in &tr.tiles {
-                                        if cur_x + tile_sz > slot_rect.max.x - 4.0 {
-                                            break;
-                                        }
-                                        let r = Rect::from_min_size(
-                                            pos2(cur_x, slot_rect.min.y + 4.0),
-                                            vec2(tile_sz, tile_sz),
-                                        );
-                                        draw_tile_in_rect(
-                                            &p,
-                                            r,
-                                            use_ts,
-                                            use_tex,
-                                            tid,
-                                            false,
-                                            false,
-                                            Color32::WHITE,
-                                        );
-                                        cur_x += tile_sz + 3.0;
-                                    }
+                                    let r = Rect::from_min_size(
+                                        pos2(cur_x, slot_rect.min.y + 4.0),
+                                        vec2(tile_sz, tile_sz),
+                                    );
+                                    draw_auto_tile_rect_composite(
+                                        &p,
+                                        r,
+                                        use_ts,
+                                        use_tex,
+                                        tr,
+                                        false,
+                                        false,
+                                        Color32::WHITE,
+                                    );
+                                    p.rect_stroke(
+                                        r,
+                                        CornerRadius::ZERO,
+                                        t.hairline(),
+                                        StrokeKind::Inside,
+                                    );
+                                    cur_x += tile_sz + 4.0;
                                 }
                             }
                             let border = if slot_resp.hovered() && interactive {
@@ -215,10 +282,21 @@ pub fn render_pattern_and_output_col(
                             );
                         }
                         if slot_resp.clicked() && interactive {
-                            if let Some(ts_id) =
-                                state.active_auto_tileset_id.or_else(|| def.primary_tileset_id())
+                            if let Some(ts_id) = state
+                                .active_auto_tileset_id
+                                .or_else(|| def.primary_tileset_id())
                             {
                                 let mut picker = TilePicker::new();
+                                picker.available_tilesets = def
+                                    .effective_tileset_ids()
+                                    .into_iter()
+                                    .filter_map(|id| {
+                                        app.project
+                                            .defs
+                                            .tileset(id)
+                                            .map(|ts| (id, ts.name.clone()))
+                                    })
+                                    .collect();
                                 picker.open(None, Some(ts_id), None);
                                 state.auto_tile_picker = Some((def.id, group.id, rule.id, picker));
                             }
@@ -229,9 +307,75 @@ pub fn render_pattern_and_output_col(
                             draft.tile_rects.pop();
                             changed = true;
                         }
-                        slot_resp.on_hover_text(
-                            "Left-click: open Tileset Picker | Right-click: remove last tile",
-                        );
+                        slot_resp.on_hover_text(match draft.tile_mode {
+                            AutoRuleTileMode::Single => {
+                                "Left-click: pick individual tiles | Right-click: remove last tile"
+                            }
+                            AutoRuleTileMode::Stamp => {
+                                "Left-click: pick tiles (drag in the picker for a rectangle) | Right-click: remove last stamp"
+                            }
+                        });
+
+                        // 3x3 Anchor/Pivot selector for Rectangles of tiles (Stamp) mode
+                        if draft.tile_mode == AutoRuleTileMode::Stamp {
+                            let (piv_rect, piv_resp) = ui.allocate_exact_size(
+                                vec2(OUTPUT_SLOT_HEIGHT, OUTPUT_SLOT_HEIGHT),
+                                Sense::click(),
+                            );
+                            let cell = OUTPUT_SLOT_HEIGHT / 3.0;
+                            let p = ui.painter();
+                            p.rect_filled(piv_rect, CornerRadius::ZERO, t.canvas);
+                            let active_col = if (draft.pivot_x - 0.5).abs() < 0.25 {
+                                1
+                            } else if draft.pivot_x >= 0.75 {
+                                2
+                            } else {
+                                0
+                            };
+                            let active_row = if (draft.pivot_y - 0.5).abs() < 0.25 {
+                                1
+                            } else if draft.pivot_y >= 0.75 {
+                                2
+                            } else {
+                                0
+                            };
+                            for ry in 0..3 {
+                                for rx in 0..3 {
+                                    let cr = Rect::from_min_size(
+                                        pos2(
+                                            piv_rect.min.x + rx as f32 * cell,
+                                            piv_rect.min.y + ry as f32 * cell,
+                                        ),
+                                        vec2(cell, cell),
+                                    );
+                                    if rx == active_col && ry == active_row {
+                                        p.rect_filled(
+                                            cr.shrink(1.0),
+                                            CornerRadius::ZERO,
+                                            Color32::from_rgb(245, 190, 60),
+                                        );
+                                    }
+                                    p.rect_stroke(
+                                        cr,
+                                        CornerRadius::ZERO,
+                                        t.hairline(),
+                                        StrokeKind::Inside,
+                                    );
+                                }
+                            }
+                            if piv_resp.clicked() && interactive {
+                                if let Some(pos) = piv_resp.interact_pointer_pos() {
+                                    let col = ((pos.x - piv_rect.min.x) / cell).floor().clamp(0.0, 2.0)
+                                        as u32;
+                                    let row = ((pos.y - piv_rect.min.y) / cell).floor().clamp(0.0, 2.0)
+                                        as u32;
+                                    draft.pivot_x = col as f32 * 0.5;
+                                    draft.pivot_y = row as f32 * 0.5;
+                                    changed = true;
+                                }
+                            }
+                            piv_resp.on_hover_text("Stamp alignment pivot (3x3 anchor)");
+                        }
                     });
                 });
 
@@ -261,4 +405,92 @@ pub fn render_pattern_and_output_col(
                 )));
             }
         });
+}
+
+/// Applies a tile-mode change to `rule`, clearing picked tile rects when the
+/// mode actually changes. Mirrors LDtk's `RuleEditor.updateTileSettings()`,
+/// which resets `tileRectsIds` on every mode switch because `Single` entries
+/// and `Stamp` rects are not interchangeable.
+///
+/// Returns `true` when the rule was modified.
+fn apply_tile_mode_change(rule: &mut AutoLayerRuleDef, next: AutoRuleTileMode) -> bool {
+    if rule.tile_mode == next {
+        return false;
+    }
+    rule.tile_mode = next;
+    rule.tile_rects.clear();
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{apply_tile_mode_change, OUTPUT_SLOT_HEIGHT};
+    use lc_core::auto_rules::{AutoLayerRuleDef, AutoRuleTileMode, AutoTileRect};
+
+    fn rule_with_picks() -> AutoLayerRuleDef {
+        let mut rule = AutoLayerRuleDef::new(lc_core::id::AutoRuleId(1));
+        rule.tile_rects.push(AutoTileRect::single(3));
+        rule.tile_rects
+            .push(AutoTileRect::stamp(vec![1, 2, 3, 4], 2, 2));
+        rule
+    }
+
+    #[test]
+    fn switching_tile_mode_clears_picked_rects() {
+        let mut rule = rule_with_picks();
+        assert_eq!(rule.tile_mode, AutoRuleTileMode::Single);
+
+        assert!(apply_tile_mode_change(&mut rule, AutoRuleTileMode::Stamp));
+        assert_eq!(rule.tile_mode, AutoRuleTileMode::Stamp);
+        assert!(rule.tile_rects.is_empty());
+
+        rule.tile_rects
+            .push(AutoTileRect::stamp(vec![1, 2, 3, 4], 2, 2));
+        assert!(apply_tile_mode_change(&mut rule, AutoRuleTileMode::Single));
+        assert_eq!(rule.tile_mode, AutoRuleTileMode::Single);
+        assert!(rule.tile_rects.is_empty());
+    }
+
+    #[test]
+    fn re_selecting_same_tile_mode_keeps_picks() {
+        let mut rule = rule_with_picks();
+        let before = rule.tile_rects.clone();
+
+        assert!(!apply_tile_mode_change(&mut rule, AutoRuleTileMode::Single));
+        assert_eq!(rule.tile_mode, AutoRuleTileMode::Single);
+        assert_eq!(rule.tile_rects, before);
+    }
+
+    #[test]
+    fn tile_mode_combo_matches_output_slot_height() {
+        use egui::{vec2, Context, Pos2, RawInput, Rect};
+        use lc_canvas::theme::{self, ThemeChoice};
+
+        let ctx = Context::default();
+        theme::install_fonts(&ctx);
+        theme::apply(&ctx, ThemeChoice::Dark);
+        let raw_input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),
+            ..Default::default()
+        };
+
+        let mut output = ctx.run_ui(raw_input, |ui| {
+            let resp = ui
+                .scope(|ui| {
+                    ui.spacing_mut().interact_size.y = OUTPUT_SLOT_HEIGHT;
+                    egui::ComboBox::from_id_salt("tile_mode_height_test")
+                        .selected_text("Rectangles of tiles")
+                        .width(142.0)
+                        .show_ui(ui, |_| {})
+                        .response
+                })
+                .inner;
+            assert!(
+                (resp.rect.height() - OUTPUT_SLOT_HEIGHT).abs() < 0.5,
+                "combo height {} should match output slot {OUTPUT_SLOT_HEIGHT}",
+                resp.rect.height()
+            );
+        });
+        output.textures_delta.clear();
+    }
 }

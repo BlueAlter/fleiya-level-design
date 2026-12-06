@@ -303,6 +303,9 @@
                 },
                 "checkpoint_id": {
                   "Int": 1
+                },
+                "field_3": {
+                  "Tile": null
                 }
               }
             }

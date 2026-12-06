@@ -5,8 +5,8 @@
 //! - Rule Properties + Modulo/Perlin modal triggers (in `Properties` bottom-right tab)
 
 use egui::{
-    pos2, vec2, Align2, Button, Color32, ComboBox, CornerRadius, DragValue, FontId, Rect,
-    RichText, Sense, Stroke, StrokeKind, TextEdit, TextureHandle, Ui,
+    pos2, vec2, Align2, Button, Color32, ComboBox, CornerRadius, DragValue, FontId, Rect, RichText,
+    Sense, Stroke, StrokeKind, TextEdit, TextureHandle, Ui,
 };
 use lc_canvas::icons::Icon;
 use lc_canvas::theme::Tokens;
@@ -133,10 +133,14 @@ pub fn render_intgrid_value_palette(
             for g in source_groups {
                 let gcode = GROUP_PATTERN_BASE + g.uid as i32;
                 let act = state.pattern_brush_value == gcode;
-                let btn = Button::new(RichText::new(format!("G:{}", g.name)).size(10.0).color(t.ink_strong))
-                    .fill(if act { t.accent } else { t.sunken })
-                    .stroke(t.hairline())
-                    .corner_radius(CornerRadius::ZERO);
+                let btn = Button::new(
+                    RichText::new(format!("G:{}", g.name))
+                        .size(10.0)
+                        .color(t.ink_strong),
+                )
+                .fill(if act { t.accent } else { t.sunken })
+                .stroke(t.hairline())
+                .corner_radius(CornerRadius::ZERO);
                 if ui.add(btn).clicked() && interactive {
                     state.pattern_brush_value = gcode;
                 }
@@ -280,12 +284,8 @@ pub fn render_group_properties_tab(
                 ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
                 for ev in &enum_def.values {
                     let selected = grp_draft.required_biome_values.iter().any(|v| v == &ev.id);
-                    let ec = Color32::from_rgba_unmultiplied(
-                        ev.color[0],
-                        ev.color[1],
-                        ev.color[2],
-                        255,
-                    );
+                    let ec =
+                        Color32::from_rgba_unmultiplied(ev.color[0], ev.color[1], ev.color[2], 255);
                     let btn = Button::new(RichText::new(&ev.id).size(10.5).color(if selected {
                         Color32::WHITE
                     } else {
@@ -315,9 +315,11 @@ pub fn render_group_properties_tab(
         }
     } else {
         ui.label(
-            RichText::new("No Biome enum assigned on this layer (set in LAYERS DEF -> Biome enum).")
-                .size(10.5)
-                .color(t.muted),
+            RichText::new(
+                "No Biome enum assigned on this layer (set in LAYERS DEF -> Biome enum).",
+            )
+            .size(10.5)
+            .color(t.muted),
         );
     }
 
@@ -342,7 +344,9 @@ pub fn render_group_properties_tab(
         )
         .fill(t.accent)
         .corner_radius(CornerRadius::ZERO);
-        if ui.add_sized([ui.available_width().max(140.0), 24.0], unlock_btn).clicked()
+        if ui
+            .add_sized([ui.available_width().max(140.0), 24.0], unlock_btn)
+            .clicked()
             && interactive
         {
             grp_draft.uses_wizard = false;
@@ -412,15 +416,7 @@ pub fn render_right_preview_tab(
         ui.add_space(6.0);
     }
 
-    render_sandbox_preview(
-        app,
-        ui,
-        t,
-        state,
-        def,
-        source_values,
-        interactive,
-    );
+    render_sandbox_preview(app, ui, t, state, def, source_values, interactive);
 }
 
 /// Renders ONLY the Rule Properties for the selected rule (`Properties` tab).
@@ -495,7 +491,12 @@ pub fn render_right_properties_tab(
             ui.label(RichText::new("Chance (%)").size(11.0).color(t.muted));
             let mut pct = (draft.chance * 100.0).round() as i32;
             if ui
-                .add(DragValue::new(&mut pct).range(0..=100).speed(1.0).suffix("%"))
+                .add(
+                    DragValue::new(&mut pct)
+                        .range(0..=100)
+                        .speed(1.0)
+                        .suffix("%"),
+                )
                 .changed()
             {
                 draft.chance = (pct.clamp(0, 100) as f32) / 100.0;
@@ -679,7 +680,11 @@ pub fn render_right_properties_tab(
             })
             .size(11.0)
             .strong()
-            .color(if perlin_on { Color32::BLACK } else { t.ink_strong }),
+            .color(if perlin_on {
+                Color32::BLACK
+            } else {
+                t.ink_strong
+            }),
         )
         .fill(if perlin_on {
             Color32::from_rgb(205, 175, 45)
@@ -751,26 +756,29 @@ pub fn render_auto_rule_tile_picker(
                     .max(1);
 
                 let mut updated = rule;
-                if tile_rect.w <= 1 && tile_rect.h <= 1 {
-                    let tid = tile_rect.row * cols + tile_rect.col;
-                    updated
-                        .tile_rects
-                        .push(AutoTileRect::single_in_tileset(tid, ts_id));
-                } else {
+                if updated.tile_mode == lc_core::auto_rules::AutoRuleTileMode::Stamp {
                     let mut stamp_tiles = Vec::new();
-                    for dy in 0..tile_rect.h {
-                        for dx in 0..tile_rect.w {
+                    for dy in 0..tile_rect.h.max(1) {
+                        for dx in 0..tile_rect.w.max(1) {
                             let tid = (tile_rect.row + dy) * cols + (tile_rect.col + dx);
                             stamp_tiles.push(tid);
                         }
                     }
-                    updated.tile_mode = AutoRuleTileMode::Stamp;
                     updated.tile_rects.push(AutoTileRect::stamp_in_tileset(
                         stamp_tiles,
-                        tile_rect.w,
-                        tile_rect.h,
+                        tile_rect.w.max(1),
+                        tile_rect.h.max(1),
                         ts_id,
                     ));
+                } else {
+                    for dy in 0..tile_rect.h.max(1) {
+                        for dx in 0..tile_rect.w.max(1) {
+                            let tid = (tile_rect.row + dy) * cols + (tile_rect.col + dx);
+                            updated
+                                .tile_rects
+                                .push(AutoTileRect::single_in_tileset(tid, ts_id));
+                        }
+                    }
                 }
                 app.execute_command(Box::new(UpdateAutoRuleCommand::new(
                     def.id, group_id, updated,

@@ -23,6 +23,9 @@ pub fn dock_tab_header<T: Copy + PartialEq>(
     tabs: &[(T, &str)],
     body_fill: Color32,
 ) -> Option<T> {
+    if tabs.len() <= 1 {
+        return None;
+    }
     let total_w = ui.available_width().max(120.0);
     let (hdr_rect, _) =
         ui.allocate_exact_size(vec2(total_w, DOCK_TAB_HEADER_HEIGHT), Sense::hover());
@@ -81,13 +84,27 @@ pub fn dock_tab_header<T: Copy + PartialEq>(
         } else {
             t.muted
         };
-        ui.painter().text(
-            tab_rect.center(),
-            Align2::CENTER_CENTER,
-            *label,
-            FontId::proportional(11.5),
-            fg,
+        let max_text_w = (tab_rect.width() - 8.0).max(0.0);
+        let mut job = egui::text::LayoutJob::single_section(
+            (*label).to_owned(),
+            egui::TextFormat {
+                font_id: FontId::proportional(11.5),
+                color: fg,
+                ..Default::default()
+            },
         );
+        job.wrap = egui::text::TextWrapping {
+            max_width: max_text_w,
+            max_rows: 1,
+            break_anywhere: true,
+            overflow_character: Some('…'),
+        };
+        let galley = ui.painter().layout_job(job);
+        let text_pos = pos2(
+            tab_rect.center().x - galley.size().x * 0.5,
+            tab_rect.center().y - galley.size().y * 0.5,
+        );
+        ui.painter().galley(text_pos, galley, fg);
         if resp.clicked() {
             picked = Some(*tab);
         }

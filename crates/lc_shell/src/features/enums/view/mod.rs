@@ -117,20 +117,44 @@ pub fn render_enum_view(app: &mut ShellApp, ui: &mut Ui) {
                     ui.set_width(ui.available_width());
                     ui.set_min_height((panel_h - 2.0).max(0.0));
 
-                    enum_panel_header(
+                    let doc_mode = app.preferences.appearance.documentation_mode;
+                    if doc_mode != lc_io::DocumentationDisplayMode::TabBar
+                        && state.active_sub_tab == DOCUMENT_SUB_TAB
+                    {
+                        state.active_sub_tab = 0;
+                    }
+                    let def_label = crate::shared::i18n::tr(i18n::keys::ENUMS_TAB_DEFINITION);
+                    let doc_label = crate::shared::i18n::tr(i18n::keys::ENUMS_TAB_DOCUMENT);
+                    let mut tabs: Vec<(usize, &str)> = vec![(0usize, &def_label)];
+                    if doc_mode == lc_io::DocumentationDisplayMode::TabBar {
+                        tabs.push((DOCUMENT_SUB_TAB, &doc_label));
+                    }
+                    if let Some(picked) = crate::shared::ui::dock_tabs::dock_tab_header(
                         ui,
                         &t,
-                        &mut state.active_sub_tab,
-                        &[
-                            crate::shared::i18n::tr(i18n::keys::ENUMS_TAB_DEFINITION),
-                            crate::shared::i18n::tr(i18n::keys::ENUMS_TAB_DOCUMENT),
-                        ],
-                    );
+                        Id::new("enum_detail_panel_tabs"),
+                        state.active_sub_tab,
+                        &tabs,
+                        t.bg,
+                    ) {
+                        state.active_sub_tab = picked;
+                    }
 
                     Frame::new()
                         .inner_margin(Margin::same(WORKSPACE_PADDING as i8))
                         .show(ui, |ui| {
                             ui.set_width(ui.available_width());
+                            if doc_mode == lc_io::DocumentationDisplayMode::Dialog {
+                                crate::shared::ui::markdown_document::render_documentation_dialog_button(
+                                    ui,
+                                    &t,
+                                    &state.doc_cache,
+                                    &mut state.doc_scroll,
+                                    "enum_document_dialog",
+                                    "Enum Documentation",
+                                    crate::shared::i18n::doc("enum", "overview"),
+                                );
+                            }
                             if state.active_sub_tab == DOCUMENT_SUB_TAB {
                                 render_enum_document(
                                     ui,

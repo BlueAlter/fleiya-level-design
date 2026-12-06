@@ -123,3 +123,53 @@ pub fn render_document_page(
         *scroll = output.state.offset.y;
     });
 }
+
+/// Renders a compact `? Documentation` button that opens a modal dialog showing
+/// the given Markdown document when `DocumentationDisplayMode::Dialog` is active.
+pub fn render_documentation_dialog_button(
+    ui: &mut Ui,
+    t: &Tokens,
+    cache: &DocumentCache,
+    scroll: &mut f32,
+    id_salt: &str,
+    title: &str,
+    markdown: &str,
+) {
+    let open_id = egui::Id::new(id_salt).with("doc_dialog_open");
+    let mut is_open = ui.ctx().data_mut(|d| d.get_temp::<bool>(open_id).unwrap_or(false));
+
+    ui.horizontal(|ui| {
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if lc_canvas::widgets::button(
+                ui,
+                "? Documentation",
+                lc_canvas::widgets::ButtonKind::Secondary,
+                true,
+            )
+            .clicked()
+            {
+                is_open = true;
+                ui.ctx().request_repaint();
+            }
+        });
+    });
+    ui.add_space(10.0);
+
+    if is_open {
+        let mut open = true;
+        egui::Window::new(title)
+            .id(egui::Id::new(id_salt).with("doc_dialog_window"))
+            .pivot(egui::Align2::CENTER_CENTER)
+            .default_pos(ui.ctx().content_rect().center())
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(true)
+            .default_size([620.0, 480.0])
+            .show(ui.ctx(), |ui| {
+                render_document_page(ui, t, cache, scroll, id_salt, markdown);
+            });
+        is_open = open;
+    }
+
+    ui.ctx().data_mut(|d| d.insert_temp(open_id, is_open));
+}

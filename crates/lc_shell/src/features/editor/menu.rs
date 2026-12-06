@@ -2,8 +2,9 @@
 
 use egui::{RichText, Ui};
 use egui_dock::DockState;
+use lc_canvas::icons::Icon;
 use lc_canvas::theme::{self};
-use lc_canvas::widgets::{hud, hud_elided, status_dot};
+use lc_canvas::widgets::{hud, status_dot};
 use lc_core::project::Project;
 use lc_io::ShortcutAction;
 use lc_ui_api::events::EditorEvent;
@@ -11,6 +12,11 @@ use lc_ui_api::events::EditorEvent;
 use crate::features::editor::app_mode::AppMode;
 use crate::features::editor::shell_app::ShellApp;
 use crate::features::settings::shortcuts::{actions_in_dispatch_order, to_egui_shortcut};
+use crate::shared::ui::icon_button::{icon_button, IconButtonStyle};
+
+/// The clean "SAVED" chip is intentionally hidden from the top bar; the
+/// unsaved warning still appears when the project has pending edits.
+const SHOW_SAVED_CHIP: bool = false;
 
 /// Handles top-level menu bar rendering.
 pub fn render_menu_bar(app: &mut ShellApp, ui: &mut Ui) {
@@ -18,8 +24,28 @@ pub fn render_menu_bar(app: &mut ShellApp, ui: &mut Ui) {
 
     egui::Frame::new()
         .fill(t.bg)
-        .inner_margin(egui::Margin::symmetric(10, 0))
+        .inner_margin(egui::Margin {
+            left: 10,
+            right: 0,
+            top: 0,
+            bottom: 0,
+        })
         .show(ui, |ui| {
+            let drag_resp = ui.interact(
+                ui.max_rect(),
+                ui.id().with("header_window_drag"),
+                egui::Sense::drag(),
+            );
+            if drag_resp.drag_started_by(egui::PointerButton::Primary) {
+                let controls_left = ui.max_rect().right() - 3.0 * theme::TOP_BAR_H;
+                let over_controls = ui
+                    .ctx()
+                    .input(|i| i.pointer.hover_pos())
+                    .is_some_and(|p| p.x >= controls_left);
+                if !over_controls {
+                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::StartDrag);
+                }
+            }
             ui.spacing_mut().interact_size.y = theme::TOP_BAR_H;
             egui::MenuBar::new().ui(ui, |ui| {
                 // Wordmark: a small accent square plus Archivo display text.
@@ -55,64 +81,6 @@ pub fn render_menu_bar(app: &mut ShellApp, ui: &mut Ui) {
                     }
                     if ui.button("Save As...").clicked() {
                         app.request_save_project_as_dialog();
-                        ui.close();
-                    }
-                });
-
-                menu_button(ui, "EDIT", |ui| {
-                    let undo_label = app
-                        .undo_stack
-                        .undo_label()
-                        .map(|l| format!("Undo {l} (Ctrl+Z)"))
-                        .unwrap_or_else(|| "Undo (Ctrl+Z)".to_string());
-                    if ui
-                        .add_enabled(app.undo_stack.can_undo(), egui::Button::new(undo_label))
-                        .clicked()
-                    {
-                        app.undo();
-                        ui.close();
-                    }
-
-                    let redo_label = app
-                        .undo_stack
-                        .redo_label()
-                        .map(|l| format!("Redo {l} (Ctrl+Y)"))
-                        .unwrap_or_else(|| "Redo (Ctrl+Y)".to_string());
-                    if ui
-                        .add_enabled(app.undo_stack.can_redo(), egui::Button::new(redo_label))
-                        .clicked()
-                    {
-                        app.redo();
-                        ui.close();
-                    }
-
-                    ui.separator();
-                    let pref_label = format!(
-                        "Preferences...  ({})",
-                        app.preferences
-                            .shortcuts
-                            .get(ShortcutAction::OpenSettingsAlt)
-                            .display_label()
-                    );
-                    if ui.button(pref_label).clicked() {
-                        app.active_mode = AppMode::Settings;
-                        ui.close();
-                    }
-                });
-
-                menu_button(ui, "VIEW", |ui| {
-                    let bottom_label = if app.dock_layout.bottom.collapsed {
-                        "Expand Bottom Dock (Ctrl+`)"
-                    } else {
-                        "Collapse Bottom Dock (Ctrl+`)"
-                    };
-                    if ui.button(bottom_label).clicked() {
-                        app.dock_layout.toggle_bottom_dock();
-                        ui.close();
-                    }
-
-                    if ui.button("Reset Layout").clicked() {
-                        app.reset_layout();
                         ui.close();
                     }
                 });
@@ -175,36 +143,115 @@ pub fn render_menu_bar(app: &mut ShellApp, ui: &mut Ui) {
                     });
                 });
 
-                // Centered workspace title in the top bar
+                // Centered workspace title in the top bar (elided if narrow)
                 if app.preferences.appearance.show_workspace_titles {
                     let title_text = app.active_mode.workspace_title();
                     let bar_rect = ui.max_rect();
-                    let galley = ui.painter().layout_no_wrap(
-                        title_text.to_owned(),
-                        egui::FontId::new(11.0, theme::mono_bold_for(ui.ctx())),
-                        t.ink_strong,
-                    );
-                    let title_pos = egui::pos2(
-                        bar_rect.center().x - galley.size().x * 0.5,
-                        bar_rect.center().y - galley.size().y * 0.5,
-                    );
-                    ui.painter().galley(title_pos, galley, t.ink_strong);
+                    let left_bound = ui.cursor().min.x + 8.0;
+                    let right_bound = bar_rect.right() - 3.0 * theme::TOP_BAR_H - 12.0;
+                    let avail_w = (right_bound - left_bound).max(0.0);
+                    if avail_w > 24.0 {
+                        let mut job = egui::text::LayoutJob::single_section(
+                            title_text.to_owned(),
+                            egui::TextFormat {
+                                font_id: egui::FontId::new(16.0, theme::display_for(ui.ctx())),
+                                color: t.ink_strong,
+                                ..Default::default()
+                            },
+                        );
+                        job.wrap = egui::text::TextWrapping {
+                            max_width: avail_w,
+                            max_rows: 1,
+                            break_anywhere: true,
+                            overflow_character: Some('…'),
+                        };
+                        let galley = ui.painter().layout_job(job);
+                        let ideal_x = bar_rect.center().x - galley.size().x * 0.5;
+                        let clamped_x = ideal_x
+                            .max(left_bound)
+                            .min((right_bound - galley.size().x).max(left_bound));
+                        let title_pos =
+                            egui::pos2(clamped_x, bar_rect.center().y - galley.size().y * 0.5);
+                        ui.painter().galley(title_pos, galley, t.ink_strong);
+                    }
                 }
 
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    hud_elided(ui, &app.project.name, t.muted, 220.0);
-                    ui.add_space(10.0);
+                    ui.spacing_mut().item_spacing.x = 0.0;
+                    let win_btn_style = IconButtonStyle {
+                        corner_radius: egui::CornerRadius::ZERO,
+                        ..IconButtonStyle::ghost()
+                    };
+                    let close_btn_style = IconButtonStyle {
+                        corner_radius: egui::CornerRadius::ZERO,
+                        ..IconButtonStyle::ghost_danger()
+                    };
+                    let paint_idle_outline =
+                        |ui: &Ui, resp: &egui::Response, draw_right: bool| {
+                            if !resp.hovered() && !resp.is_pointer_button_down_on() {
+                                let r = resp.rect;
+                                let stroke = egui::Stroke::new(1.0, t.line);
+                                let painter = ui.painter();
+                                // Top
+                                painter.line_segment([r.left_top(), r.right_top()], stroke);
+                                // Left
+                                painter.line_segment([r.left_top(), r.left_bottom()], stroke);
+                                // Right (only for Close)
+                                if draw_right {
+                                    painter.line_segment([r.right_top(), r.right_bottom()], stroke);
+                                }
+                            }
+                        };
+
+                    // Window controls: Close, Windowed (Maximize/Restore), Minimize (1:1 full height)
+                    let close_resp = icon_button(ui, Icon::Close, theme::TOP_BAR_H, close_btn_style)
+                        .on_hover_text("Close");
+                    paint_idle_outline(ui, &close_resp, true);
+                    if close_resp.clicked() {
+                        ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                    }
+
+                    let is_maximized = ui.input(|i| i.viewport().maximized.unwrap_or(false));
+                    let win_icon = if is_maximized {
+                        Icon::Duplicate
+                    } else {
+                        Icon::Square
+                    };
+                    let win_tooltip = if is_maximized { "Restore" } else { "Maximize" };
+                    let win_resp = icon_button(ui, win_icon, theme::TOP_BAR_H, win_btn_style)
+                        .on_hover_text(win_tooltip);
+                    paint_idle_outline(ui, &win_resp, false);
+                    if win_resp.clicked() {
+                        if is_maximized {
+                            ui.ctx()
+                                .send_viewport_cmd(egui::ViewportCommand::Maximized(false));
+                            if let Some(mon) = ui.input(|i| i.viewport().monitor_size) {
+                                ui.ctx()
+                                    .send_viewport_cmd(egui::ViewportCommand::InnerSize(mon * 0.6));
+                            }
+                        } else {
+                            ui.ctx()
+                                .send_viewport_cmd(egui::ViewportCommand::Maximized(true));
+                        }
+                    }
+
+                    let min_resp = icon_button(ui, Icon::Remove, theme::TOP_BAR_H, win_btn_style)
+                        .on_hover_text("Minimize");
+                    paint_idle_outline(ui, &min_resp, false);
+                    if min_resp.clicked() {
+                        ui.ctx()
+                            .send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+                    }
+
+                    ui.add_space(8.0);
 
                     if app.is_dirty() {
                         hud(ui, "UNSAVED", t.warn);
                         ui.add_space(4.0);
                         status_dot(ui, t.warn);
-                    } else {
+                    } else if SHOW_SAVED_CHIP {
                         hud(ui, "SAVED", t.faint);
                     }
-
-                    ui.add_space(10.0);
-                    crate::features::settings::theme::theme_menu(ui, app);
                 });
             });
         });

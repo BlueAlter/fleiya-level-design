@@ -104,8 +104,9 @@ pub(crate) fn layer_kind_svg(kind: LayerKind) -> ImageSource<'static> {
     match kind {
         LayerKind::IntGrid => {
             static BYTES: OnceLock<Arc<[u8]>> = OnceLock::new();
-            let b = BYTES
-                .get_or_init(|| normalize_layer_svg(include_str!("../../../../../assets/Icons/IntGrid.svg")));
+            let b = BYTES.get_or_init(|| {
+                normalize_layer_svg(include_str!("../../../../../assets/Icons/IntGrid.svg"))
+            });
             ImageSource::Bytes {
                 uri: Cow::Borrowed("bytes://layers/IntGrid.svg"),
                 bytes: Bytes::Shared(Arc::clone(b)),
@@ -114,7 +115,9 @@ pub(crate) fn layer_kind_svg(kind: LayerKind) -> ImageSource<'static> {
         LayerKind::Tiles => {
             static BYTES: OnceLock<Arc<[u8]>> = OnceLock::new();
             let b = BYTES.get_or_init(|| {
-                normalize_layer_svg(include_str!("../../../../../assets/Icons/Tilemap-Layers.svg"))
+                normalize_layer_svg(include_str!(
+                    "../../../../../assets/Icons/Tilemap-Layers.svg"
+                ))
             });
             ImageSource::Bytes {
                 uri: Cow::Borrowed("bytes://layers/Tilemap-Layers.svg"),
@@ -123,8 +126,9 @@ pub(crate) fn layer_kind_svg(kind: LayerKind) -> ImageSource<'static> {
         }
         LayerKind::Entities => {
             static BYTES: OnceLock<Arc<[u8]>> = OnceLock::new();
-            let b = BYTES
-                .get_or_init(|| normalize_layer_svg(include_str!("../../../../../assets/Icons/Entity.svg")));
+            let b = BYTES.get_or_init(|| {
+                normalize_layer_svg(include_str!("../../../../../assets/Icons/Entity.svg"))
+            });
             ImageSource::Bytes {
                 uri: Cow::Borrowed("bytes://layers/Entity.svg"),
                 bytes: Bytes::Shared(Arc::clone(b)),

@@ -272,33 +272,15 @@ pub fn render_general_layer_settings(
     }
 }
 
-/// Renders a compact `Select Tilesets` button + summary of bound tilesets.
+/// Renders a compact `Select Tilesets` button + bound tileset count `(N)` (without tileset names).
 pub(super) fn render_select_tilesets_button(
-    app: &ShellApp,
+    _app: &ShellApp,
     ui: &mut Ui,
     t: &Tokens,
     state: &mut LayerViewState,
     def: &LayerDef,
 ) {
-    let bound = def.effective_tileset_ids();
-    let summary = match bound.len() {
-        0 => "None".to_string(),
-        1 => app
-            .project
-            .defs
-            .tileset(bound[0])
-            .map(|ts| ts.name.clone())
-            .unwrap_or_else(|| "1 tileset".to_string()),
-        n => {
-            let first = app
-                .project
-                .defs
-                .tileset(bound[0])
-                .map(|ts| ts.name.as_str())
-                .unwrap_or("Tileset");
-            format!("{first} + {} more", n - 1)
-        }
-    };
+    let count = def.effective_tileset_ids().len();
 
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
@@ -311,15 +293,16 @@ pub(super) fn render_select_tilesets_button(
         .fill(t.sunken)
         .stroke(t.hairline())
         .corner_radius(CornerRadius::ZERO);
-        if ui
-            .add_sized([124.0, CONTROL_HEIGHT_COMPACT], btn)
-            .clicked()
-        {
+        if ui.add_sized([124.0, CONTROL_HEIGHT_COMPACT], btn).clicked() {
             state.multi_tileset_modal = Some(def.id);
             state.multi_tileset_search.clear();
             state.pending_remove_tileset = None;
         }
-        ui.label(RichText::new(summary).size(11.0).color(t.muted));
+        ui.label(
+            RichText::new(format!("({count})"))
+                .size(11.5)
+                .color(t.muted),
+        );
     });
 }
 
@@ -410,10 +393,9 @@ pub(super) fn render_multi_tileset_modal(
         .order(egui::Order::Foreground)
         .open(&mut open)
         .collapsible(false)
-        .resizable(true)
+        .resizable(false)
         .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0))
-        .default_size([620.0, 420.0])
-        .min_size([460.0, 300.0])
+        .fixed_size([620.0, 420.0])
         .frame(
             egui::Frame::window(ui.style())
                 .fill(t.panel)
@@ -422,7 +404,10 @@ pub(super) fn render_multi_tileset_modal(
                 .inner_margin(egui::Margin::same(12)),
         )
         .show(ui.ctx(), |ui| {
-            ui.add_enabled_ui(!confirm_open, |ui| {
+            crate::shared::ui::split_panel::lock_panel_content_width(ui, |ui| {
+                if confirm_open {
+                    ui.disable();
+                }
                 let bound = draft.effective_tileset_ids();
                 let avail_w = ui.available_width();
                 let col_w = ((avail_w - 12.0) * 0.5).max(180.0);
@@ -453,7 +438,7 @@ pub(super) fn render_multi_tileset_modal(
 
                             let query = state.multi_tileset_search.trim().to_lowercase();
                             egui::Frame::new()
-                                .fill(t.sunken)
+                                .fill(t.canvas)
                                 .stroke(t.hairline())
                                 .corner_radius(CornerRadius::ZERO)
                                 .inner_margin(egui::Margin::same(6))
@@ -476,9 +461,9 @@ pub(super) fn render_multi_tileset_modal(
                                                 any = true;
                                                 let already = bound.contains(&ts.id);
                                                 let row_fill = if already {
-                                                    t.panel.gamma_multiply(0.6)
+                                                    t.sunken.gamma_multiply(0.85)
                                                 } else {
-                                                    t.panel
+                                                    t.sunken
                                                 };
                                                 let resp = egui::Frame::new()
                                                     .fill(row_fill)
@@ -488,6 +473,18 @@ pub(super) fn render_multi_tileset_modal(
                                                     .show(ui, |ui| {
                                                         ui.set_width(ui.available_width());
                                                         ui.horizontal(|ui| {
+                                                            if already {
+                                                                let (dot_rect, _) = ui
+                                                                    .allocate_exact_size(
+                                                                        vec2(14.0, 14.0),
+                                                                        egui::Sense::hover(),
+                                                                    );
+                                                                ui.painter().circle_filled(
+                                                                    dot_rect.center(),
+                                                                    5.0,
+                                                                    t.good,
+                                                                );
+                                                            }
                                                             ui.label(
                                                                 RichText::new(&ts.name)
                                                                     .size(11.5)
@@ -503,22 +500,14 @@ pub(super) fn render_multi_tileset_modal(
                                                                     egui::Align::Center,
                                                                 ),
                                                                 |ui| {
-                                                                    let badge = if already {
-                                                                        format!(
-                                                                            "Added • {}px",
-                                                                            ts.tile_size.x
-                                                                        )
-                                                                    } else {
-                                                                        format!(
+                                                                    ui.label(
+                                                                        RichText::new(format!(
                                                                             "{}×{}px",
                                                                             ts.tile_size.x,
                                                                             ts.tile_size.y
-                                                                        )
-                                                                    };
-                                                                    ui.label(
-                                                                        RichText::new(badge)
-                                                                            .size(10.5)
-                                                                            .color(t.muted),
+                                                                        ))
+                                                                        .size(10.5)
+                                                                        .color(t.muted),
                                                                     );
                                                                 },
                                                             );
@@ -572,7 +561,7 @@ pub(super) fn render_multi_tileset_modal(
                             );
                             ui.add_space(4.0);
                             egui::Frame::new()
-                                .fill(t.sunken)
+                                .fill(t.canvas)
                                 .stroke(t.hairline())
                                 .corner_radius(CornerRadius::ZERO)
                                 .inner_margin(egui::Margin::same(6))
@@ -616,7 +605,7 @@ pub(super) fn render_multi_tileset_modal(
                                                         .unwrap_or_default();
 
                                                     let resp = egui::Frame::new()
-                                                        .fill(t.panel)
+                                                        .fill(t.sunken)
                                                         .stroke(if idx == 0 {
                                                             egui::Stroke::new(1.0, t.accent)
                                                         } else {

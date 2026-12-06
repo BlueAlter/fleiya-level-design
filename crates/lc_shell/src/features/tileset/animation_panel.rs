@@ -70,9 +70,14 @@ pub fn render_animation_panel(
                         );
 
                         ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                            if icon_button(ui, Icon::Add, 20.0, IconButtonStyle::bordered().square())
-                                .on_hover_text("Create new animation from selected tile")
-                                .clicked()
+                            if icon_button(
+                                ui,
+                                Icon::Add,
+                                20.0,
+                                IconButtonStyle::bordered().square(),
+                            )
+                            .on_hover_text("Create new animation from selected tile")
+                            .clicked()
                             {
                                 let candidate_id = state
                                     .selected_tile
@@ -82,9 +87,8 @@ pub fn render_animation_panel(
                                     .unwrap_or(0);
 
                                 let anim = TileAnimationDef::new(candidate_id);
-                                commands.push(Box::new(SetTileAnimationCommand::new(
-                                    tileset.id, anim,
-                                )));
+                                commands
+                                    .push(Box::new(SetTileAnimationCommand::new(tileset.id, anim)));
                                 state.selected_animation_anchor = Some(candidate_id);
                             }
                         });

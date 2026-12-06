@@ -163,8 +163,10 @@ where
                 if let Some(drag_idx) = state.dragging_index() {
                     if let Some(item) = items.get(drag_idx) {
                         let ghost_fg = t.ink_strong.gamma_multiply(0.45);
-                        let handle_rect =
-                            Rect::from_min_size(ph_rect.min, vec2(layout.handle_w, ph_rect.height()));
+                        let handle_rect = Rect::from_min_size(
+                            ph_rect.min,
+                            vec2(layout.handle_w, ph_rect.height()),
+                        );
                         draw_drag_handle(ui.painter(), handle_rect, ghost_fg);
 
                         let mut cur_x = handle_rect.max.x + layout.handle_gap;

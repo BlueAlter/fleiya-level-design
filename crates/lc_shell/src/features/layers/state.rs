@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, HashSet};
 
 use egui::Pos2;
-use lc_core::auto_rules::ANY_NON_ZERO_PATTERN;
+use lc_core::auto_rules::{AutoLayerRuleDef, AutoLayerRuleGroup, ANY_NON_ZERO_PATTERN};
 use lc_core::grid::Grid;
 use lc_core::id::{AutoRuleGroupId, AutoRuleId, LayerDefId};
 use lc_core::layer::LayerKind;
@@ -48,6 +48,7 @@ pub enum RightAutoBottomTab {
 pub enum AutoRuleModalKind {
     Modulo,
     Perlin,
+    Offsets,
 }
 
 /// Persistent transient state for the Center `AUTO-LAYER RULES ASSISTANT`.
@@ -179,6 +180,24 @@ pub struct LayerViewState {
     pub renaming_group_id: Option<AutoRuleGroupId>,
     /// Transient text buffer for inline group renaming.
     pub group_rename_buf: String,
+    /// Clipboard buffer for rule group copy/cut/paste.
+    pub copied_rule_group: Option<AutoLayerRuleGroup>,
+    /// Clipboard buffer for individual rule copy/cut/paste.
+    pub copied_rule: Option<AutoLayerRuleDef>,
+    /// Group ID whose color picker modal is open.
+    pub group_color_modal: Option<AutoRuleGroupId>,
+    /// Group ID whose batch out-of-bounds modal is open.
+    pub group_oob_modal: Option<AutoRuleGroupId>,
+    /// Group ID whose biome enum modal is open.
+    pub group_biome_modal: Option<AutoRuleGroupId>,
+    /// Group ID whose "Duplicate and Remap" modal is open.
+    pub group_remap_modal: Option<(AutoRuleGroupId, i32, i32)>,
+    /// TilePicker state for assigning a group icon `(group_id, picker)`.
+    pub group_icon_picker: Option<(AutoRuleGroupId, TilePicker)>,
+    /// Symmetrical min/max link toggle for random X offset.
+    pub offset_link_x: bool,
+    /// Symmetrical min/max link toggle for random Y offset.
+    pub offset_link_y: bool,
 }
 
 impl Default for LayerViewState {
@@ -232,6 +251,15 @@ impl Default for LayerViewState {
             pending_remove_tileset: None,
             renaming_group_id: None,
             group_rename_buf: String::new(),
+            copied_rule_group: None,
+            copied_rule: None,
+            group_color_modal: None,
+            group_oob_modal: None,
+            group_biome_modal: None,
+            group_remap_modal: None,
+            group_icon_picker: None,
+            offset_link_x: true,
+            offset_link_y: true,
         }
     }
 }

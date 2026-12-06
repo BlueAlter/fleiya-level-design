@@ -3,64 +3,15 @@
   "version": 1,
   "enums": [
     {
-      "identifier": "BiomeType",
-      "uid": 1,
-      "iconTilesetUid": 2,
-      "values": [
-        {
-          "id": "Forest",
-          "color": 3050327,
-          "tileRect": {
-            "tilesetUid": 2,
-            "x": 96,
-            "y": 96,
-            "w": 16,
-            "h": 16
-          }
-        },
-        {
-          "id": "Desert",
-          "color": 15583663,
-          "tileRect": {
-            "tilesetUid": 2,
-            "x": 32,
-            "y": 96,
-            "w": 16,
-            "h": 16
-          }
-        },
-        {
-          "id": "Tundra",
-          "color": 11591910,
-          "tileRect": {
-            "tilesetUid": 2,
-            "x": 64,
-            "y": 96,
-            "w": 16,
-            "h": 16
-          }
-        },
-        {
-          "id": "Volcanic",
-          "color": 11674146,
-          "tileRect": {
-            "tilesetUid": 2,
-            "x": 0,
-            "y": 96,
-            "w": 16,
-            "h": 16
-          }
-        }
-      ],
-      "tags": [],
-      "externalRelPath": null,
-      "externalFileChecksum": null
-    },
-    {
       "identifier": "ItemRarity",
       "uid": 2,
       "iconTilesetUid": 2,
       "values": [
+        {
+          "id": "Uncommon",
+          "color": 4052664,
+          "tileRect": null
+        },
         {
           "id": "Common",
           "color": 10265519,
@@ -71,11 +22,6 @@
             "w": 16,
             "h": 16
           }
-        },
-        {
-          "id": "Uncommon",
-          "color": 4052664,
-          "tileRect": null
         },
         {
           "id": "Rare",
@@ -90,6 +36,36 @@
         {
           "id": "Legendary",
           "color": 16761165,
+          "tileRect": null
+        }
+      ],
+      "tags": [],
+      "externalRelPath": null,
+      "externalFileChecksum": null
+    },
+    {
+      "identifier": "BiomeType",
+      "uid": 1,
+      "iconTilesetUid": 1,
+      "values": [
+        {
+          "id": "Forest",
+          "color": 3050327,
+          "tileRect": null
+        },
+        {
+          "id": "Desert",
+          "color": 15583663,
+          "tileRect": null
+        },
+        {
+          "id": "Tundra",
+          "color": 11591910,
+          "tileRect": null
+        },
+        {
+          "id": "Volcanic",
+          "color": 11674146,
           "tileRect": null
         }
       ],

@@ -37,11 +37,57 @@ impl eframe::App for LevelCraftApp {
             ui.ctx().request_repaint();
             return;
         }
+        handle_edge_resize(ui.ctx());
         self.shell.ui(ui);
     }
 
     fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
         visuals.panel_fill.to_normalized_gamma_f32()
+    }
+}
+
+fn handle_edge_resize(ctx: &egui::Context) {
+    let is_maximized = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
+    if is_maximized {
+        return;
+    }
+    let rect = ctx.content_rect();
+    let Some(pos) = ctx.input(|i| i.pointer.hover_pos()) else {
+        return;
+    };
+    let margin = 4.0;
+    let left = pos.x - rect.left() <= margin;
+    let right = rect.right() - pos.x <= margin;
+    let top = pos.y - rect.top() <= margin;
+    let bottom = rect.bottom() - pos.y <= margin;
+
+    let (dir, cursor) = match (left, right, top, bottom) {
+        (true, _, true, _) => (
+            egui::ResizeDirection::NorthWest,
+            egui::CursorIcon::ResizeNwSe,
+        ),
+        (_, true, true, _) => (
+            egui::ResizeDirection::NorthEast,
+            egui::CursorIcon::ResizeNeSw,
+        ),
+        (true, _, _, true) => (
+            egui::ResizeDirection::SouthWest,
+            egui::CursorIcon::ResizeNeSw,
+        ),
+        (_, true, _, true) => (
+            egui::ResizeDirection::SouthEast,
+            egui::CursorIcon::ResizeNwSe,
+        ),
+        (true, _, _, _) => (egui::ResizeDirection::West, egui::CursorIcon::ResizeWest),
+        (_, true, _, _) => (egui::ResizeDirection::East, egui::CursorIcon::ResizeEast),
+        (_, _, true, _) => (egui::ResizeDirection::North, egui::CursorIcon::ResizeNorth),
+        (_, _, _, true) => (egui::ResizeDirection::South, egui::CursorIcon::ResizeSouth),
+        _ => return,
+    };
+
+    ctx.set_cursor_icon(cursor);
+    if ctx.input(|i| i.pointer.primary_pressed()) {
+        ctx.send_viewport_cmd(egui::ViewportCommand::BeginResize(dir));
     }
 }
 
@@ -51,6 +97,7 @@ fn main() -> eframe::Result {
 
     let native_options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
+            .with_decorations(false)
             .with_inner_size([820.0, 500.0])
             .with_min_inner_size([640.0, 420.0]),
         ..Default::default()

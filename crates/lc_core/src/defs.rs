@@ -495,7 +495,8 @@ impl LayerDef {
 
     /// Returns the primary tileset ID (`tileset_id` or first entry in `tileset_ids`).
     pub fn primary_tileset_id(&self) -> Option<TilesetDefId> {
-        self.tileset_id.or_else(|| self.tileset_ids.first().copied())
+        self.tileset_id
+            .or_else(|| self.tileset_ids.first().copied())
     }
 
     /// Adds a tileset to this layer if not already bound.

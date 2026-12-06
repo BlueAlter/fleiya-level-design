@@ -114,7 +114,8 @@ pub fn render_animation_preview_card(
 
             if handle_resp.double_clicked() {
                 thumb_size = DEFAULT_PREVIEW_THUMB_SIZE;
-                ui.ctx().data_mut(|d| d.insert_persisted(size_id, thumb_size));
+                ui.ctx()
+                    .data_mut(|d| d.insert_persisted(size_id, thumb_size));
             } else if handle_resp.dragged() {
                 let delta = handle_resp.drag_delta();
                 let delta_size = if delta.x.abs() >= delta.y.abs() {
@@ -124,7 +125,8 @@ pub fn render_animation_preview_card(
                 };
                 thumb_size =
                     (thumb_size + delta_size).clamp(MIN_PREVIEW_THUMB_SIZE, max_thumb_by_viewport);
-                ui.ctx().data_mut(|d| d.insert_persisted(size_id, thumb_size));
+                ui.ctx()
+                    .data_mut(|d| d.insert_persisted(size_id, thumb_size));
             }
 
             let grip_color = if handle_resp.hovered() || handle_resp.dragged() {

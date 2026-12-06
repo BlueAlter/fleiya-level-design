@@ -90,8 +90,10 @@ pub fn render_layer_view(app: &mut ShellApp, ui: &mut Ui) {
             .resizable(true)
             .frame(Frame::new().fill(t.panel))
             .show(ui, |ui| {
-                ui.add_enabled_ui(left_enabled, |ui| {
-                    render_left_panel(app, ui, &t, &mut drag_state);
+                crate::shared::ui::split_panel::lock_panel_content_width(ui, |ui| {
+                    ui.add_enabled_ui(left_enabled, |ui| {
+                        render_left_panel(app, ui, &t, &mut drag_state);
+                    });
                 });
             });
         state = std::mem::take(&mut app.layer_view_state);
@@ -110,12 +112,10 @@ pub fn render_layer_view(app: &mut ShellApp, ui: &mut Ui) {
 
     let modal_open = state.multi_tileset_modal.is_some();
     egui::CentralPanel::default()
-        .frame(
-            Frame::new()
-                .fill(t.bg)
-                .inner_margin(egui::Margin::same(WORKSPACE_PADDING as i8)),
-        )
+        .frame(Frame::new().fill(t.bg).inner_margin(egui::Margin::ZERO))
         .show(ui, |ui| {
+            ui.set_min_width(0.0);
+            ui.set_max_width(ui.available_width());
             ui.add_enabled_ui(!modal_open, |ui| {
                 render_detail_area(app, ui, &t, &mut state, selected_def.as_ref());
             });
@@ -182,20 +182,55 @@ fn render_detail_area(
         return;
     };
 
-    ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = 0.0;
+    let panel_h = ui.available_height();
+    Frame::new()
+        .fill(t.bg)
+        .stroke(t.hairline())
+        .corner_radius(CornerRadius::ZERO)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.set_min_height((panel_h - 2.0).max(0.0));
+            ui.spacing_mut().item_spacing.y = 0.0;
 
-        // Top Sub-tabs: [LAYERS DEF | AUTO TILE | DOCUMENT] (always interactive)
-        Frame::new().fill(Color32::TRANSPARENT).show(ui, |ui| {
-            ui.set_min_height(CONTROL_HEIGHT_COMPACT);
-            ui.set_max_height(CONTROL_HEIGHT_COMPACT);
-            let labels = [
-                tr(keys::TAB_DEFINITION),
-                tr(keys::TAB_AUTO_TILE),
-                tr(keys::TAB_DOCUMENT),
-            ];
-            sub_tabs(ui, t, &mut state.active_sub_tab, &labels);
-        });
+            let doc_mode = app.preferences.appearance.documentation_mode;
+            if doc_mode != lc_io::DocumentationDisplayMode::TabBar
+                && state.active_sub_tab == DOCUMENT_SUB_TAB
+            {
+                state.active_sub_tab = 0;
+            }
+            let def_label = tr(keys::TAB_DEFINITION);
+            let auto_label = tr(keys::TAB_AUTO_TILE);
+            let doc_label = tr(keys::TAB_DOCUMENT);
+            let mut tabs: Vec<(usize, &str)> = vec![(0usize, &def_label), (1usize, &auto_label)];
+            if doc_mode == lc_io::DocumentationDisplayMode::TabBar {
+                tabs.push((DOCUMENT_SUB_TAB, &doc_label));
+            }
+            if let Some(picked) = crate::shared::ui::dock_tabs::dock_tab_header(
+                ui,
+                t,
+                Id::new("layer_detail_panel_tabs"),
+                state.active_sub_tab,
+                &tabs,
+                t.bg,
+            ) {
+                state.active_sub_tab = picked;
+            }
+
+            Frame::new()
+                .inner_margin(egui::Margin::same(WORKSPACE_PADDING as i8))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    if doc_mode == lc_io::DocumentationDisplayMode::Dialog {
+                        crate::shared::ui::markdown_document::render_documentation_dialog_button(
+                            ui,
+                            t,
+                            &state.doc_cache,
+                            &mut state.doc_scroll,
+                            "layer_document_dialog",
+                            "Layer Documentation",
+                            doc("layer", "overview"),
+                        );
+                    }
 
         if state.active_sub_tab == DOCUMENT_SUB_TAB {
             ui.add_space(12.0 - 15.0);
@@ -209,24 +244,6 @@ fn render_detail_area(
             );
             return;
         }
-
-        ui.add_space(12.0);
-        ui.add(
-            egui::Label::new(
-                RichText::new(format!("{} ({})", def.name, layer_kind_label(def.kind)))
-                    .size(20.0)
-                    .strong()
-                    .color(t.ink_strong),
-            )
-            .truncate(),
-        );
-        ui.add_space(4.0);
-        ui.label(
-            RichText::new(tr(keys::DESCRIPTION))
-                .size(11.5)
-                .color(t.muted),
-        );
-        ui.add_space(10.0);
 
         if state.active_sub_tab == AUTO_TILE_SUB_TAB {
             render_auto_tile_tab(app, ui, t, state, def);
@@ -249,5 +266,6 @@ fn render_detail_area(
                 }
                 ui.add_space(16.0);
             });
-    });
+                });
+        });
 }

@@ -25,7 +25,8 @@ pub use io::{load_project, read_bytes, save_project, SUPPORTED_VERSION};
 pub use log::{RotatingLogConfig, RotatingLogWriter};
 pub use preferences::{
     default_preferences_path, load_preferences, load_preferences_or_default, save_preferences,
-    AppPreferences, AppearancePreferences, CanvasPreferences, GeneralPreferences,
+    AppPreferences, AppearancePreferences, CanvasPreferences, DocumentationDisplayMode,
+    GeneralPreferences,
     SystemPreferences, ThemeFamilyPreference, ThemePreference, WorkspaceStartupMode,
     PREFERENCES_VERSION,
 };

@@ -4,7 +4,9 @@
 //! adaptive card heights (for Arrays), uniform 22px controls without clipping,
 //! and Tileset-specific Enum, Color, Point, and Tile pickers.
 
-use egui::{vec2, Color32, CornerRadius, CursorIcon, Frame, Margin, RichText, Sense, Stroke, TextEdit, Ui};
+use egui::{
+    vec2, Color32, CornerRadius, CursorIcon, Frame, Margin, RichText, Sense, Stroke, TextEdit, Ui,
+};
 use lc_canvas::icons::Icon;
 use lc_canvas::theme::Tokens;
 use lc_canvas::widgets::{button, ButtonKind};
@@ -120,7 +122,10 @@ pub fn render_custom_data_card(
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 let drag_resp = ui
-                    .add(egui::Label::new(Icon::Drag.rich(ui.ctx(), 13.0, t.muted)).sense(Sense::drag()))
+                    .add(
+                        egui::Label::new(Icon::Drag.rich(ui.ctx(), 13.0, t.muted))
+                            .sense(Sense::drag()),
+                    )
                     .on_hover_cursor(CursorIcon::Grab)
                     .on_hover_text("Drag to reorder");
                 drag_resp_out = Some(drag_resp);
@@ -159,9 +164,13 @@ pub fn render_custom_data_card(
 
                     ui.horizontal(|ui| {
                         ui.label(
-                            RichText::new(format!("Array ({}) • {} item(s)", short_badge_for_type(inner), elems.len()))
-                                .size(11.0)
-                                .color(t.muted),
+                            RichText::new(format!(
+                                "Array ({}) • {} item(s)",
+                                short_badge_for_type(inner),
+                                elems.len()
+                            ))
+                            .size(11.0)
+                            .color(t.muted),
                         );
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if button(ui, "+ Add", ButtonKind::Primary, true).clicked() {
@@ -218,9 +227,11 @@ pub fn render_custom_data_card(
                                             ui.spacing_mut().item_spacing.x = 4.0;
                                             let handle_resp = ui
                                                 .add(
-                                                    egui::Label::new(
-                                                        Icon::Drag.rich(ui.ctx(), 12.0, t.muted),
-                                                    )
+                                                    egui::Label::new(Icon::Drag.rich(
+                                                        ui.ctx(),
+                                                        12.0,
+                                                        t.muted,
+                                                    ))
                                                     .sense(Sense::drag()),
                                                 )
                                                 .on_hover_cursor(CursorIcon::Grab)
@@ -514,7 +525,11 @@ fn render_single_value_editor(
                     .unwrap_or_default();
                 ui.allocate_ui(egui::vec2(half, CONTROL_H), |ui| {
                     egui::ComboBox::from_id_salt(id_hash.with("val"))
-                        .selected_text(if val.is_empty() { "(value)" } else { val.as_str() })
+                        .selected_text(if val.is_empty() {
+                            "(value)"
+                        } else {
+                            val.as_str()
+                        })
                         .width(half)
                         .height(CONTROL_H)
                         .truncate()
@@ -532,7 +547,11 @@ fn render_single_value_editor(
         FieldType::EntityRef => {
             ui.allocate_ui(egui::vec2(avail, CONTROL_H), |ui| {
                 egui::ComboBox::from_id_salt(egui::Id::new(salt).with("entity"))
-                    .selected_text(if val.is_empty() { "(entity)" } else { val.as_str() })
+                    .selected_text(if val.is_empty() {
+                        "(entity)"
+                    } else {
+                        val.as_str()
+                    })
                     .width(avail)
                     .height(CONTROL_H)
                     .truncate()
@@ -580,7 +599,10 @@ fn render_single_value_editor(
     (changed, pick_tile)
 }
 
-fn parse_enum_elem(raw: &str, default_eid: lc_core::id::EnumDefId) -> (lc_core::id::EnumDefId, String) {
+fn parse_enum_elem(
+    raw: &str,
+    default_eid: lc_core::id::EnumDefId,
+) -> (lc_core::id::EnumDefId, String) {
     if let Some((left, right)) = raw.split_once(':') {
         if let Ok(id) = left.parse::<u64>() {
             return (lc_core::id::EnumDefId(id), right.to_string());

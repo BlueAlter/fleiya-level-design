@@ -71,7 +71,7 @@ pub fn evaluate_auto_rules(
                     };
 
                     if let Some(rect) = rule.tile_rects.get(pick_idx) {
-                        emit_tile_rect(rule, rect, cx, cy, fx, fy, &mut out);
+                        emit_tile_rect(rule, rect, cx, cy, fx, fy, seed, &mut out);
                     }
 
                     if rule.break_on_match {
@@ -237,6 +237,7 @@ fn cell_satisfies_condition(cell_val: i32, cond: i32, int_grid_values: &[IntGrid
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn emit_tile_rect(
     rule: &AutoLayerRuleDef,
     rect: &crate::auto_rules::AutoTileRect,
@@ -244,8 +245,28 @@ fn emit_tile_rect(
     cy: i32,
     flip_x: bool,
     flip_y: bool,
+    seed: u64,
     out: &mut Vec<EvaluatedAutoTile>,
 ) {
+    let rand_in_range = |min_v: i32, max_v: i32, salt: u64| -> i32 {
+        let (lo, hi) = if min_v <= max_v {
+            (min_v, max_v)
+        } else {
+            (max_v, min_v)
+        };
+        if lo == hi {
+            lo
+        } else {
+            let span = (hi - lo) as u64 + 1;
+            let h = deterministic_hash(seed, rule.id.0, cx, cy, salt);
+            lo + (h % span) as i32
+        }
+    };
+    let offset_x =
+        rule.tile_x_offset + rand_in_range(rule.tile_random_x_min, rule.tile_random_x_max, 0x0FF5_0001);
+    let offset_y =
+        rule.tile_y_offset + rand_in_range(rule.tile_random_y_min, rule.tile_random_y_max, 0x0FF5_0002);
+
     match rule.tile_mode {
         AutoRuleTileMode::Single => {
             if let Some(&tile_id) = rect.tiles.first() {
@@ -258,6 +279,8 @@ fn emit_tile_rect(
                     flip_y,
                     alpha: rule.alpha.clamp(0.0, 1.0),
                     rule_id: rule.id,
+                    offset_x,
+                    offset_y,
                 });
             }
         }
@@ -281,6 +304,8 @@ fn emit_tile_rect(
                             flip_y,
                             alpha: rule.alpha.clamp(0.0, 1.0),
                             rule_id: rule.id,
+                            offset_x,
+                            offset_y,
                         });
                     }
                 }

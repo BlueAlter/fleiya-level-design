@@ -1,8 +1,8 @@
 //! Left `RULES` column (`278px`) for `AUTO TILE` matching LDtk Screenshots 9, 10, & Assistant #1.
 
 use egui::{
-    vec2, Button, Color32, CornerRadius, CursorIcon, FontId, Frame, Margin, Popup, Rect,
-    Response, RichText, ScrollArea, Sense, Stroke, StrokeKind, TextureHandle, Ui,
+    vec2, Button, Color32, CornerRadius, CursorIcon, FontId, Frame, Margin, Popup, Rect, Response,
+    RichText, ScrollArea, Sense, Stroke, StrokeKind, TextureHandle, Ui,
 };
 use lc_canvas::icons::Icon;
 use lc_canvas::theme::Tokens;
@@ -42,7 +42,8 @@ pub fn render_groups_and_rules_col(
 ) {
     state.hovered_rule_id = None;
     let full_w = ui.available_width().max(140.0);
-    let half_w = (full_w - 6.0) * 0.5;
+    let icon_w = CONTROL_HEIGHT_COMPACT;
+    let half_w = ((full_w - icon_w - 12.0) * 0.5).max(56.0);
 
     ui.allocate_ui_with_layout(
         vec2(full_w, CONTROL_HEIGHT_COMPACT),
@@ -74,7 +75,8 @@ pub fn render_groups_and_rules_col(
                             .map(|v| v.name.clone())
                             .filter(|s| !s.is_empty())
                             .unwrap_or_else(|| "AutoTerrain".to_string());
-                        state.assistant = RulesAssistantState::for_layer(def.id, def_val, &def_name);
+                        state.assistant =
+                            RulesAssistantState::for_layer(def.id, def_val, &def_name);
                         state.center_auto_mode = CenterAutoMode::RulesAssistant;
                         ui.close();
                     }
@@ -109,47 +111,29 @@ pub fn render_groups_and_rules_col(
             {
                 state.sandbox_seed = state.sandbox_seed.wrapping_add(1).max(1);
             }
+
+            let render_icon = Icon::Eye;
+            let render_style = if state.show_render_preview {
+                crate::shared::ui::icon_button::IconButtonStyle::bordered()
+                    .selected(true)
+                    .square()
+            } else {
+                crate::shared::ui::icon_button::IconButtonStyle::bordered().square()
+            };
+            if crate::shared::ui::icon_button::icon_button(
+                ui,
+                render_icon,
+                CONTROL_HEIGHT_COMPACT,
+                render_style,
+            )
+            .on_hover_text("Toggle live auto-rule render preview")
+            .clicked()
+                && interactive
+            {
+                state.show_render_preview = !state.show_render_preview;
+            }
         },
     );
-
-    ui.add_space(4.0);
-    let render_fill = if state.show_render_preview {
-        t.accent.gamma_multiply(0.22)
-    } else {
-        t.sunken
-    };
-    let render_stroke = if state.show_render_preview {
-        Stroke::new(1.0, t.accent)
-    } else {
-        t.hairline()
-    };
-    let render_icon = if state.show_render_preview {
-        Icon::Check
-    } else {
-        Icon::Eye
-    };
-    let render_fg = if state.show_render_preview {
-        t.ink_strong
-    } else {
-        t.muted
-    };
-    let render_btn = Button::new(
-        RichText::new(format!("{} Render", render_icon.glyph()))
-            .font(FontId::new(11.0, lc_canvas::icons::family(ui.ctx())))
-            .color(render_fg),
-    )
-    .fill(render_fill)
-    .stroke(render_stroke)
-    .corner_radius(CornerRadius::ZERO)
-    .min_size(vec2(full_w, CONTROL_HEIGHT_COMPACT));
-    if ui
-        .add_sized([full_w, CONTROL_HEIGHT_COMPACT], render_btn)
-        .on_hover_text("Toggle live auto-rule render preview")
-        .clicked()
-        && interactive
-    {
-        state.show_render_preview = !state.show_render_preview;
-    }
 
     ui.add_space(4.0);
     let bound_ts = def.effective_tileset_ids();
@@ -243,8 +227,9 @@ pub fn render_groups_and_rules_col(
             ui.set_width(list_w);
             ui.set_max_width(list_w);
             let group_drag_id = ui.make_persistent_id(("auto_rule_groups_drag", def.id));
-            let mut group_drag: DragListState =
-                ui.ctx().data_mut(|d| d.get_temp(group_drag_id).unwrap_or_default());
+            let mut group_drag: DragListState = ui
+                .ctx()
+                .data_mut(|d| d.get_temp(group_drag_id).unwrap_or_default());
             let group_count = def.auto_rule_groups.len();
             let group_slots = group_drag.layout(group_count);
             let mut group_slot_rects = Vec::with_capacity(group_slots.len());
@@ -300,7 +285,8 @@ pub fn render_groups_and_rules_col(
                     app.execute_command(Box::new(ReorderAutoRuleGroupsCommand::new(def.id, order)));
                 }
             }
-            ui.ctx().data_mut(|d| d.insert_temp(group_drag_id, group_drag));
+            ui.ctx()
+                .data_mut(|d| d.insert_temp(group_drag_id, group_drag));
         });
 }
 
@@ -351,12 +337,12 @@ fn render_colored_group_block(
                 ui.set_width(inner_w);
                 ui.set_max_width(inner_w);
                 ui.allocate_ui_with_layout(
-                    vec2(inner_w, 20.0),
+                    vec2(inner_w, 24.0),
                     egui::Layout::left_to_right(egui::Align::Center),
                     |ui| {
                         ui.spacing_mut().item_spacing.x = 4.0;
                         let (handle_rect, handle_resp) =
-                            ui.allocate_exact_size(vec2(12.0, 20.0), Sense::drag());
+                            ui.allocate_exact_size(vec2(12.0, 24.0), Sense::drag());
                         let handle_color = if handle_resp.hovered() || handle_resp.dragged() {
                             t.ink_strong
                         } else {
@@ -402,8 +388,17 @@ fn render_colored_group_block(
                             )));
                         }
 
-                        let (thumb_r, _) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::hover());
-                        if let Some(tid) = grp
+                        let (thumb_r, _) = ui.allocate_exact_size(vec2(24.0, 24.0), Sense::hover());
+                        if let Some(icon_rect) = grp.icon {
+                            draw_tileset_rect_in_rect(
+                                app,
+                                ui.ctx(),
+                                ui.painter(),
+                                thumb_r,
+                                Some(icon_rect),
+                                grp_col,
+                            );
+                        } else if let Some(tid) = grp
                             .rules
                             .first()
                             .and_then(|r| r.tile_rects.first())
@@ -500,12 +495,111 @@ fn render_colored_group_block(
                             );
                             if interactive {
                                 Popup::menu(&menu_btn).show(|ui| {
-                                    if ui.button("Add Rule").clicked() && !grp.uses_wizard {
-                                        add_rule_to_group(app, state, def, grp.id, source_values);
-                                        ui.close();
-                                    }
+                                    ui.set_min_width(250.0);
+                                    // Top icon action bar: Copy, Cut, Paste, Duplicate (x2), Delete
+                                    ui.horizontal(|ui| {
+                                        ui.spacing_mut().item_spacing.x = 4.0;
+                                        let bar_btn_w = 44.0;
+                                        if ui
+                                            .add_sized(
+                                                [bar_btn_w, 26.0],
+                                                Button::new(Icon::Copy.rich(ui.ctx(), 13.0, t.ink_strong))
+                                                    .fill(t.sunken)
+                                                    .corner_radius(CornerRadius::ZERO),
+                                            )
+                                            .on_hover_text("Copy group")
+                                            .clicked()
+                                        {
+                                            state.copied_rule_group = Some(grp.clone());
+                                            ui.close();
+                                        }
+                                        if ui
+                                            .add_sized(
+                                                [bar_btn_w, 26.0],
+                                                Button::new(Icon::Clear.rich(ui.ctx(), 13.0, t.ink_strong))
+                                                    .fill(t.sunken)
+                                                    .corner_radius(CornerRadius::ZERO),
+                                            )
+                                            .on_hover_text("Cut group")
+                                            .clicked()
+                                        {
+                                            state.copied_rule_group = Some(grp.clone());
+                                            app.execute_command(Box::new(
+                                                RemoveAutoRuleGroupCommand::new(def.id, grp.id),
+                                            ));
+                                            ui.close();
+                                        }
+                                        let has_clip = state.copied_rule_group.is_some();
+                                        if ui
+                                            .add_enabled(
+                                                has_clip,
+                                                Button::new(Icon::Paste.rich(
+                                                    ui.ctx(),
+                                                    13.0,
+                                                    if has_clip { t.ink_strong } else { t.faint },
+                                                ))
+                                                .fill(t.sunken)
+                                                .corner_radius(CornerRadius::ZERO)
+                                                .min_size(vec2(bar_btn_w, 26.0)),
+                                            )
+                                            .on_hover_text("Paste group")
+                                            .clicked()
+                                        {
+                                            if let Some(clip) = state.copied_rule_group.clone() {
+                                                let cloned = clone_group_with_new_ids(def, &clip, false);
+                                                let new_gid = cloned.id;
+                                                app.execute_command(Box::new(
+                                                    AddAutoRuleGroupCommand::new(def.id, cloned),
+                                                ));
+                                                state.selected_group_id = Some(new_gid);
+                                            }
+                                            ui.close();
+                                        }
+                                        if ui
+                                            .add_sized(
+                                                [bar_btn_w, 26.0],
+                                                Button::new(
+                                                    RichText::new("x2")
+                                                        .size(12.0)
+                                                        .strong()
+                                                        .color(t.ink_strong),
+                                                )
+                                                .fill(t.sunken)
+                                                .corner_radius(CornerRadius::ZERO),
+                                            )
+                                            .on_hover_text("Duplicate group")
+                                            .clicked()
+                                        {
+                                            let cloned = clone_group_with_new_ids(def, grp, true);
+                                            let new_gid = cloned.id;
+                                            app.execute_command(Box::new(
+                                                AddAutoRuleGroupCommand::new(def.id, cloned),
+                                            ));
+                                            state.selected_group_id = Some(new_gid);
+                                            ui.close();
+                                        }
+                                        if ui
+                                            .add_sized(
+                                                [bar_btn_w, 26.0],
+                                                Button::new(
+                                                    Icon::Delete.rich(ui.ctx(), 13.0, t.bad),
+                                                )
+                                                .fill(t.sunken)
+                                                .corner_radius(CornerRadius::ZERO),
+                                            )
+                                            .on_hover_text("Delete group")
+                                            .clicked()
+                                        {
+                                            app.execute_command(Box::new(
+                                                RemoveAutoRuleGroupCommand::new(def.id, grp.id),
+                                            ));
+                                            ui.close();
+                                        }
+                                    });
+                                    ui.separator();
+
                                     if grp.uses_wizard
-                                        && ui.button("Unlock Rules (Edit Manually)").clicked()
+                                        && ui.button("UNLOCK RULES (EDIT MANUALLY)").clicked()
                                     {
                                         let mut upd = grp.clone();
                                         upd.uses_wizard = false;
@@ -516,28 +610,86 @@ fn render_colored_group_block(
                                         state.selected_rule_id = grp.rules.first().map(|r| r.id);
                                         ui.close();
                                     }
-                                    if ui.button("Rename Group").clicked() {
+                                    if ui.button("RENAME").clicked() {
                                         state.selected_group_id = Some(grp.id);
                                         state.renaming_group_id = Some(grp.id);
                                         state.group_rename_buf = grp.name.clone();
                                         ui.close();
                                     }
+                                    if ui.button("DUPLICATE AND REMAP").clicked() {
+                                        let def_val =
+                                            source_values.first().map(|v| v.value).unwrap_or(1);
+                                        state.group_remap_modal =
+                                            Some((grp.id, def_val, def_val));
+                                        ui.close();
+                                    }
+                                    ui.separator();
+                                    if ui
+                                        .button(format!("{} ASSIGN GROUP COLOR", Icon::Palette.glyph()))
+                                        .clicked()
+                                    {
+                                        state.group_color_modal = Some(grp.id);
+                                        ui.close();
+                                    }
+                                    if ui
+                                        .button(format!("{} ASSIGN GROUP ICON", Icon::Tileset.glyph()))
+                                        .clicked()
+                                    {
+                                        if let Some(ts_id) = state
+                                            .active_auto_tileset_id
+                                            .or_else(|| def.primary_tileset_id())
+                                        {
+                                            let mut picker =
+                                                crate::shared::ui::tile_picker::TilePicker::new();
+                                            picker.available_tilesets = def
+                                                .effective_tileset_ids()
+                                                .into_iter()
+                                                .filter_map(|id| {
+                                                    app.project
+                                                        .defs
+                                                        .tileset(id)
+                                                        .map(|ts| (id, ts.name.clone()))
+                                                })
+                                                .collect();
+                                            picker.open(None, Some(ts_id), None);
+                                            state.group_icon_picker = Some((grp.id, picker));
+                                        }
+                                        ui.close();
+                                    }
+                                    if grp.icon.is_some()
+                                        && ui
+                                            .button(format!("{} REMOVE GROUP ICON", Icon::Close.glyph()))
+                                            .clicked()
+                                    {
+                                        let mut upd = grp.clone();
+                                        upd.icon = None;
+                                        app.execute_command(Box::new(
+                                            UpdateAutoRuleGroupCommand::new(def.id, upd),
+                                        ));
+                                        ui.close();
+                                    }
+                                    ui.separator();
+                                    if ui
+                                        .button("EDIT \"OUT-OF-BOUNDS\" POLICY FOR ALL RULES")
+                                        .clicked()
+                                    {
+                                        state.group_oob_modal = Some(grp.id);
+                                        ui.close();
+                                    }
+                                    if ui.button("ASSIGN BIOME ENUM").clicked() {
+                                        state.group_biome_modal = Some(grp.id);
+                                        ui.close();
+                                    }
                                     let opt_lbl = if grp.is_optional {
-                                        "Optional: ON (click to toggle)"
+                                        "DISABLE OPTIONAL STATE"
                                     } else {
-                                        "Optional: OFF (click to toggle)"
+                                        "ENABLE OPTIONAL STATE"
                                     };
                                     if ui.button(opt_lbl).clicked() {
                                         let mut upd = grp.clone();
                                         upd.is_optional = !grp.is_optional;
                                         app.execute_command(Box::new(
                                             UpdateAutoRuleGroupCommand::new(def.id, upd),
-                                        ));
-                                        ui.close();
-                                    }
-                                    if ui.button("Delete Group").clicked() {
-                                        app.execute_command(Box::new(
-                                            RemoveAutoRuleGroupCommand::new(def.id, grp.id),
                                         ));
                                         ui.close();
                                     }
@@ -628,32 +780,27 @@ fn render_colored_group_block(
         }
     });
 
-    (blk_resp.response.rect, interactive.then_some(handle_resp_out).flatten())
+    (
+        blk_resp.response.rect,
+        interactive.then_some(handle_resp_out).flatten(),
+    )
 }
 
 pub(crate) fn render_switch_pill(ui: &mut Ui, t: &Tokens, active: bool, interactive: bool) -> bool {
-    let (r, resp) = ui.allocate_exact_size(
-        vec2(22.0, 12.0),
-        if interactive {
-            Sense::click()
+    let icon = if active { Icon::Eye } else { Icon::EyeOff };
+    let color = if active { t.ink_strong } else { t.muted };
+    let resp = ui
+        .add_enabled(
+            interactive,
+            Button::new(icon.rich(ui.ctx(), 13.0, color))
+                .frame(false)
+                .min_size(vec2(20.0, 20.0)),
+        )
+        .on_hover_text(if active {
+            "Visible / Active (click to disable)"
         } else {
-            Sense::hover()
-        },
-    );
-    let fill = if active {
-        Color32::from_rgb(76, 175, 80)
-    } else {
-        t.canvas
-    };
-    let p = ui.painter();
-    p.rect_filled(r, CornerRadius::same(6), fill);
-    p.rect_stroke(r, CornerRadius::same(6), t.hairline(), StrokeKind::Inside);
-    let knob_x = if active { r.max.x - 6.0 } else { r.min.x + 6.0 };
-    p.circle_filled(
-        egui::pos2(knob_x, r.center().y),
-        4.0,
-        if active { Color32::WHITE } else { t.muted },
-    );
+            "Hidden / Disabled (click to enable)"
+        });
     interactive && resp.clicked()
 }
 
@@ -710,4 +857,30 @@ fn next_group_id(def: &LayerDef) -> AutoRuleGroupId {
             .unwrap_or(0)
             .saturating_add(1),
     )
+}
+
+pub(crate) fn clone_group_with_new_ids(
+    def: &LayerDef,
+    src: &AutoLayerRuleGroup,
+    add_copy_suffix: bool,
+) -> AutoLayerRuleGroup {
+    let new_gid = next_group_id(def);
+    let mut next_rid = def
+        .auto_rule_groups
+        .iter()
+        .flat_map(|g| g.rules.iter())
+        .map(|r| r.id.0)
+        .max()
+        .unwrap_or(0)
+        .saturating_add(1);
+    let mut cloned = src.clone();
+    cloned.id = new_gid;
+    if add_copy_suffix {
+        cloned.name = format!("{} (Copy)", src.name);
+    }
+    for r in &mut cloned.rules {
+        r.id = AutoRuleId(next_rid);
+        next_rid = next_rid.saturating_add(1);
+    }
+    cloned
 }

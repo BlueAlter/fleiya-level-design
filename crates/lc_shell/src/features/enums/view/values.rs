@@ -106,7 +106,8 @@ pub fn render_values(app: &mut ShellApp, ui: &mut Ui, state: &mut EnumViewState,
                             ui.allocate_exact_size(vec2(row_w, ph_h), Sense::hover());
                         paint_placeholder(ui.painter(), ph_rect, &drag_theme);
                         if let Some(drag_idx) = state.value_drag.dragging_index() {
-                            if let Some(dragged_val) = app.enum_draft[enum_idx].values.get(drag_idx) {
+                            if let Some(dragged_val) = app.enum_draft[enum_idx].values.get(drag_idx)
+                            {
                                 let ghost_fg = t.ink_strong.gamma_multiply(0.45);
                                 let badge_color = Color32::from_rgba_unmultiplied(
                                     dragged_val.color[0],

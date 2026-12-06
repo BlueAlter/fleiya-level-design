@@ -1,8 +1,9 @@
 //! Universal Tile Picker modal component for tile selection in enums and layers.
 //!
 //! Provides an LDtk-style page-based workspace where the tileset sits centered
-//! within a scrollable, pannable, and zoomable workspace. Supports single tile selection
-//! via left click and rectangular multi-tile selection via right-click dragging.
+//! within a scrollable, pannable, and zoomable workspace. Supports single tile
+//! selection with a click and rectangular multi-tile selection by dragging with
+//! either mouse button.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -138,12 +139,17 @@ pub struct TilePicker {
     pub textures: HashMap<TilesetDefId, Result<CachedTextureInfo, String>>,
     /// Cached neutral tiled background texture used behind the tileset page.
     pub page_bg: Option<TextureHandle>,
-    /// Multi-select drag start cell, if right mouse button is dragging.
+    /// Multi-select drag start cell, if a mouse button drag is active.
     pub drag_start_cell: Option<(u32, u32)>,
-    /// Whether user is currently dragging with the right mouse button.
+    /// Whether a rect multi-selection drag is currently active.
     pub is_right_dragging: bool,
-    /// Active live selection during right-drag.
+    /// Button that started the active rect drag, persisted across frames so
+    /// left-drag selection is not mistaken for a right-drag (or lost).
+    pub last_drag_button: Option<PointerButton>,
+    /// Active live selection during a drag.
     pub live_drag_rect: Option<TileRect>,
+    /// Optional list of tilesets `(id, name)` available for switching via a ComboBox.
+    pub available_tilesets: Vec<(TilesetDefId, String)>,
 }
 
 impl Default for TilePicker {
@@ -163,7 +169,9 @@ impl Default for TilePicker {
             page_bg: None,
             drag_start_cell: None,
             is_right_dragging: false,
+            last_drag_button: None,
             live_drag_rect: None,
+            available_tilesets: Vec::new(),
         }
     }
 }
@@ -206,6 +214,7 @@ impl TilePicker {
         self.hovered_tile = None;
         self.drag_start_cell = None;
         self.is_right_dragging = false;
+        self.last_drag_button = None;
         self.live_drag_rect = None;
     }
 
@@ -243,6 +252,7 @@ impl TilePicker {
         self.hovered_tile = None;
         self.drag_start_cell = None;
         self.is_right_dragging = false;
+        self.last_drag_button = None;
         self.live_drag_rect = None;
     }
 
@@ -258,7 +268,7 @@ impl TilePicker {
 
     /// Renders the tile picker modal on the screen.
     ///
-    /// Handles all navigation, clicks, right-drag multi-selection, hover, and keyboard shortcuts.
+    /// Handles all navigation, clicks, drag multi-selection, hover, and keyboard shortcuts.
     pub fn show(
         &mut self,
         ctx: &egui::Context,
@@ -333,9 +343,10 @@ impl TilePicker {
                 );
             });
 
-        // Detect click outside popup to close (only when not actively dragging)
+        // Detect click outside popup to close (only when not actively dragging or popup open)
         let mut closed_by_backdrop = false;
         if !self.is_right_dragging
+            && !egui::Popup::is_any_open(ctx)
             && ctx.input(|i| i.pointer.button_clicked(egui::PointerButton::Primary))
         {
             if let Some(pos) = ctx.input(|i| i.pointer.interact_pos()) {
@@ -368,6 +379,41 @@ impl TilePicker {
                     .show(ui, |ui| {
                         ui.set_min_size(popup_size);
                         ui.set_max_size(popup_size);
+
+                        if self.available_tilesets.len() > 1 {
+                            Frame::new()
+                                .fill(t.sunken)
+                                .inner_margin(Margin::symmetric(8, 4))
+                                .show(ui, |ui| {
+                                    ui.horizontal(|ui| {
+                                        ui.label(
+                                            RichText::new("Tileset:").size(11.0).color(t.muted),
+                                        );
+                                        let current_name = self
+                                            .tileset_id
+                                            .and_then(|id| {
+                                                self.available_tilesets
+                                                    .iter()
+                                                    .find(|(tid, _)| *tid == id)
+                                                    .map(|(_, n)| n.as_str())
+                                            })
+                                            .unwrap_or("Select Tileset");
+                                        egui::ComboBox::from_id_salt("tile_picker_tileset_combo")
+                                            .selected_text(current_name)
+                                            .width(220.0)
+                                            .show_ui(ui, |ui| {
+                                                for (tid, name) in &self.available_tilesets {
+                                                    let sel = self.tileset_id == Some(*tid);
+                                                    if ui.selectable_label(sel, name).clicked() {
+                                                        self.tileset_id = Some(*tid);
+                                                        self.needs_initial_fit = true;
+                                                        self.selected_tile_rect = None;
+                                                    }
+                                                }
+                                            });
+                                    });
+                                });
+                        }
 
                         if tileset.is_empty() {
                             self.render_empty_state(ui, &t, &mut event);
@@ -499,7 +545,7 @@ impl TilePicker {
             live_drag_rect: self.live_drag_rect,
             drag_start_cell: self.drag_start_cell,
             is_right_dragging: self.is_right_dragging,
-            last_drag_button: None,
+            last_drag_button: self.last_drag_button,
             show_grid: self.show_grid,
             needs_initial_fit: self.needs_initial_fit,
         };
@@ -523,6 +569,7 @@ impl TilePicker {
         self.live_drag_rect = canvas_state.live_drag_rect;
         self.drag_start_cell = canvas_state.drag_start_cell;
         self.is_right_dragging = canvas_state.is_right_dragging;
+        self.last_drag_button = canvas_state.last_drag_button;
         self.needs_initial_fit = canvas_state.needs_initial_fit;
 
         for ev in events {
@@ -717,5 +764,82 @@ mod tests {
         let uv = page_bg_uv(Rect::ZERO);
         assert_eq!(uv.width(), 0.0);
         assert_eq!(uv.height(), 0.0);
+    }
+
+    #[test]
+    fn left_drag_selects_a_multi_tile_rect() {
+        use egui::{vec2, Context, Event, Modifiers, PointerButton, Pos2, RawInput, Rect};
+        use lc_canvas::theme::{self, ThemeChoice};
+
+        let ctx = Context::default();
+        theme::install_fonts(&ctx);
+        theme::apply(&ctx, ThemeChoice::Dark);
+
+        let tileset = TilesetData {
+            id: TilesetDefId(1),
+            name: "dungeon".to_string(),
+            path: "examples/sample_project/assets/tilesets/dungeon.png".to_string(),
+            tile_size: glam::UVec2::new(16, 16),
+            spacing: 0,
+            padding: 0,
+            is_empty: false,
+        };
+        let mut picker = TilePicker::new();
+        picker.open(None, Some(tileset.id), None);
+
+        let screen = Rect::from_min_size(Pos2::ZERO, vec2(1000.0, 800.0));
+        let run = |events: Vec<Event>, picker: &mut TilePicker| {
+            let raw_input = RawInput {
+                screen_rect: Some(screen),
+                events,
+                ..Default::default()
+            };
+            let mut event = TilePickerEvent::None;
+            let mut output = ctx.run_ui(raw_input, |ui| {
+                let selected = picker.selected_tile_rect;
+                event = picker.show(ui.ctx(), &tileset, selected);
+            });
+            output.textures_delta.clear();
+            event
+        };
+
+        let start = Pos2::new(500.0, 400.0);
+        let end = Pos2::new(700.0, 560.0);
+        let press = Event::PointerButton {
+            pos: start,
+            button: PointerButton::Primary,
+            pressed: true,
+            modifiers: Modifiers::NONE,
+        };
+        let release = Event::PointerButton {
+            pos: end,
+            button: PointerButton::Primary,
+            pressed: false,
+            modifiers: Modifiers::NONE,
+        };
+
+        // First pass lays out the area; egui only enables widgets from the
+        // second pass onwards, so warm it up before sending pointer events.
+        let _ = run(Vec::new(), &mut picker);
+
+        assert_eq!(run(vec![press], &mut picker), TilePickerEvent::None);
+        assert_eq!(
+            run(vec![Event::PointerMoved(end)], &mut picker),
+            TilePickerEvent::None
+        );
+        assert_eq!(
+            picker.last_drag_button,
+            Some(PointerButton::Primary),
+            "the drag button must survive across frames"
+        );
+        match run(vec![release], &mut picker) {
+            TilePickerEvent::Selected(rect) => assert!(
+                rect.w >= 2 && rect.h >= 2,
+                "left-drag should select a rectangle, got {}x{}",
+                rect.w,
+                rect.h
+            ),
+            other => panic!("expected a rectangle selection, got {other:?}"),
+        }
     }
 }

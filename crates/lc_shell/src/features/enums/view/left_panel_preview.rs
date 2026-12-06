@@ -31,8 +31,11 @@ pub fn render_card_drag_preview(
             ui.set_max_size(vec2(card_w, ENUM_CARD_HEIGHT));
             let preview_rect = Rect::from_min_size(ui.cursor().min, vec2(card_w, ENUM_CARD_HEIGHT));
             ui.allocate_rect(preview_rect, Sense::hover());
-            ui.painter()
-                .rect_filled(preview_rect, CornerRadius::same(4), t.sunken.gamma_multiply(0.65));
+            ui.painter().rect_filled(
+                preview_rect,
+                CornerRadius::same(4),
+                t.sunken.gamma_multiply(0.65),
+            );
             ui.painter().rect_stroke(
                 preview_rect,
                 CornerRadius::same(4),

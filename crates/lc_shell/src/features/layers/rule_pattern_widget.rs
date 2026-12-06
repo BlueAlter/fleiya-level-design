@@ -333,6 +333,51 @@ pub fn draw_tile_in_rect(
     );
 }
 
+/// Renders an [`lc_core::auto_rules::AutoTileRect`] (single `1x1` tile or
+/// multi-tile `w x h` stamp) as one unified composite graphic centered inside `rect`.
+#[allow(clippy::too_many_arguments)]
+pub fn draw_auto_tile_rect_composite(
+    painter: &egui::Painter,
+    rect: Rect,
+    tileset: Option<&TilesetDef>,
+    texture: Option<&TextureHandle>,
+    auto_rect: &lc_core::auto_rules::AutoTileRect,
+    flip_x: bool,
+    flip_y: bool,
+    tint: Color32,
+) {
+    let sw = auto_rect.w.max(1);
+    let sh = auto_rect.h.max(1);
+    if sw == 1 && sh == 1 {
+        if let Some(&tid) = auto_rect.tiles.first() {
+            draw_tile_in_rect(painter, rect, tileset, texture, tid, flip_x, flip_y, tint);
+        }
+        return;
+    }
+
+    let max_dim = sw.max(sh) as f32;
+    let cell_w = rect.width() / max_dim;
+    let cell_h = rect.height() / max_dim;
+    let total_w = cell_w * sw as f32;
+    let total_h = cell_h * sh as f32;
+    let start_x = rect.center().x - total_w * 0.5;
+    let start_y = rect.center().y - total_h * 0.5;
+
+    for ly in 0..sh {
+        for lx in 0..sw {
+            let src_x = if flip_x { sw - 1 - lx } else { lx };
+            let src_y = if flip_y { sh - 1 - ly } else { ly };
+            if let Some(tid) = auto_rect.tile_at(src_x, src_y) {
+                let sub_r = Rect::from_min_size(
+                    pos2(start_x + lx as f32 * cell_w, start_y + ly as f32 * cell_h),
+                    vec2(cell_w, cell_h),
+                );
+                draw_tile_in_rect(painter, sub_r, tileset, texture, tid, flip_x, flip_y, tint);
+            }
+        }
+    }
+}
+
 /// Renders an IntGrid value's icon tile (`TilesetRect`) into `rect`, falling back to solid color.
 pub fn draw_tileset_rect_in_rect(
     app: &ShellApp,

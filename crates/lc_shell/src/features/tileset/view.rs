@@ -283,12 +283,10 @@ pub fn render_tileset_view(app: &mut ShellApp, ui: &mut Ui) {
     }
 
     egui::CentralPanel::default()
-        .frame(
-            Frame::new()
-                .fill(t.bg)
-                .inner_margin(Margin::same(WORKSPACE_PADDING as i8)),
-        )
+        .frame(Frame::new().fill(t.bg).inner_margin(Margin::ZERO))
         .show(ui, |ui| {
+            ui.set_min_width(0.0);
+            ui.set_max_width(ui.available_width());
             let content_rect = ui.available_rect_before_wrap();
             render_detail_area(app, ui, &t, &dialog_mgr, tileset.as_ref(), content_rect);
         });
@@ -365,28 +363,67 @@ fn render_detail_area(
         return;
     };
 
-    ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = 0.0;
+    let panel_h = ui.available_height();
+    Frame::new()
+        .fill(t.bg)
+        .stroke(t.hairline())
+        .corner_radius(CornerRadius::ZERO)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.set_min_height((panel_h - 2.0).max(0.0));
+            ui.spacing_mut().item_spacing.y = 0.0;
 
-        // Sub-tabs at top: [TILESET DEF | MARKING | COLLISION | ANIMATION | DOCUMENT]
-        Frame::new().fill(Color32::TRANSPARENT).show(ui, |ui| {
-            ui.set_min_height(CONTROL_HEIGHT_COMPACT);
-            ui.set_max_height(CONTROL_HEIGHT_COMPACT);
-            let labels = [
-                tr(keys::TAB_DEFINITION),
-                tr(keys::TAB_MARKING),
-                tr(keys::TAB_COLLISION),
-                tr(keys::TAB_ANIMATION),
-                tr(keys::TAB_CUSTOM_DATA),
-                tr(keys::TAB_DOCUMENT),
-            ];
-            let mut active = app.tileset_view_state.active_sub_tab;
-            if sub_tabs(ui, t, &mut active, &labels) {
-                app.tileset_view_state.set_sub_tab(active);
+            let doc_mode = app.preferences.appearance.documentation_mode;
+            if doc_mode != lc_io::DocumentationDisplayMode::TabBar
+                && app.tileset_view_state.active_sub_tab == DOCUMENT_SUB_TAB
+            {
+                app.tileset_view_state.set_sub_tab(TILESET_DEF_SUB_TAB);
             }
-        });
+            let def_label = tr(keys::TAB_DEFINITION);
+            let mark_label = tr(keys::TAB_MARKING);
+            let col_label = tr(keys::TAB_COLLISION);
+            let anim_label = tr(keys::TAB_ANIMATION);
+            let cd_label = tr(keys::TAB_CUSTOM_DATA);
+            let doc_label = tr(keys::TAB_DOCUMENT);
+            let mut tabs: Vec<(usize, &str)> = vec![
+                (TILESET_DEF_SUB_TAB, &def_label),
+                (MARKING_SUB_TAB, &mark_label),
+                (COLLISION_SUB_TAB, &col_label),
+                (ANIMATION_SUB_TAB, &anim_label),
+                (CUSTOM_DATA_SUB_TAB, &cd_label),
+            ];
+            if doc_mode == lc_io::DocumentationDisplayMode::TabBar {
+                tabs.push((DOCUMENT_SUB_TAB, &doc_label));
+            }
+            let active = app.tileset_view_state.active_sub_tab;
+            if let Some(picked) = crate::shared::ui::dock_tabs::dock_tab_header(
+                ui,
+                t,
+                Id::new("tileset_detail_panel_tabs"),
+                active,
+                &tabs,
+                t.bg,
+            ) {
+                app.tileset_view_state.set_sub_tab(picked);
+            }
 
-        let active_tab = app.tileset_view_state.active_sub_tab;
+            Frame::new()
+                .inner_margin(Margin::same(WORKSPACE_PADDING as i8))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    if doc_mode == lc_io::DocumentationDisplayMode::Dialog {
+                        crate::shared::ui::markdown_document::render_documentation_dialog_button(
+                            ui,
+                            t,
+                            &app.tileset_view_state.doc_cache,
+                            &mut app.tileset_view_state.doc_scroll,
+                            "tileset_document_dialog",
+                            "Tileset Documentation",
+                            doc("tileset", "overview"),
+                        );
+                    }
+
+                    let active_tab = app.tileset_view_state.active_sub_tab;
         if let Some(tab_mode) = TilesetViewState::mode_for_sub_tab(active_tab) {
             if app.tileset_view_state.active_mode != tab_mode {
                 app.tileset_view_state.active_mode = tab_mode.to_string();
@@ -422,27 +459,6 @@ fn render_detail_area(
                 _ => "tileset_tab_definition",
             };
             ui.scope_builder(egui::UiBuilder::new().id_salt(tab_salt), |ui| {
-                // Header title row & description (shared across all non-document tabs)
-                if sections.title {
-                    ui.add_space(12.0);
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new(format!("{} (Tileset)", tileset.name))
-                                .size(20.0)
-                                .strong()
-                                .color(t.ink_strong),
-                        )
-                        .truncate(),
-                    );
-                    ui.add_space(4.0);
-                    ui.label(
-                        RichText::new(tr(keys::DESCRIPTION))
-                            .size(11.5)
-                            .color(t.muted),
-                    );
-                    ui.add_space(10.0);
-                }
-
                 let mut tex = app.assets.load_texture(ui.ctx(), &tileset.path).ok();
 
                 // Attributes card is only shown in TILESET DEF; MARKING / COLLISION / ANIMATION
@@ -457,7 +473,11 @@ fn render_detail_area(
                 // - MARKING / COLLISION / ANIMATION / CUSTOM DATA: resizable right panel + atlas in remaining area
                 let show_tools_panel = false;
                 let mode_card_w = if show_tools_panel { 240.0 } else { 0.0 };
-                let gap = if show_tools_panel { WORKSPACE_PADDING } else { 0.0 };
+                let gap = if show_tools_panel {
+                    WORKSPACE_PADDING
+                } else {
+                    0.0
+                };
                 let atlas_card_w = (ui.available_width() - mode_card_w - gap).max(100.0);
 
                 let (img_w, img_h) = if let Some(ref tex_handle) = tex {
@@ -595,5 +615,6 @@ fn render_detail_area(
                 }
             });
         }
-    });
+                });
+        });
 }
