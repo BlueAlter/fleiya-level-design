@@ -115,7 +115,7 @@ fn render_locked_wizard_notice(
     }
 }
 
-fn section_card(ui: &mut Ui, t: &Tokens, title: &str, body: impl FnOnce(&mut Ui)) {
+pub(super) fn section_card(ui: &mut Ui, t: &Tokens, title: &str, body: impl FnOnce(&mut Ui)) {
     Frame::new()
         .fill(t.sunken)
         .stroke(Stroke::new(1.0, t.line))

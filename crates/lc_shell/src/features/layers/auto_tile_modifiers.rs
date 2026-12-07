@@ -23,9 +23,10 @@ use lc_ui_api::AssetService;
 
 use super::auto_tile_groups_col::{add_rule_to_group, clone_group_with_new_ids};
 use super::auto_tile_rule_card::configure_layer_tile_picker;
+use super::auto_tile_rule_props::section_card;
 use super::rule_pattern_widget::{
-    draw_diagonal_hatch, draw_tileset_rect_in_rect, paint_intgrid_value_visual,
-    render_sandbox_preview,
+    draw_diagonal_hatch, draw_tile_ref_in_rect, draw_tileset_rect_in_rect,
+    paint_intgrid_value_visual, render_sandbox_preview,
 };
 use super::state::LayerViewState;
 use crate::features::editor::shell_app::ShellApp;
@@ -161,368 +162,308 @@ pub fn render_group_properties_tab(
     let mut grp_draft = group.clone();
     let mut grp_changed = false;
 
-    ui.horizontal(|ui| {
-        ui.label(RichText::new("Name:").size(11.0).color(t.muted));
-        let name_w = (ui.available_width() - 4.0).max(80.0);
-        if ui
-            .add(TextEdit::singleline(&mut grp_draft.name).desired_width(name_w))
-            .changed()
-            && interactive
-        {
-            grp_changed = true;
-        }
-    });
-
-    ui.add_space(4.0);
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
-        if styled_checkbox(ui, t, &mut grp_draft.active, "Active").changed() && interactive {
-            grp_changed = true;
-        }
-        if styled_checkbox(ui, t, &mut grp_draft.is_optional, "Optional").changed() && interactive {
-            grp_changed = true;
-        }
-    });
-
-    ui.add_space(4.0);
-    ui.horizontal(|ui| {
-        ui.label(RichText::new("Color:").size(11.0).color(t.muted));
-        let mut c = grp_draft
-            .color
-            .map(|rgba| Color32::from_rgba_unmultiplied(rgba[0], rgba[1], rgba[2], 255))
-            .unwrap_or(t.accent);
-        if ui.color_edit_button_srgba(&mut c).changed() && interactive {
-            grp_draft.color = Some([c.r(), c.g(), c.b(), 255]);
-            grp_changed = true;
-        }
-        if grp_draft.color.is_some() && ui.small_button("Reset").clicked() && interactive {
-            grp_draft.color = None;
-            grp_changed = true;
-        }
-    });
-
-    ui.add_space(6.0);
-    // Group Icon (1:1 preview + Choose Icon... using floating TilePicker + Clear)
-    ui.horizontal(|ui| {
-        ui.label(RichText::new("Icon:").size(11.0).color(t.muted));
-        let (icon_r, _) = ui.allocate_exact_size(vec2(26.0, 26.0), Sense::hover());
-        let grp_col = grp_draft
-            .color
-            .map(|rgba| Color32::from_rgba_unmultiplied(rgba[0], rgba[1], rgba[2], 255))
-            .unwrap_or(t.accent);
-        ui.painter()
-            .rect_filled(icon_r, CornerRadius::ZERO, t.sunken);
-        draw_tileset_rect_in_rect(app, ui.ctx(), ui.painter(), icon_r, grp_draft.icon, grp_col);
-        ui.painter()
-            .rect_stroke(icon_r, CornerRadius::ZERO, t.hairline(), StrokeKind::Inside);
-
-        if ui
-            .add_enabled(interactive, Button::new("Choose Icon..."))
-            .clicked()
-            && interactive
-        {
-            let icon_ts = grp_draft.icon.as_ref().map(|ic| ic.tileset_id);
-            if let Some(picker) = configure_layer_tile_picker(app, state, def, icon_ts, None) {
-                state.group_icon_picker = Some((group.id, picker));
-            }
-        }
-        if grp_draft.icon.is_some()
-            && ui.add_enabled(interactive, Button::new("Clear")).clicked()
-            && interactive
-        {
-            grp_draft.icon = None;
-            grp_changed = true;
-        }
-    });
-
-    ui.add_space(6.0);
-    ui.separator();
-    ui.add_space(4.0);
-
-    // Out-of-Bounds Batch Policy across all rules in this group
-    ui.label(
-        RichText::new("OUT-OF-BOUNDS POLICY (GROUP RULES)")
-            .size(10.5)
-            .strong()
-            .color(t.muted),
-    );
-    ui.add_space(3.0);
-    let current_oob: Option<i32> = grp_draft.rules.first().and_then(|r| r.out_of_bounds_value);
-    let mixed_oob = grp_draft
-        .rules
-        .iter()
-        .any(|r| r.out_of_bounds_value != current_oob);
-    let oob_label = if grp_draft.rules.is_empty() {
-        "No rules in group".to_string()
-    } else if mixed_oob {
-        "Mixed policies (choose to apply all)".to_string()
-    } else {
-        match current_oob {
-            None => "Strict (never match outside bounds)".to_string(),
-            Some(v) if v == ANY_NON_ZERO_PATTERN => "Any non-zero value".to_string(),
-            Some(v) => format!("Treat outside as IntGrid #{v}"),
-        }
-    };
-    ui.add_enabled_ui(interactive && !grp_draft.rules.is_empty(), |ui| {
-        ComboBox::from_id_salt(("grp_props_oob_policy", group.id))
-            .selected_text(oob_label)
-            .width(ui.available_width().max(120.0))
-            .truncate()
-            .show_ui(ui, |ui| {
+    section_card(ui, t, "GENERAL", |ui| {
+        egui::Grid::new(("grp_props_general_grid", group.id))
+            .num_columns(2)
+            .spacing([10.0, 6.0])
+            .show(ui, |ui| {
+                ui.label(RichText::new("Name:").size(11.0).color(t.muted));
+                let name_w = (ui.available_width() - 4.0).max(110.0);
                 if ui
-                    .selectable_label(
-                        !mixed_oob && current_oob.is_none(),
-                        "Strict (never match outside bounds)",
-                    )
-                    .clicked()
+                    .add(TextEdit::singleline(&mut grp_draft.name).desired_width(name_w))
+                    .changed()
+                    && interactive
                 {
-                    for r in &mut grp_draft.rules {
-                        r.out_of_bounds_value = None;
-                    }
                     grp_changed = true;
                 }
-                if ui
-                    .selectable_label(
-                        !mixed_oob && current_oob == Some(ANY_NON_ZERO_PATTERN),
-                        "Any non-zero value",
-                    )
-                    .clicked()
-                {
-                    for r in &mut grp_draft.rules {
-                        r.out_of_bounds_value = Some(ANY_NON_ZERO_PATTERN);
-                    }
-                    grp_changed = true;
-                }
-                if ui
-                    .selectable_label(
-                        !mixed_oob && matches!(current_oob, Some(v) if v != ANY_NON_ZERO_PATTERN),
-                        "Treat outside as IntGrid #1",
-                    )
-                    .clicked()
-                {
-                    for r in &mut grp_draft.rules {
-                        r.out_of_bounds_value = Some(1);
-                    }
-                    grp_changed = true;
-                }
-            });
-    });
+                ui.end_row();
 
-    ui.add_space(6.0);
-    ui.separator();
-    ui.add_space(4.0);
-
-    // Biome Enum conditions (resolved from def.biome_enum_id first, then legacy def.biome_field_id)
-    ui.label(
-        RichText::new("BIOME CONDITIONS")
-            .size(10.5)
-            .strong()
-            .color(t.muted),
-    );
-    ui.add_space(3.0);
-
-    let biome_enum = def
-        .biome_enum_id
-        .and_then(|eid| {
-            app.project
-                .defs
-                .enums
-                .iter()
-                .find(|ed| ed.id == eid)
-                .cloned()
-        })
-        .or_else(|| {
-            def.biome_field_id.and_then(|fid| {
-                app.project
-                    .defs
-                    .entities
-                    .iter()
-                    .flat_map(|e| e.fields.iter())
-                    .find(|f| f.id == fid)
-                    .and_then(|f| match &f.field_type {
-                        FieldType::Enum(eid) => {
-                            app.project.defs.enums.iter().find(|ed| ed.id == *eid)
-                        }
-                        _ => None,
-                    })
-                    .cloned()
-            })
-        });
-
-    if let Some(enum_def) = biome_enum {
-        ui.horizontal(|ui| {
-            ui.label(RichText::new("Mode:").size(11.0).color(t.muted));
-            let mode_lbl = match grp_draft.biome_requirement_mode {
-                BiomeRequirementMode::Require => "Require (any of)",
-                BiomeRequirementMode::Exclude => "Exclude (none of)",
-            };
-            ComboBox::from_id_salt(("grp_biome_mode", group.id))
-                .selected_text(mode_lbl)
-                .width(140.0)
-                .show_ui(ui, |ui| {
-                    if ui
-                        .selectable_label(
-                            grp_draft.biome_requirement_mode == BiomeRequirementMode::Require,
-                            "Require (any of)",
-                        )
-                        .clicked()
+                ui.label(RichText::new("Flags:").size(11.0).color(t.muted));
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 10.0;
+                    if styled_checkbox(ui, t, &mut grp_draft.active, "Active").changed()
+                        && interactive
                     {
-                        grp_draft.biome_requirement_mode = BiomeRequirementMode::Require;
                         grp_changed = true;
                     }
-                    if ui
-                        .selectable_label(
-                            grp_draft.biome_requirement_mode == BiomeRequirementMode::Exclude,
-                            "Exclude (none of)",
-                        )
-                        .clicked()
+                    if styled_checkbox(ui, t, &mut grp_draft.is_optional, "Optional").changed()
+                        && interactive
                     {
-                        grp_draft.biome_requirement_mode = BiomeRequirementMode::Exclude;
                         grp_changed = true;
                     }
                 });
-        });
-        ui.add_space(4.0);
+                ui.end_row();
+            });
+    });
 
-        if enum_def.values.is_empty() {
-            ui.label(
-                RichText::new(format!("Enum '{}' has no values yet.", enum_def.name))
-                    .size(10.5)
-                    .color(t.muted),
-            );
-        } else {
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
-                for ev in &enum_def.values {
-                    let selected = grp_draft.required_biome_values.iter().any(|v| v == &ev.id);
-                    let ec =
-                        Color32::from_rgba_unmultiplied(ev.color[0], ev.color[1], ev.color[2], 255);
-                    let btn = Button::new(RichText::new(&ev.id).size(10.5).color(if selected {
-                        Color32::WHITE
-                    } else {
-                        t.muted
-                    }))
-                    .fill(if selected {
-                        ec.gamma_multiply(0.85)
-                    } else {
-                        t.sunken
-                    })
-                    .stroke(if selected {
-                        Stroke::new(1.5, ec)
-                    } else {
-                        t.hairline()
-                    })
-                    .corner_radius(CornerRadius::ZERO);
-                    if ui.add(btn).clicked() && interactive {
-                        if selected {
-                            grp_draft.required_biome_values.retain(|v| v != &ev.id);
-                        } else {
-                            grp_draft.required_biome_values.push(ev.id.clone());
-                        }
+    section_card(ui, t, "APPEARANCE", |ui| {
+        egui::Grid::new(("grp_props_appear_grid", group.id))
+            .num_columns(2)
+            .spacing([10.0, 6.0])
+            .show(ui, |ui| {
+                ui.label(RichText::new("Color:").size(11.0).color(t.muted));
+                ui.horizontal(|ui| {
+                    let mut c = grp_draft
+                        .color
+                        .map(|rgba| Color32::from_rgba_unmultiplied(rgba[0], rgba[1], rgba[2], 255))
+                        .unwrap_or(t.accent);
+                    if ui.color_edit_button_srgba(&mut c).changed() && interactive {
+                        grp_draft.color = Some([c.r(), c.g(), c.b(), 255]);
                         grp_changed = true;
                     }
-                }
+                    if grp_draft.color.is_some()
+                        && ui.add_enabled(interactive, Button::new("Reset")).clicked()
+                        && interactive
+                    {
+                        grp_draft.color = None;
+                        grp_changed = true;
+                    }
+                });
+                ui.end_row();
+
+                ui.label(RichText::new("Icon:").size(11.0).color(t.muted));
+                ui.horizontal(|ui| {
+                    let (icon_r, _) = ui.allocate_exact_size(vec2(24.0, 24.0), Sense::hover());
+                    let grp_col = grp_draft
+                        .color
+                        .map(|rgba| Color32::from_rgba_unmultiplied(rgba[0], rgba[1], rgba[2], 255))
+                        .unwrap_or(t.accent);
+                    ui.painter()
+                        .rect_filled(icon_r, CornerRadius::ZERO, t.sunken);
+                    draw_tileset_rect_in_rect(
+                        app,
+                        ui.ctx(),
+                        ui.painter(),
+                        icon_r,
+                        grp_draft.icon,
+                        grp_col,
+                    );
+                    ui.painter().rect_stroke(
+                        icon_r,
+                        CornerRadius::ZERO,
+                        t.hairline(),
+                        StrokeKind::Inside,
+                    );
+
+                    if ui
+                        .add_enabled(interactive, Button::new("Choose..."))
+                        .clicked()
+                        && interactive
+                    {
+                        let icon_ts = grp_draft.icon.as_ref().map(|ic| ic.tileset_id);
+                        if let Some(picker) =
+                            configure_layer_tile_picker(app, state, def, icon_ts, None)
+                        {
+                            state.group_icon_picker = Some((group.id, picker));
+                        }
+                    }
+                    if grp_draft.icon.is_some()
+                        && ui.add_enabled(interactive, Button::new("Clear")).clicked()
+                        && interactive
+                    {
+                        grp_draft.icon = None;
+                        grp_changed = true;
+                    }
+                });
+                ui.end_row();
             });
-        }
-    } else {
-        ui.label(
-            RichText::new(
-                "No Biome enum assigned on this layer (set in LAYERS DEF -> Biome enum).",
-            )
-            .size(10.5)
-            .color(t.muted),
-        );
-    }
+    });
 
-    if grp_draft.uses_wizard {
-        ui.add_space(6.0);
-        ui.separator();
-        ui.add_space(4.0);
-        ui.horizontal(|ui| {
-            ui.label(Icon::Lock.rich(ui.ctx(), 12.0, t.accent_ink));
-            ui.label(
-                RichText::new("Managed by Rules Assistant")
+    section_card(ui, t, "POLICY & BIOMES", |ui| {
+        let current_oob: Option<i32> = grp_draft.rules.first().and_then(|r| r.out_of_bounds_value);
+        let mixed_oob = grp_draft
+            .rules
+            .iter()
+            .any(|r| r.out_of_bounds_value != current_oob);
+        let oob_label = if grp_draft.rules.is_empty() {
+            "No rules in group".to_string()
+        } else if mixed_oob {
+            "Mixed policies".to_string()
+        } else {
+            match current_oob {
+                None => "Strict (never match outside bounds)".to_string(),
+                Some(v) if v == ANY_NON_ZERO_PATTERN => "Any non-zero value".to_string(),
+                Some(v) => format!("Treat outside as IntGrid #{v}"),
+            }
+        };
+
+        let biome_summary = if grp_draft.required_biome_values.is_empty() {
+            "Any biome (Configure...)".to_string()
+        } else {
+            let prefix = match grp_draft.biome_requirement_mode {
+                BiomeRequirementMode::Require => "Require",
+                BiomeRequirementMode::Exclude => "Exclude",
+            };
+            format!("{prefix}: {}", grp_draft.required_biome_values.join(", "))
+        };
+
+        egui::Grid::new(("grp_props_policy_grid", group.id))
+            .num_columns(2)
+            .spacing([10.0, 6.0])
+            .show(ui, |ui| {
+                ui.label(RichText::new("Out-of-Bounds:").size(11.0).color(t.muted));
+                let combo_w = ui.available_width().max(110.0);
+                ui.add_enabled_ui(interactive && !grp_draft.rules.is_empty(), |ui| {
+                    ComboBox::from_id_salt(("grp_props_oob_policy", group.id))
+                        .selected_text(oob_label)
+                        .width(combo_w)
+                        .truncate()
+                        .show_ui(ui, |ui| {
+                            if ui
+                                .selectable_label(
+                                    !mixed_oob && current_oob.is_none(),
+                                    "Strict (never match outside bounds)",
+                                )
+                                .clicked()
+                            {
+                                for r in &mut grp_draft.rules {
+                                    r.out_of_bounds_value = None;
+                                }
+                                grp_changed = true;
+                            }
+                            if ui
+                                .selectable_label(
+                                    !mixed_oob && current_oob == Some(ANY_NON_ZERO_PATTERN),
+                                    "Any non-zero value",
+                                )
+                                .clicked()
+                            {
+                                for r in &mut grp_draft.rules {
+                                    r.out_of_bounds_value = Some(ANY_NON_ZERO_PATTERN);
+                                }
+                                grp_changed = true;
+                            }
+                            if ui
+                                .selectable_label(
+                                    !mixed_oob
+                                        && matches!(current_oob, Some(v) if v != ANY_NON_ZERO_PATTERN),
+                                    "Treat outside as IntGrid #1",
+                                )
+                                .clicked()
+                            {
+                                for r in &mut grp_draft.rules {
+                                    r.out_of_bounds_value = Some(1);
+                                }
+                                grp_changed = true;
+                            }
+                        });
+                });
+                ui.end_row();
+
+                ui.label(RichText::new("Biomes:").size(11.0).color(t.muted));
+                let btn_w = ui.available_width().max(110.0);
+                let biome_btn = Button::new(
+                    RichText::new(biome_summary)
+                        .size(11.0)
+                        .color(if grp_draft.required_biome_values.is_empty() {
+                            t.ink
+                        } else {
+                            t.accent_ink
+                        }),
+                )
+                .fill(if grp_draft.required_biome_values.is_empty() {
+                    t.sunken
+                } else {
+                    t.accent.gamma_multiply(0.22)
+                })
+                .stroke(t.hairline())
+                .corner_radius(CornerRadius::ZERO);
+                if ui
+                    .add_enabled(interactive, biome_btn.min_size(vec2(btn_w, 24.0)))
+                    .clicked()
+                    && interactive
+                {
+                    state.group_biome_modal = Some(group.id);
+                }
+                ui.end_row();
+            });
+
+        if grp_draft.uses_wizard {
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                ui.label(Icon::Lock.rich(ui.ctx(), 12.0, t.accent_ink));
+                ui.label(
+                    RichText::new("Managed by Rules Assistant")
+                        .size(11.0)
+                        .color(t.muted),
+                );
+            });
+            ui.add_space(4.0);
+            let unlock_btn = Button::new(
+                RichText::new("Unlock Rules (Edit Manually)")
                     .size(11.0)
-                    .color(t.muted),
-            );
-        });
-        ui.add_space(4.0);
-        let unlock_btn = Button::new(
-            RichText::new("Unlock Rules (Edit Manually)")
-                .size(11.0)
-                .strong()
-                .color(t.invert_fg),
-        )
-        .fill(t.accent)
-        .corner_radius(CornerRadius::ZERO);
-        if ui
-            .add_sized([ui.available_width().max(140.0), 24.0], unlock_btn)
-            .clicked()
-            && interactive
-        {
-            grp_draft.uses_wizard = false;
-            grp_changed = true;
-            state.selected_rule_id = group.rules.first().map(|r| r.id);
-        }
-    }
-
-    ui.add_space(6.0);
-    ui.separator();
-    ui.add_space(4.0);
-
-    // Group Summary & Quick Actions
-    let active_rules = grp_draft.rules.iter().filter(|r| r.active).count();
-    ui.label(
-        RichText::new(format!(
-            "RULES SUMMARY ({} total, {} active)",
-            grp_draft.rules.len(),
-            active_rules
-        ))
-        .size(10.5)
-        .strong()
-        .color(t.muted),
-    );
-    ui.add_space(4.0);
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = vec2(6.0, 4.0);
-        if !grp_draft.uses_wizard
-            && ui
-                .add_enabled(interactive, Button::new("+ Add Rule"))
+                    .strong()
+                    .color(t.invert_fg),
+            )
+            .fill(t.accent)
+            .corner_radius(CornerRadius::ZERO);
+            if ui
+                .add_enabled(
+                    interactive,
+                    unlock_btn.min_size(vec2(ui.available_width().max(140.0), 24.0)),
+                )
                 .clicked()
-            && interactive
-        {
-            let fallback_src = app
-                .project
-                .defs
-                .layer(def.auto_source_layer_def_id.unwrap_or(def.id))
-                .map(|l| l.int_grid_values.clone())
-                .unwrap_or_default();
-            add_rule_to_group(app, state, def, group.id, &fallback_src);
-        }
-        if ui
-            .add_enabled(interactive, Button::new("Duplicate Group"))
-            .clicked()
-            && interactive
-        {
-            let cloned = clone_group_with_new_ids(def, group, true);
-            let new_gid = cloned.id;
-            app.execute_command(Box::new(AddAutoRuleGroupCommand::new(def.id, cloned)));
-            state.selected_group_id = Some(new_gid);
-        }
-        if ui
-            .add_enabled(interactive, Button::new("Duplicate & Remap..."))
-            .clicked()
-            && interactive
-        {
-            let dv = app
-                .project
-                .defs
-                .layer(def.auto_source_layer_def_id.unwrap_or(def.id))
-                .and_then(|l| l.int_grid_values.first().map(|v| v.value))
-                .unwrap_or(1);
-            state.group_remap_modal = Some((group.id, dv, dv));
+                && interactive
+            {
+                grp_draft.uses_wizard = false;
+                grp_changed = true;
+                state.selected_rule_id = group.rules.first().map(|r| r.id);
+            }
         }
     });
+
+    let active_rules = grp_draft.rules.iter().filter(|r| r.active).count();
+    section_card(
+        ui,
+        t,
+        &format!(
+            "ACTIONS ({} total, {} active)",
+            grp_draft.rules.len(),
+            active_rules
+        ),
+        |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = vec2(6.0, 4.0);
+                if !grp_draft.uses_wizard
+                    && ui
+                        .add_enabled(interactive, Button::new("+ Add Rule"))
+                        .clicked()
+                    && interactive
+                {
+                    let fallback_src = app
+                        .project
+                        .defs
+                        .layer(def.auto_source_layer_def_id.unwrap_or(def.id))
+                        .map(|l| l.int_grid_values.clone())
+                        .unwrap_or_default();
+                    add_rule_to_group(app, state, def, group.id, &fallback_src);
+                }
+                if ui
+                    .add_enabled(interactive, Button::new("Duplicate Group"))
+                    .clicked()
+                    && interactive
+                {
+                    let cloned = clone_group_with_new_ids(def, group, true);
+                    let new_gid = cloned.id;
+                    app.execute_command(Box::new(AddAutoRuleGroupCommand::new(def.id, cloned)));
+                    state.selected_group_id = Some(new_gid);
+                }
+                if ui
+                    .add_enabled(interactive, Button::new("Duplicate & Remap..."))
+                    .clicked()
+                    && interactive
+                {
+                    let dv = app
+                        .project
+                        .defs
+                        .layer(def.auto_source_layer_def_id.unwrap_or(def.id))
+                        .and_then(|l| l.int_grid_values.first().map(|v| v.value))
+                        .unwrap_or(1);
+                    state.group_remap_modal = Some((group.id, dv, dv));
+                }
+            });
+        },
+    );
 
     if grp_changed && grp_draft != *group {
         let stroke = group.id.0.wrapping_add(0x4155_4701);
@@ -543,37 +484,35 @@ pub fn render_right_preview_tab(
     source_values: &[IntGridValueDef],
     interactive: bool,
 ) {
-    ui.horizontal(|ui| {
-        ui.label(RichText::new("Paint:").size(11.0).color(t.muted));
-        ComboBox::from_id_salt(("sandbox_paint_combo", def.id))
-            .selected_text(format!("#{}", state.sandbox_paint_value))
-            .width(86.0)
-            .show_ui(ui, |ui| {
-                if source_values.is_empty() {
-                    ui.selectable_value(&mut state.sandbox_paint_value, 1, "#1 Solid");
-                } else {
-                    for v in source_values {
-                        ui.selectable_value(
-                            &mut state.sandbox_paint_value,
-                            v.value,
-                            format!("#{} {}", v.value, v.name),
-                        );
-                    }
-                }
-            });
-        if ui.small_button("Clear").clicked() && interactive {
-            state.sandbox_grid = lc_core::grid::Grid::new(7, 7, 0);
-        }
-    });
-    ui.add_space(4.0);
-    ui.horizontal(|ui| {
-        ui.label(RichText::new("Biomes:").size(11.0).color(t.muted));
-        ui.add(
-            TextEdit::singleline(&mut state.sandbox_biomes_text)
-                .hint_text("e.g. Tundra")
-                .desired_width(136.0),
-        );
-    });
+    let trimmed_biomes = state.sandbox_biomes_text.trim();
+    let has_biomes = !trimmed_biomes.is_empty();
+    let biome_btn_label = if has_biomes {
+        format!("Biomes: {trimmed_biomes}")
+    } else {
+        "Biomes: Any (Select...)".to_string()
+    };
+    let biome_btn = Button::new(
+        RichText::new(biome_btn_label)
+            .size(11.0)
+            .color(if has_biomes { t.accent_ink } else { t.ink }),
+    )
+    .fill(if has_biomes {
+        t.accent.gamma_multiply(0.22)
+    } else {
+        t.sunken
+    })
+    .stroke(t.hairline())
+    .corner_radius(CornerRadius::ZERO);
+    if ui
+        .add_enabled(
+            interactive,
+            biome_btn.min_size(vec2(ui.available_width().max(120.0), 24.0)),
+        )
+        .clicked()
+        && interactive
+    {
+        state.sandbox_biome_modal = true;
+    }
     ui.add_space(6.0);
 
     if state.selected_rule_id.is_none() {
@@ -585,7 +524,7 @@ pub fn render_right_preview_tab(
         ui.add_space(6.0);
     }
 
-    render_sandbox_preview(app, ui, t, state, def, source_values, interactive);
+    render_sandbox_preview(app, ui, t, state, def, source_values, false);
 }
 
 /// Polls and renders the visual `TilePicker` modal (Screenshot 14) for Auto-Rule output tiles/stamps.
@@ -686,4 +625,207 @@ pub fn render_auto_rule_tile_picker(
     if !close && picker_state.picker.is_open {
         state.auto_tile_picker = Some(picker_state);
     }
+}
+
+/// Resolves the active Biome [`lc_core::defs::EnumDef`] assigned on `def`
+/// (preferring `def.biome_enum_id` and falling back to legacy `def.biome_field_id`).
+pub(super) fn resolve_layer_biome_enum(
+    app: &ShellApp,
+    def: &LayerDef,
+) -> Option<lc_core::defs::EnumDef> {
+    def.biome_enum_id
+        .and_then(|eid| {
+            app.project
+                .defs
+                .enums
+                .iter()
+                .find(|ed| ed.id == eid)
+                .cloned()
+        })
+        .or_else(|| {
+            def.biome_field_id.and_then(|fid| {
+                app.project
+                    .defs
+                    .entities
+                    .iter()
+                    .flat_map(|e| e.fields.iter())
+                    .find(|f| f.id == fid)
+                    .and_then(|f| match &f.field_type {
+                        FieldType::Enum(eid) => {
+                            app.project.defs.enums.iter().find(|ed| ed.id == *eid)
+                        }
+                        _ => None,
+                    })
+                    .cloned()
+            })
+        })
+}
+
+/// Shared Fleiya-styled Biome Enum picker list displaying icons/color swatches for each value.
+pub(super) fn render_biome_enum_picker_list(
+    app: &ShellApp,
+    ui: &mut Ui,
+    t: &Tokens,
+    selected_values: &mut Vec<String>,
+    enum_def: &lc_core::defs::EnumDef,
+    case_insensitive: bool,
+    interactive: bool,
+) -> bool {
+    let mut changed = false;
+
+    if enum_def.values.is_empty() {
+        ui.label(
+            RichText::new(format!("Enum '{}' has no values yet.", enum_def.name))
+                .size(11.0)
+                .color(t.muted),
+        );
+        return false;
+    }
+
+    let is_selected = |vals: &[String], id: &str| -> bool {
+        if case_insensitive {
+            vals.iter().any(|v| v.eq_ignore_ascii_case(id))
+        } else {
+            vals.iter().any(|v| v == id)
+        }
+    };
+
+    egui::ScrollArea::vertical()
+        .id_salt(("biome_picker_scroll", enum_def.id))
+        .max_height(240.0)
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 4.0;
+            let row_w = ui.available_width().max(180.0);
+            for ev in &enum_def.values {
+                let selected = is_selected(selected_values, &ev.id);
+                let ec =
+                    Color32::from_rgba_unmultiplied(ev.color[0], ev.color[1], ev.color[2], 255);
+                let (row_rect, row_resp) =
+                    ui.allocate_exact_size(vec2(row_w, 28.0), Sense::click());
+                let hovered = row_resp.hovered();
+                let bg = if selected {
+                    t.accent.gamma_multiply(0.22)
+                } else if hovered {
+                    t.sunken
+                } else {
+                    t.panel
+                };
+                let border = if selected {
+                    Stroke::new(1.0, t.accent)
+                } else {
+                    t.hairline()
+                };
+                ui.painter().rect_filled(row_rect, CornerRadius::ZERO, bg);
+                ui.painter()
+                    .rect_stroke(row_rect, CornerRadius::ZERO, border, StrokeKind::Inside);
+
+                let icon_r = egui::Rect::from_min_size(
+                    egui::pos2(row_rect.min.x + 6.0, row_rect.center().y - 9.0),
+                    vec2(18.0, 18.0),
+                );
+                ui.painter()
+                    .rect_filled(icon_r, CornerRadius::ZERO, t.sunken);
+                draw_tile_ref_in_rect(app, ui.ctx(), ui.painter(), icon_r, ev.tile, ec);
+                ui.painter().rect_stroke(
+                    icon_r,
+                    CornerRadius::ZERO,
+                    t.hairline(),
+                    StrokeKind::Inside,
+                );
+
+                ui.painter().text(
+                    egui::pos2(icon_r.max.x + 8.0, row_rect.center().y),
+                    Align2::LEFT_CENTER,
+                    &ev.id,
+                    FontId::proportional(11.5),
+                    if selected { t.ink_strong } else { t.ink },
+                );
+
+                if selected {
+                    ui.painter().text(
+                        egui::pos2(row_rect.max.x - 10.0, row_rect.center().y),
+                        Align2::RIGHT_CENTER,
+                        "✓",
+                        FontId::proportional(12.0),
+                        t.accent_ink,
+                    );
+                }
+
+                if row_resp.clicked() && interactive {
+                    if selected {
+                        if case_insensitive {
+                            selected_values.retain(|v| !v.eq_ignore_ascii_case(&ev.id));
+                        } else {
+                            selected_values.retain(|v| v != &ev.id);
+                        }
+                    } else {
+                        selected_values.push(ev.id.clone());
+                    }
+                    changed = true;
+                }
+            }
+        });
+
+    if !selected_values.is_empty() {
+        ui.add_space(4.0);
+        if ui
+            .add_enabled(interactive, Button::new("Clear Selection"))
+            .clicked()
+            && interactive
+        {
+            selected_values.clear();
+            changed = true;
+        }
+    }
+
+    changed
+}
+
+/// Shared editor for a rule group's `biome_requirement_mode` and `required_biome_values`.
+pub(super) fn render_biome_conditions_editor(
+    app: &ShellApp,
+    ui: &mut Ui,
+    t: &Tokens,
+    group: &mut AutoLayerRuleGroup,
+    enum_def: &lc_core::defs::EnumDef,
+    interactive: bool,
+) -> bool {
+    let mut changed = false;
+    ui.horizontal(|ui| {
+        ui.label(RichText::new("Mode:").size(11.0).color(t.muted));
+        ui.spacing_mut().item_spacing.x = 4.0;
+        for (mode, label) in [
+            (BiomeRequirementMode::Require, "Require (any of)"),
+            (BiomeRequirementMode::Exclude, "Exclude (none of)"),
+        ] {
+            let active = group.biome_requirement_mode == mode;
+            let btn = Button::new(RichText::new(label).size(11.0).color(if active {
+                t.invert_fg
+            } else {
+                t.ink
+            }))
+            .fill(if active { t.accent } else { t.sunken })
+            .stroke(t.hairline())
+            .corner_radius(CornerRadius::ZERO);
+            if ui.add_enabled(interactive, btn).clicked() && interactive {
+                group.biome_requirement_mode = mode;
+                changed = true;
+            }
+        }
+    });
+    ui.add_space(6.0);
+
+    if render_biome_enum_picker_list(
+        app,
+        ui,
+        t,
+        &mut group.required_biome_values,
+        enum_def,
+        false,
+        interactive,
+    ) {
+        changed = true;
+    }
+
+    changed
 }

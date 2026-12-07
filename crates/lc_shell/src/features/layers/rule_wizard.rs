@@ -473,20 +473,10 @@ fn render_assistant_tileset_atlas(
                 return;
             };
 
+            let bound_ts = def.effective_tileset_ids();
             ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new(format!(
-                        "TILESET ATLAS: {} (Click tile to map active slot)",
-                        ts.name
-                    ))
-                    .size(11.0)
-                    .strong()
-                    .color(t.muted),
-                );
-
-                let bound_ts = def.effective_tileset_ids();
-                if bound_ts.len() > 1 {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if !bound_ts.is_empty() {
                         ComboBox::from_id_salt(("asst_atlas_tileset_combo", def.id))
                             .selected_text(&ts.name)
                             .width(150.0)
@@ -494,9 +484,12 @@ fn render_assistant_tileset_atlas(
                             .show_ui(ui, |ui| {
                                 for ts_id in &bound_ts {
                                     if let Some(opt_ts) = app.project.defs.tileset(*ts_id) {
-                                        if ui
-                                            .selectable_label(ts.id == opt_ts.id, &opt_ts.name)
-                                            .clicked()
+                                        let lbl = if Some(opt_ts.id) == def.primary_tileset_id() {
+                                            format!("{} (DEFAULT)", opt_ts.name)
+                                        } else {
+                                            opt_ts.name.clone()
+                                        };
+                                        if ui.selectable_label(ts.id == opt_ts.id, lbl).clicked()
                                             && interactive
                                         {
                                             state.active_auto_tileset_id = Some(opt_ts.id);
@@ -505,8 +498,23 @@ fn render_assistant_tileset_atlas(
                                     }
                                 }
                             });
+                    }
+
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(format!(
+                                    "TILESET ATLAS: {} (Click tile to map active slot)",
+                                    ts.name
+                                ))
+                                .size(11.0)
+                                .strong()
+                                .color(t.muted),
+                            )
+                            .truncate(),
+                        );
                     });
-                }
+                });
             });
             ui.add_space(6.0);
 
@@ -554,6 +562,8 @@ fn render_assistant_tileset_atlas(
                     );
                 }
             };
+            let overlay_opt =
+                (!mapped_tiles.is_empty()).then_some(&mut overlay as &mut TileOverlayCallback<'_>);
 
             state.assistant.atlas_canvas.suppress_pointer =
                 !interactive || egui::Popup::is_any_open(ui.ctx());
@@ -565,7 +575,7 @@ fn render_assistant_tileset_atlas(
                 page_bg.as_ref(),
                 &grid,
                 vec2(img_w as f32, img_h as f32),
-                Some(&mut overlay as &mut TileOverlayCallback<'_>),
+                overlay_opt,
                 None,
             );
 

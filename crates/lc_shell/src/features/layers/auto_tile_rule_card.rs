@@ -2,8 +2,8 @@
 //! concise mode/tile summary, eye toggle, and `⋮` menu). Rule properties live in the `Properties` panel.
 
 use egui::{
-    pos2, vec2, Button, Color32, CornerRadius, CursorIcon, Frame, Margin, Popup, Rect, Response,
-    RichText, Sense, Stroke, StrokeKind, TextureHandle, Ui,
+    pos2, vec2, Button, Color32, CornerRadius, CursorIcon, Frame, Margin, Rect, Response, RichText,
+    Sense, Stroke, StrokeKind, TextureHandle, Ui,
 };
 use lc_canvas::icons::Icon;
 use lc_canvas::theme::Tokens;
@@ -17,6 +17,7 @@ use super::auto_tile_groups_col::render_switch_pill;
 use super::rule_pattern_widget::draw_auto_tile_rect_composite;
 use super::state::{CenterAutoMode, LayerViewState};
 use crate::features::editor::shell_app::ShellApp;
+use crate::shared::ui::context_menu::{show_context_menu, MenuAnchor, MenuItem};
 use crate::shared::ui::drag_list::draw_drag_handle;
 use crate::shared::ui::tile_picker::TilePicker;
 
@@ -50,6 +51,7 @@ pub(crate) fn render_compact_rule_card(
     let mut draft = rule.clone();
     let mut changed = false;
     let can_edit = interactive && !group_locked;
+    let mut rule_ctx_resps: Vec<Response> = Vec::new();
 
     let card_resp = Frame::new()
         .fill(row_bg)
@@ -125,6 +127,7 @@ pub(crate) fn render_compact_rule_card(
                     } else if preview_resp.clicked() && interactive {
                         select_rule(state, grp.id, rule.id, group_locked);
                     }
+                    rule_ctx_resps.push(preview_resp);
 
                     // 4. Concise summary label (all detailed properties live in Properties panel)
                     let summary = format_rule_summary(rule);
@@ -152,6 +155,7 @@ pub(crate) fn render_compact_rule_card(
                     } else if summary_resp.clicked() && interactive {
                         select_rule(state, grp.id, rule.id, group_locked);
                     }
+                    rule_ctx_resps.push(summary_resp);
 
                     // 5. Right controls: Eye toggle + `⋮` context menu
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -182,6 +186,23 @@ pub(crate) fn render_compact_rule_card(
         app.execute_command(Box::new(UpdateAutoRuleCommand::with_stroke(
             def.id, grp.id, draft, stroke,
         )));
+    }
+
+    if can_edit {
+        for r in &rule_ctx_resps {
+            show_rule_context_menu(
+                app,
+                ui,
+                MenuAnchor::context_menu_with_id(
+                    r,
+                    ui.make_persistent_id(("rule_row_ctx_menu", def.id, grp.id, rule.id)),
+                ),
+                state,
+                def,
+                grp,
+                rule,
+            );
+        }
     }
 
     if card_resp.hovered() && !group_locked {
@@ -234,6 +255,17 @@ fn format_rule_summary(rule: &AutoLayerRuleDef) -> String {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RuleMenuAction {
+    EditPattern,
+    PickTile,
+    Copy,
+    Cut,
+    Paste,
+    Duplicate,
+    Delete,
+}
+
 #[allow(clippy::too_many_arguments)]
 fn render_rule_context_menu(
     app: &mut ShellApp,
@@ -258,103 +290,90 @@ fn render_rule_context_menu(
     if !can_edit {
         return;
     }
-    Popup::menu(&m).show(|ui| {
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 4.0;
-            if ui
-                .add_sized(
-                    [34.0, 24.0],
-                    Button::new(Icon::Copy.rich(ui.ctx(), 12.0, t.ink_strong))
-                        .fill(t.sunken)
-                        .corner_radius(CornerRadius::ZERO),
-                )
-                .on_hover_text("Copy rule")
-                .clicked()
-            {
-                state.copied_rule = Some(rule.clone());
-                ui.close();
-            }
-            if ui
-                .add_sized(
-                    [34.0, 24.0],
-                    Button::new(Icon::Clear.rich(ui.ctx(), 12.0, t.ink_strong))
-                        .fill(t.sunken)
-                        .corner_radius(CornerRadius::ZERO),
-                )
-                .on_hover_text("Cut rule")
-                .clicked()
-            {
-                state.copied_rule = Some(rule.clone());
-                app.execute_command(Box::new(RemoveAutoRuleCommand::new(
-                    def.id, grp.id, rule.id,
-                )));
-                ui.close();
-            }
-            let has_clip = state.copied_rule.is_some();
-            if ui
-                .add_enabled(
-                    has_clip,
-                    Button::new(Icon::Paste.rich(
-                        ui.ctx(),
-                        12.0,
-                        if has_clip { t.ink_strong } else { t.faint },
-                    ))
-                    .fill(t.sunken)
-                    .corner_radius(CornerRadius::ZERO)
-                    .min_size(vec2(34.0, 24.0)),
-                )
-                .on_hover_text("Paste rule")
-                .clicked()
-            {
-                if let Some(mut pasted) = state.copied_rule.clone() {
-                    pasted.id = next_rule_id(def);
-                    app.execute_command(Box::new(AddAutoRuleCommand::new(def.id, grp.id, pasted)));
-                }
-                ui.close();
-            }
-            if ui
-                .add_sized(
-                    [34.0, 24.0],
-                    Button::new(RichText::new("x2").size(11.0).strong().color(t.ink_strong))
-                        .fill(t.sunken)
-                        .corner_radius(CornerRadius::ZERO),
-                )
-                .on_hover_text("Duplicate rule")
-                .clicked()
-            {
-                let mut dup = rule.clone();
-                dup.id = next_rule_id(def);
-                app.execute_command(Box::new(AddAutoRuleCommand::new(def.id, grp.id, dup)));
-                ui.close();
-            }
-            if ui
-                .add_sized(
-                    [34.0, 24.0],
-                    Button::new(Icon::Delete.rich(ui.ctx(), 12.0, t.bad))
-                        .fill(t.sunken)
-                        .corner_radius(CornerRadius::ZERO),
-                )
-                .on_hover_text("Delete rule")
-                .clicked()
-            {
-                app.execute_command(Box::new(RemoveAutoRuleCommand::new(
-                    def.id, grp.id, rule.id,
-                )));
-                ui.close();
-            }
-        });
-        ui.separator();
-        if ui.button("Edit Rule Pattern").clicked() {
+    show_rule_context_menu(app, ui, MenuAnchor::button(&m), state, def, grp, rule);
+}
+
+fn show_rule_context_menu(
+    app: &mut ShellApp,
+    ui: &mut Ui,
+    anchor: MenuAnchor<'_>,
+    state: &mut LayerViewState,
+    def: &LayerDef,
+    grp: &AutoLayerRuleGroup,
+    rule: &AutoLayerRuleDef,
+) {
+    let mut items = vec![
+        MenuItem::action(
+            RuleMenuAction::EditPattern,
+            "Edit Rule Pattern",
+            Icon::Pencil,
+        ),
+        MenuItem::action(
+            RuleMenuAction::PickTile,
+            "Pick Output Tile...",
+            Icon::Tileset,
+        ),
+        MenuItem::separator(),
+        MenuItem::action(RuleMenuAction::Copy, "Copy Rule", Icon::Copy),
+        MenuItem::action(RuleMenuAction::Cut, "Cut Rule", Icon::Clear),
+    ];
+    if state.copied_rule.is_some() {
+        items.push(MenuItem::action(
+            RuleMenuAction::Paste,
+            "Paste Rule",
+            Icon::Paste,
+        ));
+    }
+    items.push(MenuItem::action(
+        RuleMenuAction::Duplicate,
+        "Duplicate Rule",
+        Icon::Duplicate,
+    ));
+    items.push(MenuItem::separator());
+    items.push(MenuItem::destructive(
+        RuleMenuAction::Delete,
+        "Delete Rule",
+        Icon::Delete,
+    ));
+
+    let Some(action) = show_context_menu(ui, anchor, &items) else {
+        return;
+    };
+    match action {
+        RuleMenuAction::EditPattern => {
             state.selected_group_id = Some(grp.id);
             state.selected_rule_id = Some(rule.id);
             state.center_auto_mode = CenterAutoMode::RuleEditor;
-            ui.close();
         }
-        if ui.button("Pick Output Tile...").clicked() {
+        RuleMenuAction::PickTile => {
             open_rule_tile_picker(app, state, def, grp.id, rule.id);
-            ui.close();
         }
-    });
+        RuleMenuAction::Copy => {
+            state.copied_rule = Some(rule.clone());
+        }
+        RuleMenuAction::Cut => {
+            state.copied_rule = Some(rule.clone());
+            app.execute_command(Box::new(RemoveAutoRuleCommand::new(
+                def.id, grp.id, rule.id,
+            )));
+        }
+        RuleMenuAction::Paste => {
+            if let Some(mut pasted) = state.copied_rule.clone() {
+                pasted.id = next_rule_id(def);
+                app.execute_command(Box::new(AddAutoRuleCommand::new(def.id, grp.id, pasted)));
+            }
+        }
+        RuleMenuAction::Duplicate => {
+            let mut dup = rule.clone();
+            dup.id = next_rule_id(def);
+            app.execute_command(Box::new(AddAutoRuleCommand::new(def.id, grp.id, dup)));
+        }
+        RuleMenuAction::Delete => {
+            app.execute_command(Box::new(RemoveAutoRuleCommand::new(
+                def.id, grp.id, rule.id,
+            )));
+        }
+    }
 }
 
 #[allow(clippy::too_many_arguments)]

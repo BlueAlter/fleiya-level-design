@@ -123,10 +123,24 @@ pub fn paint_canvas_layers(
         }
     }
 
-    // 7. Dimming & Overlay callbacks
+    // 7. Dimming & Overlay callbacks (viewport-culled to visible cells only)
     if (dim.is_some() || overlay.is_some()) && grid.cols > 0 && grid.rows > 0 {
-        for c in 0..grid.cols {
-            for r in 0..grid.rows {
+        let page_tl = state.view.screen_to_page(viewport_rect.min);
+        let page_br = state.view.screen_to_page(viewport_rect.max);
+        let stride_x = (grid.tile_w + grid.spacing).max(1) as f32;
+        let stride_y = (grid.tile_h + grid.spacing).max(1) as f32;
+        let pad = grid.padding as f32;
+        let c0 =
+            (((page_tl.x - pad) / stride_x).floor() as i64).clamp(0, grid.cols as i64 - 1) as u32;
+        let c1 =
+            (((page_br.x - pad) / stride_x).floor() as i64).clamp(0, grid.cols as i64 - 1) as u32;
+        let r0 =
+            (((page_tl.y - pad) / stride_y).floor() as i64).clamp(0, grid.rows as i64 - 1) as u32;
+        let r1 =
+            (((page_br.y - pad) / stride_y).floor() as i64).clamp(0, grid.rows as i64 - 1) as u32;
+
+        for c in c0..=c1 {
+            for r in r0..=r1 {
                 let cell_page = grid.cell_rect(c, r);
                 let cell_screen = state.view.page_to_screen_rect(cell_page);
                 if !cell_screen.intersects(viewport_rect) {

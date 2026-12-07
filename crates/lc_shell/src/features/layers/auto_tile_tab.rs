@@ -1,7 +1,9 @@
 //! `AUTO TILE` tab coordinator with strict uninteractable guard + 3-zone LDtk workbench
 //! (`Left RULES` + `Center [Rule Editor | Auto-Layer Rules Assistant]` + `Right LIVE SANDBOX PREVIEW`).
 
-use egui::{vec2, Color32, CornerRadius, Frame, Id, Margin, RichText, Sense, TextureHandle, Ui};
+use egui::{
+    vec2, Button, Color32, CornerRadius, Frame, Id, Margin, RichText, Sense, TextureHandle, Ui,
+};
 use lc_canvas::theme::Tokens;
 use lc_core::auto_rules::{BiomeRequirementMode, IntGridValueGroupDef};
 use lc_core::defs::{IntGridValueDef, LayerDef, TilesetDef};
@@ -151,7 +153,8 @@ pub fn render_auto_tile_tab(
     let any_group_modal = state.group_color_modal.is_some()
         || state.group_oob_modal.is_some()
         || state.group_biome_modal.is_some()
-        || state.group_remap_modal.is_some();
+        || state.group_remap_modal.is_some()
+        || state.sandbox_biome_modal;
     let modal_open = ctx.interactive && any_group_modal;
     let center_enabled = ctx.interactive && !wizard_open && !modal_open;
     ui.add_enabled_ui(center_enabled, |ui| {
@@ -419,69 +422,138 @@ fn render_group_context_modals(
         return;
     }
 
-    // 3. Assign Biome Enum Modal
+    // 3. Assign Biome Enum Modal (Fleiya style)
     if let Some(gid) = state.group_biome_modal {
         if let Some(grp) = def.rule_group(gid).cloned() {
-            let mut open = true;
-            egui::Window::new(format!("BIOME ENUM — {}", grp.name))
-                .id(Id::new("group_biome_modal_win"))
-                .order(egui::Order::Foreground)
-                .open(&mut open)
-                .collapsible(false)
-                .resizable(false)
-                .pivot(egui::Align2::CENTER_CENTER)
-                .default_pos(screen_rect.center())
-                .show(ui.ctx(), |ui| {
-                    let mut upd = grp.clone();
-                    let mut changed = false;
-                    let mut buf = upd.required_biome_values.join(", ");
-                    ui.label(
-                        RichText::new("Required Biome Values (comma-separated):")
+            let biome_enum = super::auto_tile_modifiers::resolve_layer_biome_enum(app, def);
+            let mut upd = grp.clone();
+            let mut changed = false;
+            let closed = show_fleiya_biome_modal(
+                ui,
+                t,
+                screen_rect,
+                Id::new("group_biome_modal_win"),
+                &format!("BIOME CONDITIONS — {}", grp.name),
+                |ui| {
+                    if let Some(enum_def) = biome_enum.as_ref() {
+                        ui.label(
+                            RichText::new(format!("Biome Enum: {}", enum_def.name))
+                                .size(11.0)
+                                .strong()
+                                .color(t.ink_strong),
+                        );
+                        ui.add_space(6.0);
+                        if super::auto_tile_modifiers::render_biome_conditions_editor(
+                            app, ui, t, &mut upd, enum_def, true,
+                        ) {
+                            changed = true;
+                        }
+                    } else {
+                        ui.label(
+                            RichText::new(
+                                "No Biome Enum assigned in LAYERS DEF. Enter biome tags (comma-separated):",
+                            )
                             .size(11.0)
                             .color(t.muted),
-                    );
-                    if ui.text_edit_singleline(&mut buf).changed() {
-                        upd.required_biome_values = buf
-                            .split(',')
-                            .map(|s| s.trim().to_string())
-                            .filter(|s| !s.is_empty())
-                            .collect();
-                        changed = true;
+                        );
+                        ui.add_space(6.0);
+                        let mut buf = upd.required_biome_values.join(", ");
+                        if ui.text_edit_singleline(&mut buf).changed() {
+                            upd.required_biome_values = buf
+                                .split(',')
+                                .map(|s| s.trim().to_string())
+                                .filter(|s| !s.is_empty())
+                                .collect();
+                            changed = true;
+                        }
+                        ui.add_space(6.0);
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 4.0;
+                            for (mode, label) in [
+                                (BiomeRequirementMode::Require, "Require (any of)"),
+                                (BiomeRequirementMode::Exclude, "Exclude (none of)"),
+                            ] {
+                                let active = upd.biome_requirement_mode == mode;
+                                let btn =
+                                    Button::new(RichText::new(label).size(11.0).color(if active {
+                                        t.invert_fg
+                                    } else {
+                                        t.ink
+                                    }))
+                                    .fill(if active { t.accent } else { t.sunken })
+                                    .stroke(t.hairline())
+                                    .corner_radius(CornerRadius::ZERO);
+                                if ui.add(btn).clicked() {
+                                    upd.biome_requirement_mode = mode;
+                                    changed = true;
+                                }
+                            }
+                        });
                     }
-                    ui.horizontal(|ui| {
-                        if ui
-                            .selectable_label(
-                                upd.biome_requirement_mode == BiomeRequirementMode::Require,
-                                "Require",
-                            )
-                            .clicked()
-                        {
-                            upd.biome_requirement_mode = BiomeRequirementMode::Require;
-                            changed = true;
-                        }
-                        if ui
-                            .selectable_label(
-                                upd.biome_requirement_mode == BiomeRequirementMode::Exclude,
-                                "Exclude",
-                            )
-                            .clicked()
-                        {
-                            upd.biome_requirement_mode = BiomeRequirementMode::Exclude;
-                            changed = true;
-                        }
-                    });
                     if changed {
                         app.execute_command(Box::new(UpdateAutoRuleGroupCommand::new(def.id, upd)));
                     }
-                    if ui.button("Done").clicked() {
-                        state.group_biome_modal = None;
-                    }
-                });
-            if !open || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                },
+            );
+            if closed {
                 state.group_biome_modal = None;
             }
         } else {
             state.group_biome_modal = None;
+        }
+        return;
+    }
+
+    // 3b. Preview Sandbox Biome Simulator Modal (shares Fleiya style)
+    if state.sandbox_biome_modal {
+        let biome_enum = super::auto_tile_modifiers::resolve_layer_biome_enum(app, def);
+        let closed = show_fleiya_biome_modal(
+            ui,
+            t,
+            screen_rect,
+            Id::new("sandbox_biome_modal_win"),
+            "PREVIEW BIOMES",
+            |ui| {
+                if let Some(enum_def) = biome_enum.as_ref() {
+                    ui.label(
+                        RichText::new(format!("Simulate active biomes ({}):", enum_def.name))
+                            .size(11.0)
+                            .strong()
+                            .color(t.ink_strong),
+                    );
+                    ui.add_space(6.0);
+                    let mut active_biomes: Vec<String> = state
+                        .sandbox_biomes_text
+                        .split(',')
+                        .map(|s| s.trim().to_string())
+                        .filter(|s| !s.is_empty())
+                        .collect();
+                    if super::auto_tile_modifiers::render_biome_enum_picker_list(
+                        app,
+                        ui,
+                        t,
+                        &mut active_biomes,
+                        enum_def,
+                        true,
+                        true,
+                    ) {
+                        state.sandbox_biomes_text = active_biomes.join(", ");
+                    }
+                } else {
+                    ui.label(
+                        RichText::new(
+                            "No Biome Enum assigned in LAYERS DEF. Enter simulated biome tags (comma-separated):",
+                        )
+                        .size(11.0)
+                        .color(t.muted),
+                    );
+                    ui.add_space(6.0);
+                    ui.text_edit_singleline(&mut state.sandbox_biomes_text);
+                }
+            },
+        );
+        if closed {
+            state.sandbox_biome_modal = false;
         }
         return;
     }
@@ -543,6 +615,64 @@ fn render_group_context_modals(
             state.group_remap_modal = None;
         }
     }
+}
+
+/// Renders a Fleiya-styled centered dialog with dim backdrop and dark zero-radius window frame.
+fn show_fleiya_biome_modal(
+    ui: &Ui,
+    t: &Tokens,
+    screen_rect: egui::Rect,
+    id: Id,
+    title: &str,
+    body: impl FnOnce(&mut Ui),
+) -> bool {
+    egui::Area::new(id.with("backdrop"))
+        .order(egui::Order::Middle)
+        .fixed_pos(screen_rect.min)
+        .show(ui.ctx(), |ui| {
+            let (_, bg_resp) = ui.allocate_exact_size(screen_rect.size(), Sense::click_and_drag());
+            ui.painter().rect_filled(
+                bg_resp.rect,
+                CornerRadius::ZERO,
+                Color32::from_black_alpha(150),
+            );
+        });
+
+    let mut open = true;
+    let mut done_clicked = false;
+    egui::Window::new(RichText::new(title).size(11.5).strong().color(t.ink_strong))
+        .id(id)
+        .order(egui::Order::Foreground)
+        .open(&mut open)
+        .collapsible(false)
+        .resizable(false)
+        .min_width(300.0)
+        .max_width(360.0)
+        .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0))
+        .frame(
+            Frame::window(ui.style())
+                .fill(t.panel)
+                .stroke(t.outline())
+                .corner_radius(CornerRadius::ZERO)
+                .inner_margin(Margin::same(12)),
+        )
+        .show(ui.ctx(), |ui| {
+            body(ui);
+            ui.add_space(10.0);
+            ui.separator();
+            ui.add_space(6.0);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let done_btn =
+                    Button::new(RichText::new("Done").size(11.0).strong().color(t.invert_fg))
+                        .fill(t.accent)
+                        .corner_radius(CornerRadius::ZERO);
+                if ui.add_sized([76.0, 24.0], done_btn).clicked() {
+                    done_clicked = true;
+                }
+            });
+        });
+
+    done_clicked || !open || ui.input(|i| i.key_pressed(egui::Key::Escape))
 }
 
 fn render_group_icon_picker(

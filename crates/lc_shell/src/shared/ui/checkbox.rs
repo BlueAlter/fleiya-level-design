@@ -1,11 +1,11 @@
 //! Standardized square-cornered theme-aware checkbox (`CornerRadius::ZERO`).
 
 use egui::{
-    vec2, Align, CornerRadius, CursorIcon, Layout, Pos2, Response, RichText, Sense, Stroke,
-    StrokeKind, Ui,
+    vec2, Align, Color32, CornerRadius, CursorIcon, Layout, Pos2, Response, RichText, Sense,
+    Stroke, StrokeKind, Ui,
 };
 use lc_canvas::icons::{paint_icon, Icon};
-use lc_canvas::theme::Tokens;
+use lc_canvas::theme::{self, Tokens};
 
 use super::workspace_metrics::CONTROL_HEIGHT_FORM;
 
@@ -22,6 +22,8 @@ pub fn styled_checkbox(ui: &mut Ui, t: &Tokens, checked: &mut bool, label: &str)
         .horizontal(|ui| {
             ui.set_min_height(CONTROL_HEIGHT_FORM);
             ui.spacing_mut().item_spacing.x = 8.0;
+            let enabled = ui.is_enabled();
+            let label_col = if enabled { t.ink } else { t.muted };
             let resp = ui.allocate_ui_with_layout(
                 vec2(CHECKBOX_BOX_SIZE, CONTROL_HEIGHT_FORM),
                 Layout::left_to_right(Align::Center),
@@ -29,10 +31,13 @@ pub fn styled_checkbox(ui: &mut Ui, t: &Tokens, checked: &mut bool, label: &str)
             );
             let mut combined = resp.inner;
             if !label.is_empty() {
-                let lbl_resp = ui
-                    .add(egui::Label::new(RichText::new(label).color(t.ink)).sense(Sense::click()))
-                    .on_hover_cursor(CursorIcon::PointingHand);
-                if lbl_resp.clicked() && !combined.clicked() {
+                let mut lbl_resp = ui.add(
+                    egui::Label::new(RichText::new(label).color(label_col)).sense(Sense::click()),
+                );
+                if enabled {
+                    lbl_resp = lbl_resp.on_hover_cursor(CursorIcon::PointingHand);
+                }
+                if enabled && lbl_resp.clicked() && !combined.clicked() {
                     *checked = !*checked;
                     combined.mark_changed();
                 }
@@ -54,30 +59,65 @@ pub fn styled_checkbox_square(ui: &mut Ui, t: &Tokens, checked: &mut bool) -> Re
     .inner
 }
 
+fn blend_color(a: Color32, b: Color32, factor: f32) -> Color32 {
+    let f = factor.clamp(0.0, 1.0);
+    let inv = 1.0 - f;
+    Color32::from_rgba_unmultiplied(
+        (a.r() as f32 * inv + b.r() as f32 * f).round() as u8,
+        (a.g() as f32 * inv + b.g() as f32 * f).round() as u8,
+        (a.b() as f32 * inv + b.b() as f32 * f).round() as u8,
+        255,
+    )
+}
+
+fn checkbox_colors(
+    t: &Tokens,
+    checked: bool,
+    hovered_or_focused: bool,
+    enabled: bool,
+) -> (Color32, Color32, Color32) {
+    if !enabled {
+        return if checked {
+            (t.faint, t.faint, t.invert_fg)
+        } else {
+            (theme::tint(t.ink, 0.03), t.line_strong, t.invert_fg)
+        };
+    }
+
+    if checked {
+        let border = if hovered_or_focused {
+            t.accent_ink
+        } else {
+            t.accent
+        };
+        (t.accent, border, t.invert_fg)
+    } else if hovered_or_focused {
+        (theme::tint(t.accent, 0.16), t.accent, t.invert_fg)
+    } else {
+        // Subtle ink tint + strong neutral outline so unchecked boxes never vanish into
+        // `t.bg`, `t.panel`, or `t.sunken` cards before hover.
+        let fill = theme::tint(t.ink, if t.dark { 0.08 } else { 0.06 });
+        let border = blend_color(t.line_strong, t.faint, 0.65);
+        (fill, border, t.invert_fg)
+    }
+}
+
 fn paint_checkbox_box(ui: &mut Ui, t: &Tokens, checked: &mut bool) -> Response {
+    let enabled = ui.is_enabled();
     let (rect, mut resp) =
         ui.allocate_exact_size(vec2(CHECKBOX_BOX_SIZE, CHECKBOX_BOX_SIZE), Sense::click());
-    resp = resp.on_hover_cursor(CursorIcon::PointingHand);
-    if resp.clicked() {
-        *checked = !*checked;
-        resp.mark_changed();
+    if enabled {
+        resp = resp.on_hover_cursor(CursorIcon::PointingHand);
+        if resp.clicked() {
+            *checked = !*checked;
+            resp.mark_changed();
+        }
     }
 
     if ui.is_rect_visible(rect) {
-        let fill = if *checked {
-            t.accent
-        } else if resp.hovered() {
-            t.panel
-        } else {
-            t.sunken
-        };
-        let border_col = if *checked {
-            t.accent
-        } else if resp.hovered() || resp.has_focus() {
-            t.line_strong
-        } else {
-            t.line
-        };
+        let hovered_or_focused = enabled && (resp.hovered() || resp.has_focus());
+        let (fill, border_col, check_col) =
+            checkbox_colors(t, *checked, hovered_or_focused, enabled);
         let p = ui.painter();
         p.rect_filled(rect, CornerRadius::ZERO, fill);
         p.rect_stroke(
@@ -92,7 +132,7 @@ fn paint_checkbox_box(ui: &mut Ui, t: &Tokens, checked: &mut bool) -> Response {
                 Pos2::new(rect.center().x, rect.center().y),
                 Icon::Check,
                 12.0,
-                t.invert_fg,
+                check_col,
             );
         }
     }
@@ -165,5 +205,36 @@ mod tests {
             out.textures_delta.clear();
         }
         assert!(val, "clicking styled_checkbox must toggle value to true");
+    }
+
+    #[test]
+    fn normal_unchecked_checkbox_contrasts_with_all_surfaces() {
+        for tokens in [
+            Tokens::DARK,
+            Tokens::LIGHT,
+            Tokens::PRO_DARK,
+            Tokens::SOLARIZED_DARK,
+            Tokens::NORD_LIGHT,
+            Tokens::EVERFOREST_DARK,
+            Tokens::SOFT_DARK,
+        ] {
+            let (fill, border, _) = checkbox_colors(&tokens, false, false, true);
+            assert!(
+                fill.a() > 0 && fill != tokens.sunken && fill != tokens.bg && fill != tokens.panel,
+                "unchecked normal fill must not match container tokens"
+            );
+            for bg in [tokens.bg, tokens.panel, tokens.sunken] {
+                let dr = (border.r() as i32 - bg.r() as i32).abs();
+                let dg = (border.g() as i32 - bg.g() as i32).abs();
+                let db = (border.b() as i32 - bg.b() as i32).abs();
+                assert!(
+                    dr + dg + db >= 30,
+                    "border {:?} lacks contrast against background {:?} (delta={})",
+                    border,
+                    bg,
+                    dr + dg + db
+                );
+            }
+        }
     }
 }

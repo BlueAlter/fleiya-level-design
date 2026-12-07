@@ -14,6 +14,7 @@ use lc_core::auto_rules::{
 use lc_core::auto_rules_eval::evaluate_auto_rules;
 use lc_core::defs::{IntGridValueDef, LayerDef, TilesetDef, TilesetRect};
 use lc_core::id::AutoRuleId;
+use lc_core::layer::TileRef;
 use lc_ui_api::AssetService;
 
 use super::state::LayerViewState;
@@ -376,6 +377,36 @@ pub fn draw_auto_tile_rect_composite(
             }
         }
     }
+}
+
+/// Renders an enum/biome `TileRef` into `rect`, falling back to `fallback_col` if unloaded/absent.
+pub fn draw_tile_ref_in_rect(
+    app: &ShellApp,
+    ctx: &egui::Context,
+    painter: &egui::Painter,
+    rect: Rect,
+    tile_ref: Option<TileRef>,
+    fallback_col: Color32,
+) -> bool {
+    if let Some(tr) = tile_ref {
+        if let Some(ts) = app.project.defs.tileset(tr.tileset_id) {
+            if let Ok(tex) = app.assets.load_texture(ctx, &ts.path) {
+                draw_tile_in_rect(
+                    painter,
+                    rect,
+                    Some(ts),
+                    Some(&tex),
+                    tr.tile_id,
+                    tr.flip_x,
+                    tr.flip_y,
+                    Color32::WHITE,
+                );
+                return true;
+            }
+        }
+    }
+    painter.rect_filled(rect, CornerRadius::ZERO, fallback_col);
+    false
 }
 
 /// Renders an IntGrid value's icon tile (`TilesetRect`) into `rect`, falling back to solid color.

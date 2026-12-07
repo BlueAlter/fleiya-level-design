@@ -1,8 +1,8 @@
 //! Left `RULES` column (`278px`) for `AUTO TILE` matching LDtk Screenshots 9, 10, & Assistant #1.
 
 use egui::{
-    pos2, vec2, Button, Color32, CornerRadius, CursorIcon, FontId, Frame, Margin, Popup, Rect,
-    Response, RichText, ScrollArea, Sense, Stroke, TextureHandle, Ui,
+    pos2, vec2, Align2, Button, Color32, CornerRadius, CursorIcon, FontId, Frame, Margin, Popup,
+    Rect, Response, RichText, ScrollArea, Sense, Stroke, TextureHandle, Ui,
 };
 use lc_canvas::icons::Icon;
 use lc_canvas::theme::Tokens;
@@ -18,7 +18,7 @@ use lc_feature_layers::{
 use super::auto_tile_rule_card::render_compact_rule_card;
 use super::group_context_menu::show_group_context_menu;
 use super::rule_pattern_widget::{
-    condition_color_and_label, draw_tile_in_rect, draw_tileset_rect_in_rect,
+    condition_color_and_label, draw_tile_in_rect, draw_tile_ref_in_rect, draw_tileset_rect_in_rect,
 };
 use super::state::{CenterAutoMode, LayerViewState, RulesAssistantState};
 use crate::features::editor::shell_app::ShellApp;
@@ -336,7 +336,7 @@ fn render_colored_group_block(
             ui.spacing_mut().item_spacing.y = 6.0;
 
             // Row 1: Collapse + color/icon swatch + group name + menu + eye (drag handle is rendered left-center on rail)
-            let row1_resp = ui.allocate_ui_with_layout(
+            ui.allocate_ui_with_layout(
                 vec2(inner_w, 24.0),
                 egui::Layout::left_to_right(egui::Align::Center),
                 |ui| {
@@ -349,7 +349,7 @@ fn render_colored_group_block(
                     };
                     if ui
                         .add_sized(
-                            [16.0, 18.0],
+                            [18.0, 20.0],
                             Button::new(collapse_icon.rich(ui.ctx(), 11.0, t.ink_strong))
                                 .frame(false),
                         )
@@ -368,7 +368,14 @@ fn render_colored_group_block(
                         }
                     }
 
-                    let (thumb_r, _) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::hover());
+                    let biome_enum = super::auto_tile_modifiers::resolve_layer_biome_enum(app, def);
+                    let biome_val = biome_enum.as_ref().and_then(|ed| {
+                        grp.required_biome_values.iter().find_map(|req| {
+                            ed.values.iter().find(|v| v.id.eq_ignore_ascii_case(req))
+                        })
+                    });
+
+                    let (thumb_r, _) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::hover());
                     if let Some(icon_rect) = grp.icon {
                         draw_tileset_rect_in_rect(
                             app,
@@ -378,6 +385,29 @@ fn render_colored_group_block(
                             Some(icon_rect),
                             grp_col,
                         );
+                    } else if let Some(bv) = biome_val {
+                        let bcol = Color32::from_rgba_unmultiplied(
+                            bv.color[0],
+                            bv.color[1],
+                            bv.color[2],
+                            255,
+                        );
+                        if !draw_tile_ref_in_rect(
+                            app,
+                            ui.ctx(),
+                            ui.painter(),
+                            thumb_r,
+                            bv.tile,
+                            bcol,
+                        ) {
+                            ui.painter().text(
+                                thumb_r.center(),
+                                Align2::CENTER_CENTER,
+                                bv.id.chars().next().unwrap_or('B').to_string(),
+                                FontId::proportional(11.0),
+                                Color32::WHITE,
+                            );
+                        }
                     } else if let Some(tid) = grp
                         .rules
                         .first()
@@ -405,7 +435,7 @@ fn render_colored_group_block(
                         );
                     }
 
-                    let name_w = (ui.available_width() - 48.0).max(32.0);
+                    let name_w = (ui.available_width() - 52.0).max(32.0);
                     if state.renaming_group_id == Some(grp.id) && interactive {
                         let edit_resp = ui
                             .allocate_ui(vec2(name_w, 22.0), |ui| {
@@ -435,16 +465,21 @@ fn render_colored_group_block(
                     } else {
                         let name_resp = ui
                             .allocate_ui(vec2(name_w, 22.0), |ui| {
-                                ui.add(
-                                    egui::Label::new(
-                                        RichText::new(&grp.name)
-                                            .size(12.0)
-                                            .strong()
-                                            .color(if grp.active { t.ink_strong } else { t.muted }),
-                                    )
-                                    .truncate()
-                                    .sense(Sense::click()),
+                                ui.with_layout(
+                                    egui::Layout::left_to_right(egui::Align::Center),
+                                    |ui| {
+                                        ui.add(
+                                            egui::Label::new(
+                                                RichText::new(&grp.name).size(12.0).strong().color(
+                                                    if grp.active { t.ink_strong } else { t.muted },
+                                                ),
+                                            )
+                                            .truncate()
+                                            .sense(Sense::click()),
+                                        )
+                                    },
                                 )
+                                .inner
                             })
                             .inner;
                         if name_resp.double_clicked() && interactive {
@@ -459,6 +494,7 @@ fn render_colored_group_block(
                                 state.collapsed_rule_groups.insert(grp.id);
                             }
                         }
+                        header_ctx_resp = Some(name_resp);
                     }
 
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -489,11 +525,6 @@ fn render_colored_group_block(
                     });
                 },
             );
-            header_ctx_resp = Some(ui.interact(
-                row1_resp.response.rect,
-                ui.make_persistent_id(("grp_header_ctx", def.id, grp.id)),
-                Sense::click(),
-            ));
 
             // Row 2: Nested Fleiya Array section (matching custom_data_item.rs)
             if !is_collapsed {

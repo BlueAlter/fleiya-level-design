@@ -1112,7 +1112,7 @@ fn visuals(t: &Tokens) -> Visuals {
 
     for (w, fill, stroke, fg) in [
         (&mut v.widgets.noninteractive, t.bg, t.line, t.muted),
-        (&mut v.widgets.inactive, t.bg, t.line, t.ink),
+        (&mut v.widgets.inactive, t.panel, t.line_strong, t.ink),
         (
             &mut v.widgets.hovered,
             t.sunken,
