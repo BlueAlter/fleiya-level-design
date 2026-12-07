@@ -4,8 +4,8 @@
 //! arbitrary string data (such as JSON, XML, numbers or text) for a specific tile.
 
 use egui::{
-    vec2, Area, Color32, Context, CornerRadius, FontId, Frame, Id, Key, Margin, Order, Pos2,
-    RichText, Sense, Stroke, Ui,
+    vec2, Area, Color32, Context, CornerRadius, FontId, Frame, Id, Key, Margin, Order, RichText,
+    Sense, Ui,
 };
 use lc_canvas::theme::Tokens;
 use lc_core::id::TilesetDefId;
@@ -134,46 +134,11 @@ where
         .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0))
         .show(ctx, |ui| {
             ui.set_width(modal_width);
-            ui.set_height(modal_height);
-
-            let window_frame = Frame::new()
-                .fill(t.panel)
-                .stroke(Stroke::new(1.0, t.line_strong))
-                .corner_radius(CornerRadius::ZERO)
-                .inner_margin(Margin::same(0));
-
-            window_frame.show(ui, |ui| {
-                ui.set_width(modal_width);
-                ui.vertical(|ui| {
-                    // Header bar spanning the exact full width of the window
-                    let header_h = 42.0;
-                    let (header_rect, _) =
-                        ui.allocate_exact_size(vec2(modal_width, header_h), Sense::hover());
-                    ui.painter()
-                        .rect_filled(header_rect, CornerRadius::ZERO, t.sunken);
-                    ui.painter().hline(
-                        header_rect.x_range(),
-                        header_rect.max.y,
-                        Stroke::new(1.0, t.line),
-                    );
-
-                    let title_pos = Pos2::new(header_rect.min.x + 16.0, header_rect.center().y);
-                    let title = state
-                        .title_override
-                        .clone()
-                        .unwrap_or_else(|| format!("TILE {} CUSTOM DATA", state.tile_id));
-                    ui.painter().text(
-                        title_pos,
-                        egui::Align2::LEFT_CENTER,
-                        title,
-                        FontId::proportional(13.0),
-                        t.ink_strong,
-                    );
-
-                    // Body contents
-                    Frame::new()
-                        .inner_margin(Margin::same(16))
-                        .show(ui, |ui| {
+            let title = state
+                .title_override
+                .clone()
+                .unwrap_or_else(|| format!("TILE {} CUSTOM DATA", state.tile_id));
+            crate::shared::ui::modal::dialog_shell(ui, t, modal_width, &title, |ui| {
                             // Top info callout banner (rectangular)
                             info_banner(
                                 ui,
@@ -265,6 +230,16 @@ where
                             ui.horizontal(|ui| {
                                 let has_data = !state.original_text.is_empty()
                                     || !state.text_buffer.is_empty();
+                                ui.spacing_mut().item_spacing.x =
+                                    crate::shared::ui::modal::DIALOG_BUTTON_GAP;
+                                let count = if has_data { 3 } else { 2 };
+                                let widths = crate::shared::ui::modal::button_widths(
+                                    ui.available_width(),
+                                    count,
+                                    crate::shared::ui::modal::DIALOG_BUTTON_GAP,
+                                );
+                                let mut width_index = 0;
+
                                 if has_data {
                                     let del_btn = egui::Button::new(
                                         RichText::new("Delete")
@@ -272,58 +247,48 @@ where
                                             .color(Color32::WHITE),
                                     )
                                     .fill(Color32::from_rgb(220, 38, 38))
-                                    .corner_radius(CornerRadius::ZERO)
-                                    .min_size(vec2(64.0, 26.0));
+                                    .corner_radius(CornerRadius::ZERO);
 
                                     if ui
-                                        .add(del_btn)
+                                        .add_sized([widths[width_index], 26.0], del_btn)
                                         .on_hover_text("Delete custom data for this tile")
                                         .clicked()
                                     {
                                         state.text_buffer.clear();
                                         outcome = Some(CustomDataOutcome::Delete);
                                     }
+                                    width_index += 1;
                                 }
 
-                                ui.with_layout(
-                                    egui::Layout::right_to_left(egui::Align::Center),
-                                    |ui| {
-                                        let save_btn = egui::Button::new(
-                                            RichText::new("Save")
-                                                .size(11.5)
-                                                .strong()
-                                                .color(t.invert_fg),
-                                        )
-                                        .fill(t.accent)
-                                        .corner_radius(CornerRadius::ZERO)
-                                        .min_size(vec2(76.0, 26.0));
-
-                                        if ui.add(save_btn).clicked() {
-                                            outcome = Some(CustomDataOutcome::Save(
-                                                state.text_buffer.clone(),
-                                            ));
-                                        }
-
-                                        ui.add_space(8.0);
-
-                                        let cancel_btn = egui::Button::new(
-                                            RichText::new("Cancel")
-                                                .size(11.5)
-                                                .color(t.ink),
-                                        )
+                                let cancel_btn =
+                                    egui::Button::new(RichText::new("Cancel").size(11.5).color(t.ink))
                                         .fill(t.sunken)
                                         .stroke(t.hairline())
-                                        .corner_radius(CornerRadius::ZERO)
-                                        .min_size(vec2(68.0, 26.0));
+                                        .corner_radius(CornerRadius::ZERO);
+                                if ui
+                                    .add_sized([widths[width_index], 26.0], cancel_btn)
+                                    .clicked()
+                                {
+                                    outcome = Some(CustomDataOutcome::Cancel);
+                                }
+                                width_index += 1;
 
-                                        if ui.add(cancel_btn).clicked() {
-                                            outcome = Some(CustomDataOutcome::Cancel);
-                                        }
-                                    },
-                                );
+                                let save_btn = egui::Button::new(
+                                    RichText::new("Save")
+                                        .size(11.5)
+                                        .strong()
+                                        .color(t.invert_fg),
+                                )
+                                .fill(t.accent)
+                                .corner_radius(CornerRadius::ZERO);
+                                if ui
+                                    .add_sized([widths[width_index], 26.0], save_btn)
+                                    .clicked()
+                                {
+                                    outcome =
+                                        Some(CustomDataOutcome::Save(state.text_buffer.clone()));
+                                }
                             });
-                        });
-                });
             });
         });
 

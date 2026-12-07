@@ -2,10 +2,11 @@
 //! (`Left RULES` + `Center [Rule Editor | Auto-Layer Rules Assistant]` + `Right LIVE SANDBOX PREVIEW`).
 
 use egui::{
-    vec2, Button, Color32, CornerRadius, Frame, Id, Margin, RichText, Sense, TextureHandle, Ui,
+    vec2, Color32, CornerRadius, Frame, Id, Margin, RichText, Sense, Stroke, TextureHandle, Ui,
 };
+use lc_canvas::icons::Icon;
 use lc_canvas::theme::Tokens;
-use lc_core::auto_rules::{BiomeRequirementMode, IntGridValueGroupDef};
+use lc_core::auto_rules::IntGridValueGroupDef;
 use lc_core::defs::{IntGridValueDef, LayerDef, TilesetDef};
 use lc_core::layer::LayerKind;
 use lc_ui_api::AssetService;
@@ -17,6 +18,9 @@ use super::rule_wizard::render_center_rules_assistant;
 use super::state::{CenterAutoMode, LayerViewState};
 use crate::features::editor::shell_app::ShellApp;
 use crate::shared::ui::info_banner::info_banner;
+use crate::shared::ui::modal::{
+    button_widths, dialog_shell, dialog_shell_with_header, DIALOG_BUTTON_GAP,
+};
 use crate::shared::ui::tile_picker::{TilePickerEvent, TilesetData};
 use lc_feature_layers::{AddAutoRuleGroupCommand, UpdateAutoRuleGroupCommand};
 
@@ -152,7 +156,6 @@ pub fn render_auto_tile_tab(
     let wizard_open = ctx.interactive && state.center_auto_mode == CenterAutoMode::RulesAssistant;
     let any_group_modal = state.group_color_modal.is_some()
         || state.group_oob_modal.is_some()
-        || state.group_biome_modal.is_some()
         || state.group_remap_modal.is_some()
         || state.sandbox_biome_modal;
     let modal_open = ctx.interactive && any_group_modal;
@@ -202,49 +205,56 @@ pub fn render_auto_tile_tab(
                 );
             });
 
-        let mut open = true;
         let win_w = (screen_rect.width() * 0.78).clamp(620.0, 960.0).round();
         let win_h = (screen_rect.height() * 0.78).clamp(480.0, 720.0).round();
-        let inner_w = (win_w - 24.0).max(200.0);
-        let inner_h = (win_h - 48.0).max(200.0);
-        egui::Window::new("AUTO-LAYER RULES ASSISTANT")
-            .id(Id::new("auto_rules_assistant_dialog"))
+        let content_w = (win_w - 2.0 * crate::shared::ui::modal::DIALOG_CONTENT_PADDING).max(200.0);
+        let content_h = (win_h
+            - crate::shared::ui::modal::DIALOG_HEADER_HEIGHT
+            - 2.0 * crate::shared::ui::modal::DIALOG_CONTENT_PADDING)
+            .max(200.0);
+        let mut close_clicked = false;
+        egui::Area::new(Id::new("auto_rules_assistant_dialog"))
             .order(egui::Order::Foreground)
-            .open(&mut open)
-            .collapsible(false)
-            .resizable(false)
-            .fixed_size([win_w, win_h])
-            .min_size([win_w, win_h])
-            .max_size([win_w, win_h])
             .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0))
-            .frame(
-                Frame::window(ui.style())
-                    .fill(t.panel)
-                    .stroke(t.outline())
-                    .corner_radius(CornerRadius::ZERO)
-                    .inner_margin(Margin::same(12)),
-            )
             .show(ui.ctx(), |ui| {
-                crate::shared::ui::split_panel::lock_fixed_bounds(
+                crate::shared::ui::modal::dialog_shell_with_header(
                     ui,
-                    vec2(inner_w, inner_h),
+                    t,
+                    content_w,
+                    "AUTO-LAYER RULES ASSISTANT",
                     |ui| {
-                        render_center_rules_assistant(
-                            app,
+                        close_clicked = ui
+                            .add(
+                                egui::Button::new(Icon::Close.rich(ui.ctx(), 13.0, t.ink))
+                                    .fill(Color32::TRANSPARENT)
+                                    .stroke(Stroke::NONE),
+                            )
+                            .on_hover_text("Close")
+                            .clicked();
+                    },
+                    |ui| {
+                        crate::shared::ui::split_panel::lock_fixed_bounds(
                             ui,
-                            t,
-                            state,
-                            def,
-                            &ctx.source_values,
-                            ctx.tileset.as_ref(),
-                            ctx.tileset_tex.as_ref(),
-                            true,
+                            vec2(content_w, content_h),
+                            |ui| {
+                                render_center_rules_assistant(
+                                    app,
+                                    ui,
+                                    t,
+                                    state,
+                                    def,
+                                    &ctx.source_values,
+                                    ctx.tileset.as_ref(),
+                                    ctx.tileset_tex.as_ref(),
+                                    true,
+                                );
+                            },
                         );
                     },
                 );
             });
 
-        if !open || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+        if close_clicked || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
             state.center_auto_mode = CenterAutoMode::RuleEditor;
         }
     } else if modal_open {
@@ -331,40 +341,64 @@ fn render_group_context_modals(
     // 1. Group Color Modal
     if let Some(gid) = state.group_color_modal {
         if let Some(grp) = def.rule_group(gid).cloned() {
-            let mut open = true;
-            egui::Window::new(format!("GROUP COLOR — {}", grp.name))
-                .id(Id::new("group_color_modal_win"))
+            let mut close_clicked = false;
+            let mut close_now = false;
+            egui::Area::new(Id::new("group_color_modal_win"))
                 .order(egui::Order::Foreground)
-                .open(&mut open)
-                .collapsible(false)
-                .resizable(false)
-                .pivot(egui::Align2::CENTER_CENTER)
-                .default_pos(screen_rect.center())
+                .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0))
                 .show(ui.ctx(), |ui| {
-                    let mut c = grp.color.unwrap_or([90, 140, 220, 255]);
-                    let mut col32 = Color32::from_rgba_unmultiplied(c[0], c[1], c[2], 255);
-                    if ui.color_edit_button_srgba(&mut col32).changed() {
-                        c = [col32.r(), col32.g(), col32.b(), 255];
-                        let mut upd = grp.clone();
-                        upd.color = Some(c);
-                        app.execute_command(Box::new(UpdateAutoRuleGroupCommand::new(def.id, upd)));
-                    }
-                    ui.add_space(6.0);
-                    ui.horizontal(|ui| {
-                        if ui.button("Clear Color").clicked() {
-                            let mut upd = grp.clone();
-                            upd.color = None;
-                            app.execute_command(Box::new(UpdateAutoRuleGroupCommand::new(
-                                def.id, upd,
-                            )));
-                            state.group_color_modal = None;
-                        }
-                        if ui.button("Done").clicked() {
-                            state.group_color_modal = None;
-                        }
-                    });
+                    dialog_shell_with_header(
+                        ui,
+                        t,
+                        300.0,
+                        &format!("GROUP COLOR — {}", grp.name),
+                        |ui| {
+                            close_clicked = ui
+                                .add(
+                                    egui::Button::new(Icon::Close.rich(ui.ctx(), 13.0, t.ink))
+                                        .fill(Color32::TRANSPARENT)
+                                        .stroke(Stroke::NONE),
+                                )
+                                .on_hover_text("Close")
+                                .clicked();
+                        },
+                        |ui| {
+                            let mut c = grp.color.unwrap_or([90, 140, 220, 255]);
+                            let mut col32 = Color32::from_rgba_unmultiplied(c[0], c[1], c[2], 255);
+                            if ui.color_edit_button_srgba(&mut col32).changed() {
+                                c = [col32.r(), col32.g(), col32.b(), 255];
+                                let mut upd = grp.clone();
+                                upd.color = Some(c);
+                                app.execute_command(Box::new(UpdateAutoRuleGroupCommand::new(
+                                    def.id, upd,
+                                )));
+                            }
+                            ui.add_space(12.0);
+                            let widths = button_widths(ui.available_width(), 2, DIALOG_BUTTON_GAP);
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = DIALOG_BUTTON_GAP;
+                                if ui
+                                    .add_sized([widths[0], 26.0], egui::Button::new("Clear Color"))
+                                    .clicked()
+                                {
+                                    let mut upd = grp.clone();
+                                    upd.color = None;
+                                    app.execute_command(Box::new(UpdateAutoRuleGroupCommand::new(
+                                        def.id, upd,
+                                    )));
+                                    close_now = true;
+                                }
+                                if ui
+                                    .add_sized([widths[1], 26.0], egui::Button::new("Done"))
+                                    .clicked()
+                                {
+                                    close_now = true;
+                                }
+                            });
+                        },
+                    );
                 });
-            if !open || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            if close_clicked || close_now || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                 state.group_color_modal = None;
             }
         } else {
@@ -376,44 +410,77 @@ fn render_group_context_modals(
     // 2. Batch Out-of-Bounds Policy Modal
     if let Some(gid) = state.group_oob_modal {
         if let Some(grp) = def.rule_group(gid).cloned() {
-            let mut open = true;
-            egui::Window::new(format!("OUT-OF-BOUNDS POLICY — {}", grp.name))
-                .id(Id::new("group_oob_modal_win"))
+            let mut close_clicked = false;
+            let mut picked: Option<Option<i32>> = None;
+            egui::Area::new(Id::new("group_oob_modal_win"))
                 .order(egui::Order::Foreground)
-                .open(&mut open)
-                .collapsible(false)
-                .resizable(false)
-                .pivot(egui::Align2::CENTER_CENTER)
-                .default_pos(screen_rect.center())
+                .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0))
                 .show(ui.ctx(), |ui| {
-                    ui.label(
-                        RichText::new("Apply Out-of-Bounds policy to all rules in this group:")
-                            .size(11.5)
-                            .color(t.muted),
+                    dialog_shell_with_header(
+                        ui,
+                        t,
+                        320.0,
+                        &format!("OUT-OF-BOUNDS POLICY — {}", grp.name),
+                        |ui| {
+                            close_clicked = ui
+                                .add(
+                                    egui::Button::new(Icon::Close.rich(ui.ctx(), 13.0, t.ink))
+                                        .fill(Color32::TRANSPARENT)
+                                        .stroke(Stroke::NONE),
+                                )
+                                .on_hover_text("Close")
+                                .clicked();
+                        },
+                        |ui| {
+                            ui.label(
+                                RichText::new(
+                                    "Apply Out-of-Bounds policy to all rules in this group:",
+                                )
+                                .size(11.5)
+                                .color(t.muted),
+                            );
+                            ui.add_space(8.0);
+                            let btn_w = ui.available_width();
+                            if ui
+                                .add_sized(
+                                    [btn_w, 26.0],
+                                    egui::Button::new("Ignore outside bounds (default)"),
+                                )
+                                .clicked()
+                            {
+                                picked = Some(None);
+                            }
+                            if ui
+                                .add_sized([btn_w, 26.0], egui::Button::new("0 - Empty cells"))
+                                .clicked()
+                            {
+                                picked = Some(Some(0));
+                            }
+                            for v in source_values {
+                                if ui
+                                    .add_sized(
+                                        [btn_w, 26.0],
+                                        egui::Button::new(format!("{} - {}", v.value, v.name)),
+                                    )
+                                    .clicked()
+                                {
+                                    picked = Some(Some(v.value));
+                                }
+                            }
+                        },
                     );
-                    ui.add_space(6.0);
-                    let mut picked: Option<Option<i32>> = None;
-                    if ui.button("Ignore outside bounds (default)").clicked() {
-                        picked = Some(None);
-                    }
-                    if ui.button("0 - Empty cells").clicked() {
-                        picked = Some(Some(0));
-                    }
-                    for v in source_values {
-                        if ui.button(format!("{} - {}", v.value, v.name)).clicked() {
-                            picked = Some(Some(v.value));
-                        }
-                    }
-                    if let Some(val) = picked {
-                        let mut upd = grp.clone();
-                        for r in &mut upd.rules {
-                            r.out_of_bounds_value = val;
-                        }
-                        app.execute_command(Box::new(UpdateAutoRuleGroupCommand::new(def.id, upd)));
-                        state.group_oob_modal = None;
-                    }
                 });
-            if !open || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            if picked.is_some() || close_clicked {
+                state.group_oob_modal = None;
+            }
+            if let Some(val) = picked {
+                let mut upd = grp.clone();
+                for r in &mut upd.rules {
+                    r.out_of_bounds_value = val;
+                }
+                app.execute_command(Box::new(UpdateAutoRuleGroupCommand::new(def.id, upd)));
+            }
+            if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                 state.group_oob_modal = None;
             }
         } else {
@@ -422,136 +489,63 @@ fn render_group_context_modals(
         return;
     }
 
-    // 3. Assign Biome Enum Modal (Fleiya style)
-    if let Some(gid) = state.group_biome_modal {
-        if let Some(grp) = def.rule_group(gid).cloned() {
-            let biome_enum = super::auto_tile_modifiers::resolve_layer_biome_enum(app, def);
-            let mut upd = grp.clone();
-            let mut changed = false;
-            let closed = show_fleiya_biome_modal(
-                ui,
-                t,
-                screen_rect,
-                Id::new("group_biome_modal_win"),
-                &format!("BIOME CONDITIONS — {}", grp.name),
-                |ui| {
+    // 3. Preview Sandbox Biome Simulator Modal
+    if state.sandbox_biome_modal {
+        let biome_enum = super::auto_tile_modifiers::resolve_layer_biome_enum(app, def);
+        let buttons = [crate::shared::ui::modal::ModalButton::new(
+            1u8,
+            "Done",
+            crate::shared::ui::modal::ModalButtonKind::Primary,
+        )];
+        let closed = crate::shared::ui::modal::modal(
+            ui.ctx(),
+            "sandbox_biome_modal",
+            crate::shared::ui::modal::ModalSpec {
+                title: "PREVIEW BIOMES".to_string(),
+                body: |ui| {
                     if let Some(enum_def) = biome_enum.as_ref() {
                         ui.label(
-                            RichText::new(format!("Biome Enum: {}", enum_def.name))
+                            RichText::new(format!("Simulate active biomes ({}):", enum_def.name))
                                 .size(11.0)
                                 .strong()
                                 .color(t.ink_strong),
                         );
                         ui.add_space(6.0);
-                        if super::auto_tile_modifiers::render_biome_conditions_editor(
-                            app, ui, t, &mut upd, enum_def, true,
+                        let mut active_biomes: Vec<String> = state
+                            .sandbox_biomes_text
+                            .split(',')
+                            .map(|s| s.trim().to_string())
+                            .filter(|s| !s.is_empty())
+                            .collect();
+                        if super::auto_tile_modifiers::render_biome_enum_picker_list(
+                            app,
+                            ui,
+                            t,
+                            &mut active_biomes,
+                            enum_def,
+                            true,
+                            true,
                         ) {
-                            changed = true;
+                            state.sandbox_biomes_text = active_biomes.join(", ");
                         }
                     } else {
                         ui.label(
                             RichText::new(
-                                "No Biome Enum assigned in LAYERS DEF. Enter biome tags (comma-separated):",
+                                "No Biome Enum assigned in LAYERS DEF. Enter simulated biome tags (comma-separated):",
                             )
                             .size(11.0)
                             .color(t.muted),
                         );
                         ui.add_space(6.0);
-                        let mut buf = upd.required_biome_values.join(", ");
-                        if ui.text_edit_singleline(&mut buf).changed() {
-                            upd.required_biome_values = buf
-                                .split(',')
-                                .map(|s| s.trim().to_string())
-                                .filter(|s| !s.is_empty())
-                                .collect();
-                            changed = true;
-                        }
-                        ui.add_space(6.0);
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 4.0;
-                            for (mode, label) in [
-                                (BiomeRequirementMode::Require, "Require (any of)"),
-                                (BiomeRequirementMode::Exclude, "Exclude (none of)"),
-                            ] {
-                                let active = upd.biome_requirement_mode == mode;
-                                let btn =
-                                    Button::new(RichText::new(label).size(11.0).color(if active {
-                                        t.invert_fg
-                                    } else {
-                                        t.ink
-                                    }))
-                                    .fill(if active { t.accent } else { t.sunken })
-                                    .stroke(t.hairline())
-                                    .corner_radius(CornerRadius::ZERO);
-                                if ui.add(btn).clicked() {
-                                    upd.biome_requirement_mode = mode;
-                                    changed = true;
-                                }
-                            }
-                        });
-                    }
-                    if changed {
-                        app.execute_command(Box::new(UpdateAutoRuleGroupCommand::new(def.id, upd)));
+                        ui.text_edit_singleline(&mut state.sandbox_biomes_text);
                     }
                 },
-            );
-            if closed {
-                state.group_biome_modal = None;
-            }
-        } else {
-            state.group_biome_modal = None;
-        }
-        return;
-    }
-
-    // 3b. Preview Sandbox Biome Simulator Modal (shares Fleiya style)
-    if state.sandbox_biome_modal {
-        let biome_enum = super::auto_tile_modifiers::resolve_layer_biome_enum(app, def);
-        let closed = show_fleiya_biome_modal(
-            ui,
-            t,
-            screen_rect,
-            Id::new("sandbox_biome_modal_win"),
-            "PREVIEW BIOMES",
-            |ui| {
-                if let Some(enum_def) = biome_enum.as_ref() {
-                    ui.label(
-                        RichText::new(format!("Simulate active biomes ({}):", enum_def.name))
-                            .size(11.0)
-                            .strong()
-                            .color(t.ink_strong),
-                    );
-                    ui.add_space(6.0);
-                    let mut active_biomes: Vec<String> = state
-                        .sandbox_biomes_text
-                        .split(',')
-                        .map(|s| s.trim().to_string())
-                        .filter(|s| !s.is_empty())
-                        .collect();
-                    if super::auto_tile_modifiers::render_biome_enum_picker_list(
-                        app,
-                        ui,
-                        t,
-                        &mut active_biomes,
-                        enum_def,
-                        true,
-                        true,
-                    ) {
-                        state.sandbox_biomes_text = active_biomes.join(", ");
-                    }
-                } else {
-                    ui.label(
-                        RichText::new(
-                            "No Biome Enum assigned in LAYERS DEF. Enter simulated biome tags (comma-separated):",
-                        )
-                        .size(11.0)
-                        .color(t.muted),
-                    );
-                    ui.add_space(6.0);
-                    ui.text_edit_singleline(&mut state.sandbox_biomes_text);
-                }
+                buttons: &buttons,
+                width: 340.0,
+                default_button: Some(1),
             },
-        );
+        )
+        .is_some();
         if closed {
             state.sandbox_biome_modal = false;
         }
@@ -561,35 +555,59 @@ fn render_group_context_modals(
     // 4. Duplicate and Remap Modal
     if let Some((gid, mut from_val, mut to_val)) = state.group_remap_modal {
         if let Some(grp) = def.rule_group(gid).cloned() {
-            let mut open = true;
             let mut commit = false;
             let mut cancel_clicked = false;
-            egui::Window::new(format!("DUPLICATE & REMAP — {}", grp.name))
-                .id(Id::new("group_remap_modal_win"))
+            let mut close_clicked = false;
+            egui::Area::new(Id::new("group_remap_modal_win"))
                 .order(egui::Order::Foreground)
-                .open(&mut open)
-                .collapsible(false)
-                .resizable(false)
-                .pivot(egui::Align2::CENTER_CENTER)
-                .default_pos(screen_rect.center())
+                .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0))
                 .show(ui.ctx(), |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new("From IntGrid ID:").size(11.0).color(t.muted));
-                        ui.add(egui::DragValue::new(&mut from_val).range(1..=999));
-                    });
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new("To IntGrid ID:").size(11.0).color(t.muted));
-                        ui.add(egui::DragValue::new(&mut to_val).range(1..=999));
-                    });
-                    ui.add_space(6.0);
-                    ui.horizontal(|ui| {
-                        if ui.button("Duplicate & Remap").clicked() {
-                            commit = true;
-                        }
-                        if ui.button("Cancel").clicked() {
-                            cancel_clicked = true;
-                        }
-                    });
+                    dialog_shell_with_header(
+                        ui,
+                        t,
+                        320.0,
+                        &format!("DUPLICATE & REMAP — {}", grp.name),
+                        |ui| {
+                            close_clicked = ui
+                                .add(
+                                    egui::Button::new(Icon::Close.rich(ui.ctx(), 13.0, t.ink))
+                                        .fill(Color32::TRANSPARENT)
+                                        .stroke(Stroke::NONE),
+                                )
+                                .on_hover_text("Close")
+                                .clicked();
+                        },
+                        |ui| {
+                            ui.horizontal(|ui| {
+                                ui.label(
+                                    RichText::new("From IntGrid ID:").size(11.0).color(t.muted),
+                                );
+                                ui.add(egui::DragValue::new(&mut from_val).range(1..=999));
+                            });
+                            ui.horizontal(|ui| {
+                                ui.label(RichText::new("To IntGrid ID:").size(11.0).color(t.muted));
+                                ui.add(egui::DragValue::new(&mut to_val).range(1..=999));
+                            });
+                            ui.add_space(12.0);
+                            let widths = button_widths(ui.available_width(), 2, DIALOG_BUTTON_GAP);
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = DIALOG_BUTTON_GAP;
+                                if ui
+                                    .add_sized([widths[0], 26.0], egui::Button::new("Cancel"))
+                                    .clicked()
+                                {
+                                    cancel_clicked = true;
+                                }
+                                let primary = egui::Button::new(
+                                    RichText::new("Duplicate & Remap").color(t.invert_fg),
+                                )
+                                .fill(t.accent);
+                                if ui.add_sized([widths[1], 26.0], primary).clicked() {
+                                    commit = true;
+                                }
+                            });
+                        },
+                    );
                 });
             if commit {
                 let mut cloned = clone_group_with_new_ids(def, &grp, true);
@@ -606,7 +624,10 @@ fn render_group_context_modals(
                 app.execute_command(Box::new(AddAutoRuleGroupCommand::new(def.id, cloned)));
                 state.selected_group_id = Some(new_gid);
                 state.group_remap_modal = None;
-            } else if cancel_clicked || !open || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            } else if cancel_clicked
+                || close_clicked
+                || ui.input(|i| i.key_pressed(egui::Key::Escape))
+            {
                 state.group_remap_modal = None;
             } else {
                 state.group_remap_modal = Some((gid, from_val, to_val));
@@ -615,64 +636,6 @@ fn render_group_context_modals(
             state.group_remap_modal = None;
         }
     }
-}
-
-/// Renders a Fleiya-styled centered dialog with dim backdrop and dark zero-radius window frame.
-fn show_fleiya_biome_modal(
-    ui: &Ui,
-    t: &Tokens,
-    screen_rect: egui::Rect,
-    id: Id,
-    title: &str,
-    body: impl FnOnce(&mut Ui),
-) -> bool {
-    egui::Area::new(id.with("backdrop"))
-        .order(egui::Order::Middle)
-        .fixed_pos(screen_rect.min)
-        .show(ui.ctx(), |ui| {
-            let (_, bg_resp) = ui.allocate_exact_size(screen_rect.size(), Sense::click_and_drag());
-            ui.painter().rect_filled(
-                bg_resp.rect,
-                CornerRadius::ZERO,
-                Color32::from_black_alpha(150),
-            );
-        });
-
-    let mut open = true;
-    let mut done_clicked = false;
-    egui::Window::new(RichText::new(title).size(11.5).strong().color(t.ink_strong))
-        .id(id)
-        .order(egui::Order::Foreground)
-        .open(&mut open)
-        .collapsible(false)
-        .resizable(false)
-        .min_width(300.0)
-        .max_width(360.0)
-        .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0))
-        .frame(
-            Frame::window(ui.style())
-                .fill(t.panel)
-                .stroke(t.outline())
-                .corner_radius(CornerRadius::ZERO)
-                .inner_margin(Margin::same(12)),
-        )
-        .show(ui.ctx(), |ui| {
-            body(ui);
-            ui.add_space(10.0);
-            ui.separator();
-            ui.add_space(6.0);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let done_btn =
-                    Button::new(RichText::new("Done").size(11.0).strong().color(t.invert_fg))
-                        .fill(t.accent)
-                        .corner_radius(CornerRadius::ZERO);
-                if ui.add_sized([76.0, 24.0], done_btn).clicked() {
-                    done_clicked = true;
-                }
-            });
-        });
-
-    done_clicked || !open || ui.input(|i| i.key_pressed(egui::Key::Escape))
 }
 
 fn render_group_icon_picker(

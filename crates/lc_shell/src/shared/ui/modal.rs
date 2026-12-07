@@ -30,12 +30,21 @@
 //! the enum refactor will verify this with its characterization tests.
 
 use egui::{
-    vec2, Align2, Color32, Context, CornerRadius, Frame, Id, Key, Margin, Order, RichText, Sense,
-    Stroke, Ui,
+    vec2, Align, Align2, Button, Color32, Context, CornerRadius, FontId, Frame, Id, Key, Layout,
+    Margin, Order, RichText, Sense, Stroke, Ui,
 };
 use lc_canvas::theme::Tokens;
 
 use super::workspace_metrics::CONTROL_HEIGHT_COMPACT;
+
+/// Height of the dialog header card in pixels.
+pub const DIALOG_HEADER_HEIGHT: f32 = 40.0;
+
+/// Inner padding of the dialog content card in pixels.
+pub const DIALOG_CONTENT_PADDING: f32 = 16.0;
+
+/// Gap between action buttons inside the content card, in pixels.
+pub const DIALOG_BUTTON_GAP: f32 = 8.0;
 
 /// Visual classification of a modal button determining its emphasis and colour.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -89,6 +98,145 @@ where
     /// safely defaults to the [`ModalButtonKind::Normal`] button (Cancel).
     /// Enum modals must set `default_button` when they must reproduce legacy behavior.
     pub default_button: Option<ButtonId>,
+}
+
+/// Renders the shared two-card dialog chrome (header card + content card, zero gap).
+///
+/// The dialog is a single sharp outer frame divided into two full-width cards:
+/// a themed header strip and a content card with [`DIALOG_CONTENT_PADDING`] inner margin.
+/// `width` is the content width; the outer frame adds the content padding on both sides.
+pub fn dialog_shell<R>(
+    ui: &mut Ui,
+    t: &Tokens,
+    width: f32,
+    title: &str,
+    body: impl FnOnce(&mut Ui) -> R,
+) -> R {
+    dialog_shell_with_header(ui, t, width, title, |_| {}, body)
+}
+
+/// Same as [`dialog_shell`], but lets callers add trailing header controls (for example a
+/// close button). `header_right` is rendered right-aligned inside the header card.
+pub fn dialog_shell_with_header<R>(
+    ui: &mut Ui,
+    t: &Tokens,
+    width: f32,
+    title: &str,
+    header_right: impl FnOnce(&mut Ui),
+    body: impl FnOnce(&mut Ui) -> R,
+) -> R {
+    let padding = DIALOG_CONTENT_PADDING;
+    let outer = Frame::new()
+        .fill(t.panel)
+        .stroke(Stroke::new(1.0, t.line_strong))
+        .corner_radius(CornerRadius::ZERO)
+        .inner_margin(Margin::same(0));
+
+    outer
+        .show(ui, |ui| {
+            ui.set_width(width + 2.0 * padding);
+            ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+
+            // Card 1: header, flush against the content card (no gap).
+            let header = Frame::new()
+                .fill(t.sunken)
+                .inner_margin(Margin {
+                    left: padding as i8,
+                    right: padding as i8,
+                    top: 0,
+                    bottom: 0,
+                })
+                .show(ui, |ui| {
+                    ui.allocate_ui_with_layout(
+                        vec2(width, DIALOG_HEADER_HEIGHT),
+                        Layout::left_to_right(Align::Center),
+                        |ui| {
+                            ui.label(
+                                RichText::new(title.to_uppercase())
+                                    .font(FontId::proportional(12.5))
+                                    .strong()
+                                    .color(t.ink_strong),
+                            );
+                            ui.with_layout(Layout::right_to_left(Align::Center), header_right);
+                        },
+                    );
+                });
+            ui.painter().hline(
+                header.response.rect.x_range(),
+                header.response.rect.max.y,
+                Stroke::new(1.0, t.line_strong),
+            );
+
+            // Card 2: content, full width, with inner padding for its items.
+            Frame::new()
+                .fill(t.panel)
+                .inner_margin(Margin::same(padding as i8))
+                .show(ui, |ui| {
+                    ui.set_width(width);
+                    body(ui)
+                })
+                .inner
+        })
+        .inner
+}
+
+/// Splits `total` into equal-width segments separated by `gap`.
+///
+/// One button fills the row, two buttons get 50/50, and three or more share the row equally.
+pub fn button_widths(total: f32, count: usize, gap: f32) -> Vec<f32> {
+    if count == 0 {
+        return Vec::new();
+    }
+    let gaps = gap * (count.saturating_sub(1)) as f32;
+    let usable = (total - gaps).max(0.0);
+    let each = usable / count as f32;
+    vec![each; count]
+}
+
+/// Renders the standard modal button row using [`button_widths`].
+fn modal_button_row<ButtonId: Clone + PartialEq>(
+    ui: &mut Ui,
+    t: &Tokens,
+    buttons: &[ModalButton<ButtonId>],
+    initial_focus: Option<&ButtonId>,
+) -> Option<ButtonId> {
+    if buttons.is_empty() {
+        return None;
+    }
+    let widths = button_widths(ui.available_width(), buttons.len(), DIALOG_BUTTON_GAP);
+    let mut clicked = None;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = DIALOG_BUTTON_GAP;
+        for (btn, width) in buttons.iter().zip(widths) {
+            let mut button_widget = Button::new(match btn.kind {
+                ModalButtonKind::Danger => RichText::new(&btn.label).color(Color32::WHITE),
+                ModalButtonKind::Primary => RichText::new(&btn.label).color(t.invert_fg),
+                ModalButtonKind::Normal => RichText::new(&btn.label).color(t.ink),
+            })
+            .corner_radius(CornerRadius::ZERO);
+
+            match btn.kind {
+                ModalButtonKind::Danger => {
+                    button_widget = button_widget.fill(Color32::from_rgb(220, 38, 38));
+                }
+                ModalButtonKind::Primary => {
+                    button_widget = button_widget.fill(t.accent);
+                }
+                ModalButtonKind::Normal => {
+                    button_widget = button_widget.fill(t.sunken).stroke(t.hairline());
+                }
+            }
+
+            let resp = ui.add_sized([width, CONTROL_HEIGHT_COMPACT], button_widget);
+            if Some(&btn.id) == initial_focus && ui.memory(|m| m.focused().is_none()) {
+                resp.request_focus();
+            }
+            if resp.clicked() {
+                clicked = Some(btn.id.clone());
+            }
+        }
+    });
+    clicked
 }
 
 /// Action determined from keyboard events during modal presentation.
@@ -191,73 +339,29 @@ where
                 .rect_filled(rect, CornerRadius::ZERO, Color32::from_black_alpha(160));
         });
 
-    let initial_focus_id =
-        determine_initial_focus_button(spec.default_button.as_ref(), spec.buttons);
+    let ModalSpec {
+        title,
+        body,
+        buttons,
+        width,
+        default_button,
+    } = spec;
+    let initial_focus_id = determine_initial_focus_button(default_button.as_ref(), buttons);
 
-    // 2. Dialog window centered in foreground
+    // 2. Dialog window centered in foreground, split into header + content cards.
     egui::Area::new(base_id.with("dialog_area"))
         .order(Order::Foreground)
         .anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0))
         .show(ctx, |ui| {
             let t = Tokens::get(ctx);
-            Frame::new()
-                .fill(t.panel)
-                .stroke(Stroke::new(1.0, t.line_strong))
-                .corner_radius(CornerRadius::same(6))
-                .inner_margin(Margin::same(16))
-                .show(ui, |ui| {
-                    ui.set_width(spec.width);
-
-                    // Heading
-                    ui.heading(RichText::new(&spec.title).strong().color(t.ink_strong));
-                    ui.add_space(8.0);
-
-                    // Body
-                    (spec.body)(ui);
-                    ui.add_space(16.0);
-
-                    // Action buttons
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 8.0;
-                        for btn in spec.buttons {
-                            let mut button_widget = egui::Button::new(match btn.kind {
-                                ModalButtonKind::Danger => {
-                                    RichText::new(&btn.label).color(Color32::WHITE)
-                                }
-                                ModalButtonKind::Primary => {
-                                    RichText::new(&btn.label).color(t.invert_fg)
-                                }
-                                ModalButtonKind::Normal => RichText::new(&btn.label).color(t.ink),
-                            })
-                            .min_size(vec2(0.0, CONTROL_HEIGHT_COMPACT));
-
-                            match btn.kind {
-                                ModalButtonKind::Danger => {
-                                    button_widget =
-                                        button_widget.fill(Color32::from_rgb(220, 38, 38));
-                                }
-                                ModalButtonKind::Primary => {
-                                    button_widget = button_widget.fill(t.accent);
-                                }
-                                ModalButtonKind::Normal => {
-                                    button_widget =
-                                        button_widget.fill(t.sunken).stroke(t.hairline());
-                                }
-                            }
-
-                            let resp = ui.add(button_widget);
-                            if Some(&btn.id) == initial_focus_id.as_ref()
-                                && ui.memory(|m| m.focused().is_none())
-                            {
-                                resp.request_focus();
-                            }
-
-                            if resp.clicked() {
-                                clicked_button = Some(btn.id.clone());
-                            }
-                        }
-                    });
-                });
+            clicked_button = dialog_shell(ui, &t, width, &title, |ui| {
+                body(ui);
+                if buttons.is_empty() {
+                    return None;
+                }
+                ui.add_space(16.0);
+                modal_button_row(ui, &t, buttons, initial_focus_id.as_ref())
+            });
         });
 
     // 3. Keyboard shortcut processing (Enter triggers Primary only; never Danger without focus)
@@ -265,7 +369,7 @@ where
         let esc = ctx.input(|i| i.key_pressed(Key::Escape));
         let enter = ctx.input(|i| i.key_pressed(Key::Enter));
         let key_action = handle_modal_keys(esc, enter);
-        if let Some(btn_id) = resolve_modal_action(key_action, spec.buttons) {
+        if let Some(btn_id) = resolve_modal_action(key_action, buttons) {
             clicked_button = Some(btn_id);
         }
     }

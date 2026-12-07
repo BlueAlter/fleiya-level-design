@@ -360,33 +360,55 @@ impl TilePicker {
         }
 
         let mut event = TilePickerEvent::None;
+        let padding = super::modal::DIALOG_CONTENT_PADDING;
+        let content_w = (popup_w - 2.0 * padding).max(200.0);
+        let content_h = (popup_h - super::modal::DIALOG_HEADER_HEIGHT - 2.0 * padding).max(200.0);
+        let content_rect = Rect::from_min_size(
+            popup_min + vec2(padding, super::modal::DIALOG_HEADER_HEIGHT + padding),
+            vec2(content_w, content_h),
+        );
 
-        // 4. Modal Window with enforced fixed size
+        // 4. Modal Window: shared header card + content card chrome.
         egui::Area::new(Id::new("tile_picker_window"))
             .order(Order::Foreground)
             .fixed_pos(popup_min)
             .show(ctx, |ui| {
-                ui.set_min_size(popup_size);
-                ui.set_max_size(popup_size);
-
-                Frame::new()
-                    .fill(t.panel)
-                    .stroke(Stroke::new(1.0, t.line_strong))
-                    .corner_radius(CornerRadius::ZERO)
-                    .inner_margin(Margin::ZERO)
-                    .show(ui, |ui| {
-                        ui.set_min_size(popup_size);
-                        ui.set_max_size(popup_size);
-
+                let mut close_clicked = false;
+                super::modal::dialog_shell_with_header(
+                    ui,
+                    &t,
+                    content_w,
+                    "SELECT TILE",
+                    |ui| {
+                        close_clicked = ui
+                            .add(
+                                egui::Button::new(lc_canvas::icons::Icon::Close.rich(
+                                    ui.ctx(),
+                                    13.0,
+                                    t.ink,
+                                ))
+                                .fill(Color32::TRANSPARENT)
+                                .stroke(Stroke::NONE),
+                            )
+                            .on_hover_text("Close (ESC)")
+                            .clicked();
+                    },
+                    |ui| {
+                        ui.set_height(content_h);
                         if tileset.is_empty() {
                             self.render_empty_state(ui, &t, &mut event);
                         } else {
-                            self.render_canvas_state(ui, &t, tileset, popup_rect, &mut event);
+                            self.render_canvas_state(ui, &t, tileset, content_rect, &mut event);
                         }
-                    });
+                    },
+                );
+                if close_clicked {
+                    self.close();
+                    event = TilePickerEvent::Closed;
+                }
             });
 
-        self.render_floating_tileset_combo(ctx, &t, popup_rect);
+        self.render_floating_tileset_combo(ctx, &t, content_rect);
 
         if event != TilePickerEvent::None && event != TilePickerEvent::Closed {
             self.is_open = false;

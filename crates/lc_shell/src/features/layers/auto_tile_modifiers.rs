@@ -24,6 +24,7 @@ use lc_ui_api::AssetService;
 use super::auto_tile_groups_col::{add_rule_to_group, clone_group_with_new_ids};
 use super::auto_tile_rule_card::configure_layer_tile_picker;
 use super::auto_tile_rule_props::section_card;
+use super::group_context_menu::{biome_menu_items, GroupMenuAction};
 use super::rule_pattern_widget::{
     draw_diagonal_hatch, draw_tile_ref_in_rect, draw_tileset_rect_in_rect,
     paint_intgrid_value_visual, render_sandbox_preview,
@@ -31,6 +32,7 @@ use super::rule_pattern_widget::{
 use super::state::LayerViewState;
 use crate::features::editor::shell_app::ShellApp;
 use crate::shared::ui::checkbox::styled_checkbox;
+use crate::shared::ui::context_menu::{show_context_menu, MenuAnchor};
 use crate::shared::ui::tile_picker::{TilePickerEvent, TilesetData};
 
 /// Renders the 1:1 square IntGrid Value Palette inside the top-right `Auto Layer` tab.
@@ -368,12 +370,38 @@ pub fn render_group_properties_tab(
                 })
                 .stroke(t.hairline())
                 .corner_radius(CornerRadius::ZERO);
-                if ui
-                    .add_enabled(interactive, biome_btn.min_size(vec2(btn_w, 24.0)))
-                    .clicked()
-                    && interactive
-                {
-                    state.group_biome_modal = Some(group.id);
+                let biome_resp =
+                    ui.add_enabled(interactive, biome_btn.min_size(vec2(btn_w, 24.0)));
+                if interactive {
+                    let biome_enum = resolve_layer_biome_enum(app, def);
+                    let items = biome_menu_items(&grp_draft, biome_enum.as_ref());
+                    if let Some(action) =
+                        show_context_menu(ui, MenuAnchor::button(&biome_resp), &items)
+                    {
+                        match action {
+                            GroupMenuAction::SetBiomeMode(mode) => {
+                                grp_draft.biome_requirement_mode = mode;
+                                grp_changed = true;
+                            }
+                            GroupMenuAction::ToggleBiomeValue(index) => {
+                                if let Some(value) =
+                                    biome_enum.as_ref().and_then(|e| e.values.get(index))
+                                {
+                                    if let Some(pos) = grp_draft
+                                        .required_biome_values
+                                        .iter()
+                                        .position(|v| v == &value.id)
+                                    {
+                                        grp_draft.required_biome_values.remove(pos);
+                                    } else {
+                                        grp_draft.required_biome_values.push(value.id.clone());
+                                    }
+                                    grp_changed = true;
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
                 }
                 ui.end_row();
             });
@@ -776,55 +804,6 @@ pub(super) fn render_biome_enum_picker_list(
             selected_values.clear();
             changed = true;
         }
-    }
-
-    changed
-}
-
-/// Shared editor for a rule group's `biome_requirement_mode` and `required_biome_values`.
-pub(super) fn render_biome_conditions_editor(
-    app: &ShellApp,
-    ui: &mut Ui,
-    t: &Tokens,
-    group: &mut AutoLayerRuleGroup,
-    enum_def: &lc_core::defs::EnumDef,
-    interactive: bool,
-) -> bool {
-    let mut changed = false;
-    ui.horizontal(|ui| {
-        ui.label(RichText::new("Mode:").size(11.0).color(t.muted));
-        ui.spacing_mut().item_spacing.x = 4.0;
-        for (mode, label) in [
-            (BiomeRequirementMode::Require, "Require (any of)"),
-            (BiomeRequirementMode::Exclude, "Exclude (none of)"),
-        ] {
-            let active = group.biome_requirement_mode == mode;
-            let btn = Button::new(RichText::new(label).size(11.0).color(if active {
-                t.invert_fg
-            } else {
-                t.ink
-            }))
-            .fill(if active { t.accent } else { t.sunken })
-            .stroke(t.hairline())
-            .corner_radius(CornerRadius::ZERO);
-            if ui.add_enabled(interactive, btn).clicked() && interactive {
-                group.biome_requirement_mode = mode;
-                changed = true;
-            }
-        }
-    });
-    ui.add_space(6.0);
-
-    if render_biome_enum_picker_list(
-        app,
-        ui,
-        t,
-        &mut group.required_biome_values,
-        enum_def,
-        false,
-        interactive,
-    ) {
-        changed = true;
     }
 
     changed

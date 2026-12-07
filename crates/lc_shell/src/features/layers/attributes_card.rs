@@ -383,27 +383,35 @@ pub(super) fn render_multi_tileset_modal(
             );
         });
 
-    let mut open = true;
     let confirm_open = state.pending_remove_tileset.is_some();
     let mut draft = def.clone();
     let mut changed = false;
+    let mut close_clicked = false;
 
-    egui::Window::new(format!("SELECT TILESETS — {}", def.name))
-        .id(egui::Id::new("layer_multi_tileset_dialog"))
+    egui::Area::new(egui::Id::new("layer_multi_tileset_dialog"))
         .order(egui::Order::Foreground)
-        .open(&mut open)
-        .collapsible(false)
-        .resizable(false)
         .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0))
-        .fixed_size([620.0, 420.0])
-        .frame(
-            egui::Frame::window(ui.style())
-                .fill(t.panel)
-                .stroke(t.outline())
-                .corner_radius(CornerRadius::ZERO)
-                .inner_margin(egui::Margin::same(12)),
-        )
         .show(ui.ctx(), |ui| {
+            crate::shared::ui::modal::dialog_shell_with_header(
+                ui,
+                t,
+                588.0,
+                &format!("SELECT TILESETS — {}", def.name),
+                |ui| {
+                    close_clicked = ui
+                        .add_enabled(
+                            !confirm_open,
+                            egui::Button::new(
+                                lc_canvas::icons::Icon::Close.rich(ui.ctx(), 13.0, t.ink),
+                            )
+                            .fill(egui::Color32::TRANSPARENT)
+                            .stroke(egui::Stroke::NONE),
+                        )
+                        .on_hover_text("Close")
+                        .clicked();
+                },
+                |ui| {
+            ui.set_height(348.0);
             crate::shared::ui::split_panel::lock_panel_content_width(ui, |ui| {
                 if confirm_open {
                     ui.disable();
@@ -666,27 +674,25 @@ pub(super) fn render_multi_tileset_modal(
                 });
 
                 ui.add_space(10.0);
-                ui.horizontal(|ui| {
-                    ui.label(
-                        RichText::new("Left-click left list to add • Right-click right list to remove")
-                            .size(10.5)
-                            .color(t.muted),
-                    );
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let done_btn = egui::Button::new(
-                            RichText::new("Done")
-                                .size(11.5)
-                                .strong()
-                                .color(t.invert_fg),
-                        )
+                ui.label(
+                    RichText::new("Left-click left list to add • Right-click right list to remove")
+                        .size(10.5)
+                        .color(t.muted),
+                );
+                ui.add_space(8.0);
+                let done_btn =
+                    egui::Button::new(RichText::new("Done").size(11.5).strong().color(t.invert_fg))
                         .fill(t.accent)
                         .corner_radius(CornerRadius::ZERO);
-                        if ui.add_sized([76.0, 26.0], done_btn).clicked() {
-                            state.multi_tileset_modal = None;
-                        }
-                    });
-                });
+                if ui
+                    .add_sized([ui.available_width(), 26.0], done_btn)
+                    .clicked()
+                {
+                    state.multi_tileset_modal = None;
+                }
             });
+                },
+            );
         });
 
     if changed && draft != def {
@@ -741,7 +747,7 @@ pub(super) fn render_multi_tileset_modal(
         }
     }
 
-    if !open || (!confirm_open && ui.input(|i| i.key_pressed(egui::Key::Escape))) {
+    if close_clicked || (!confirm_open && ui.input(|i| i.key_pressed(egui::Key::Escape))) {
         state.multi_tileset_modal = None;
         state.pending_remove_tileset = None;
     }

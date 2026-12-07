@@ -1,8 +1,8 @@
 //! Universal tileset tile selection dialog and tile icon rendering.
 
 use egui::{
-    vec2, Align2, Area, Color32, ComboBox, CornerRadius, Frame, Id, Key, Margin, Order, Pos2, Rect,
-    RichText, Sense, Shape, Stroke, StrokeKind, Ui,
+    vec2, Align2, Area, Color32, ComboBox, CornerRadius, Id, Key, Order, Pos2, Rect, RichText,
+    Sense, Shape, Stroke, StrokeKind, Ui,
 };
 use lc_canvas::grid::draw_checkerboard;
 use lc_canvas::icons::Icon;
@@ -251,16 +251,34 @@ pub fn show_tileset_dialog(
         .order(Order::Foreground)
         .anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0))
         .show(ctx, |ui| {
-            Frame::new()
-                .fill(t.panel)
-                .stroke(Stroke::new(1.0, t.line_strong))
-                .corner_radius(CornerRadius::ZERO)
-                .inner_margin(Margin::same(12))
-                .show(ui, |ui| {
-                    ui.set_width(540.0);
-                    ui.set_height(460.0);
+            let mut close_clicked = false;
+            crate::shared::ui::modal::dialog_shell_with_header(
+                ui,
+                &t,
+                540.0,
+                "SELECT TILE",
+                |ui| {
+                    if ui
+                        .add(
+                            egui::Button::new(Icon::Close.rich(ui.ctx(), 14.0, t.ink))
+                                .fill(Color32::TRANSPARENT)
+                                .stroke(Stroke::NONE)
+                                .corner_radius(CornerRadius::ZERO),
+                        )
+                        .on_hover_text("Close (ESC)")
+                        .clicked()
+                    {
+                        close_clicked = true;
+                    }
+                },
+                |ui| {
+                    let content_height = (460.0
+                        - crate::shared::ui::modal::DIALOG_HEADER_HEIGHT
+                        - 2.0 * crate::shared::ui::modal::DIALOG_CONTENT_PADDING)
+                        .max(200.0);
+                    ui.set_height(content_height);
 
-                    // Top toolbar: Tileset dropdown, Grid toggle, Fit button, Clear button, Close
+                    // Top toolbar: Tileset dropdown, Grid toggle, Fit button, Clear button
                     ui.horizontal(|ui| {
                         ui.label(RichText::new("Tileset:").strong().color(t.ink_strong));
                         let prev_ts = state.selected_tileset_id;
@@ -374,22 +392,7 @@ pub fn show_tileset_dialog(
                             state.show_debug_overlay = !state.show_debug_overlay;
                         }
 
-                        // Close button on right with X icon and tooltip
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            let close_btn = ui
-                                .add(
-                                    egui::Button::new(Icon::Close.rich(ui.ctx(), 14.0, t.ink))
-                                        .fill(Color32::TRANSPARENT)
-                                        .stroke(Stroke::NONE)
-                                        .corner_radius(CornerRadius::same(3)),
-                                )
-                                .on_hover_text("Close (ESC)");
-
-                            if close_btn.clicked() {
-                                state.close();
-                            }
-
-                            ui.add_space(8.0);
                             ui.label(
                                 RichText::new(format!("{:.0}%", state.zoom * 100.0))
                                     .size(11.0)
@@ -723,7 +726,11 @@ pub fn show_tileset_dialog(
                             );
                         });
                     }
-                });
+                },
+            );
+            if close_clicked {
+                state.close();
+            }
         });
 
     if chosen_action.is_some() {

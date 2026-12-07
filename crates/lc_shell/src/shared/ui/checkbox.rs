@@ -116,28 +116,38 @@ fn paint_checkbox_box(ui: &mut Ui, t: &Tokens, checked: &mut bool) -> Response {
 
     if ui.is_rect_visible(rect) {
         let hovered_or_focused = enabled && (resp.hovered() || resp.has_focus());
-        let (fill, border_col, check_col) =
-            checkbox_colors(t, *checked, hovered_or_focused, enabled);
-        let p = ui.painter();
-        p.rect_filled(rect, CornerRadius::ZERO, fill);
-        p.rect_stroke(
-            rect,
-            CornerRadius::ZERO,
-            Stroke::new(1.0, border_col),
-            StrokeKind::Inside,
-        );
-        if *checked {
-            paint_icon(
-                p,
-                Pos2::new(rect.center().x, rect.center().y),
-                Icon::Check,
-                12.0,
-                check_col,
-            );
-        }
+        paint_checkbox_indicator(ui.painter(), t, rect, *checked, hovered_or_focused);
     }
 
     resp
+}
+
+/// Paints a checkbox indicator inside `rect` using the same theme colours as
+/// [`styled_checkbox`]. The caller owns the input handling; this only draws.
+pub fn paint_checkbox_indicator(
+    painter: &egui::Painter,
+    t: &Tokens,
+    rect: egui::Rect,
+    checked: bool,
+    hovered_or_focused: bool,
+) {
+    let (fill, border_col, check_col) = checkbox_colors(t, checked, hovered_or_focused, true);
+    painter.rect_filled(rect, CornerRadius::ZERO, fill);
+    painter.rect_stroke(
+        rect,
+        CornerRadius::ZERO,
+        Stroke::new(1.0, border_col),
+        StrokeKind::Inside,
+    );
+    if checked {
+        paint_icon(
+            painter,
+            Pos2::new(rect.center().x, rect.center().y),
+            Icon::Check,
+            12.0,
+            check_col,
+        );
+    }
 }
 
 #[cfg(test)]

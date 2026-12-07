@@ -2,6 +2,31 @@ use super::*;
 use egui::{vec2, Pos2, RawInput, Rect};
 use lc_canvas::theme::{self, ThemeChoice};
 
+/// Dialog action rows are split evenly: one button fills the row, two buttons
+/// get 50/50 with a single gap, and three share the row equally.
+#[test]
+fn test_button_widths_split_evenly() {
+    let gap = DIALOG_BUTTON_GAP;
+
+    let one = button_widths(300.0, 1, gap);
+    assert_eq!(one, vec![300.0]);
+
+    let two = button_widths(300.0, 2, gap);
+    assert_eq!(two.len(), 2);
+    assert!((two[0] - (300.0 - gap) / 2.0).abs() < f32::EPSILON);
+    assert!((two[0] - two[1]).abs() < f32::EPSILON);
+    assert!((two.iter().sum::<f32>() + gap - 300.0).abs() < f32::EPSILON);
+
+    let three = button_widths(300.0, 3, gap);
+    assert_eq!(three.len(), 3);
+    assert!((three.iter().sum::<f32>() + 2.0 * gap - 300.0).abs() < f32::EPSILON);
+
+    assert!(button_widths(300.0, 0, gap).is_empty());
+
+    // Degenerate widths never produce negative button sizes.
+    assert!(button_widths(0.0, 3, gap).iter().all(|w| *w >= 0.0));
+}
+
 #[test]
 fn test_handle_modal_keys_pure_logic() {
     assert_eq!(handle_modal_keys(false, false), ModalKeyAction::None);

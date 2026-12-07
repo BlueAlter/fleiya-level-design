@@ -211,8 +211,6 @@ pub struct LayerViewState {
     pub group_color_modal: Option<AutoRuleGroupId>,
     /// Group ID whose batch out-of-bounds modal is open.
     pub group_oob_modal: Option<AutoRuleGroupId>,
-    /// Group ID whose biome enum modal is open.
-    pub group_biome_modal: Option<AutoRuleGroupId>,
     /// Whether the Sandbox Preview Biome picker modal is open.
     pub sandbox_biome_modal: bool,
     /// Group ID whose "Duplicate and Remap" modal is open.
@@ -280,7 +278,6 @@ impl Default for LayerViewState {
             copied_rule: None,
             group_color_modal: None,
             group_oob_modal: None,
-            group_biome_modal: None,
             sandbox_biome_modal: false,
             group_remap_modal: None,
             group_icon_picker: None,

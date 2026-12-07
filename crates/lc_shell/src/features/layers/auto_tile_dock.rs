@@ -44,7 +44,6 @@ pub(super) fn render_auto_tile_workspace_docks(
     let wizard_open = state.center_auto_mode == CenterAutoMode::RulesAssistant;
     let modal_open = state.group_color_modal.is_some()
         || state.group_oob_modal.is_some()
-        || state.group_biome_modal.is_some()
         || state.group_remap_modal.is_some();
     let panels_enabled = ctx.interactive && !wizard_open && !modal_open;
 

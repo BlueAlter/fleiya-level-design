@@ -275,3 +275,17 @@ Headless Xvfb screenshots inspected at `/tmp/opencode/dock_reexpanded.png`,
 - [ ] The Settings footer has a full outline on every side, so it no longer merges into the left category panel.
 - [ ] The Settings search field is the shared text field: its text is left-aligned and vertically centred (left-centre, not left-top), at the compact 28 px height.
 - [ ] The Enums left panel uses the same 12 px padding on every side as the Settings left panel; `+ New Enum` and the search field keep an even margin from the panel edges.
+
+## Biome Conditions Submenu & Two-Card Dialog Chrome
+- [ ] Right-clicking an Auto-Tile rule group shows `Biome Conditions` with a right chevron; hovering or clicking it opens a submenu to the right instead of a modal dialog.
+- [ ] The submenu starts with `REQUIREMENT` and two check rows (`Require any of`, `Exclude none of`); the active mode shows a checked box.
+- [ ] Below a separator, the layer's biome enum name appears as an uppercase heading followed by one check row per enum value, using the enum value names.
+- [ ] Clicking a check row toggles it and keeps the menu open, so several biome values can be selected in a row; each click is applied to the project immediately (visible after closing the menu).
+- [ ] With no Biome Enum assigned to the layer, the submenu shows `No Biome Enum assigned` / `Assign one in LAYERS DEF` and no value rows; the two mode rows remain.
+- [ ] Clicking outside the menu or pressing Escape closes both the submenu and the parent menu.
+- [ ] In AUTO TILE -> RULE EDITOR -> group properties, the `Biomes:` button opens the same submenu and edits the unsaved group draft; the summary updates and the change is committed with the group.
+- [ ] Every backdrop dialog (group color, out-of-bounds policy, duplicate & remap, sandbox biomes, rules assistant, multi-tileset selection, custom data, tile picker, confirm dialogs) now renders as two full-width cards with no gap: a header card and a content card.
+- [ ] The header card is a full-width strip (40 px) with an uppercase title, `sunken` fill and a 1 px bottom border; dialogs with a close affordance show an X at the header's right edge.
+- [ ] The content card has an inner margin of 16 px on every side, and its controls fill the content width instead of leaving an asymmetric strip.
+- [ ] Dialog action rows split evenly across the content width with an 8 px gap: one button is full width, two buttons are 50/50, and three buttons share the row equally.
+- [ ] The tile picker header reads `SELECT TILE` with its close X in the header, while its floating tileset dropdown stays inside the content card's top-left corner.
