@@ -558,10 +558,10 @@ fn show_context_menu_contents_impl<T: Clone + PartialEq>(
                     },
                 );
 
-                if item_resp.clicked() {
-                    open_submenu = if is_open { None } else { Some(index) };
-                } else if is_hovered && open_submenu.is_some() && !is_open {
-                    // Hovering a sibling while a submenu is open switches to that sibling.
+                // Opening is idempotent: clicking or hovering always selects this
+                // submenu and never toggles it shut. egui can run more than one
+                // pass per frame, and a toggle would open and close within it.
+                if (item_resp.clicked() || is_hovered) && !is_open {
                     open_submenu = Some(index);
                 }
 
@@ -923,6 +923,13 @@ mod tests {
         assert!(
             Popup::is_id_open(&ctx, popup_id),
             "clicking a submenu row must not close the parent menu"
+        );
+
+        // A following idle frame must keep the submenu open (no toggle churn).
+        run(Vec::new());
+        assert!(
+            Popup::is_id_open(&ctx, popup_id),
+            "the parent menu must stay open on the next frame"
         );
         assert_eq!(
             ctx.data(|d| d.get_temp::<Option<usize>>(popup_id.with("open_submenu")))
