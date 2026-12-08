@@ -94,8 +94,8 @@ pub struct RulesAssistantState {
     pub atlas_canvas: AtlasCanvasState,
     /// Last tileset ID displayed in the assistant atlas (triggers auto-fit on switch).
     pub atlas_tileset_id: Option<TilesetDefId>,
-    /// Cached neutral repeating background texture for the assistant atlas.
-    pub atlas_page_bg: Option<TextureHandle>,
+    /// Cached neutral repeating background shared by the slot cards and the atlas.
+    pub page_bg: Option<TextureHandle>,
 }
 
 impl RulesAssistantState {
@@ -115,7 +115,7 @@ impl RulesAssistantState {
             template_color: None,
             atlas_canvas: AtlasCanvasState::new(),
             atlas_tileset_id: None,
-            atlas_page_bg: None,
+            page_bg: None,
         }
     }
 }

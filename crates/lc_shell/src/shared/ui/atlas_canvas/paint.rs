@@ -26,8 +26,8 @@ pub fn paint_canvas_layers(
     overlay: &mut Option<&mut TileOverlayCallback<'_>>,
     dim: Option<&TileDimPredicate<'_>>,
 ) {
-    // 1. Workspace canvas background
-    painter.rect_filled(viewport_rect, CornerRadius::ZERO, t.canvas);
+    // 1. Workspace canvas background (theme well surface, distinct from the panel background)
+    painter.rect_filled(viewport_rect, CornerRadius::ZERO, t.sunken);
 
     let page_rect = Rect::from_min_size(Pos2::ZERO, vec2(img_w, img_h));
     let screen_page_rect = state.view.page_to_screen_rect(page_rect);

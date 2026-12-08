@@ -21,7 +21,7 @@ use super::rule_pattern_widget::draw_tile_in_rect;
 use super::state::{CenterAutoMode, LayerViewState};
 use crate::features::editor::shell_app::ShellApp;
 use crate::shared::ui::atlas_canvas::{
-    load_page_background, render_atlas_canvas, AtlasEvent, TileOverlayCallback,
+    load_page_background, page_bg_uv, render_atlas_canvas, AtlasEvent, TileOverlayCallback,
 };
 use crate::shared::ui::checkbox::styled_checkbox;
 use crate::shared::ui::tile_bounds::TileGrid;
@@ -50,12 +50,14 @@ pub fn render_center_rules_assistant(
     let left_w = 336.0f32.min((total_w * 0.48).max(240.0));
     let gap = 12.0;
     let atlas_w = (total_w - left_w - gap).max(200.0);
+    let footer_h = CONTROL_HEIGHT_COMPACT + 32.0;
+    let body_h = (total_h - footer_h).max(160.0);
 
     ui.horizontal_top(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
 
         // Left Assistant Form (locked fixed bounds + internal vertical scroll so it never stretches the dialog)
-        crate::shared::ui::split_panel::lock_fixed_bounds(ui, vec2(left_w, total_h), |ui| {
+        crate::shared::ui::split_panel::lock_fixed_bounds(ui, vec2(left_w, body_h), |ui| {
             let mut scroll = egui::style::ScrollStyle::thin();
             scroll.floating_allocated_width = 0.0;
             ui.style_mut().spacing.scroll = scroll;
@@ -65,7 +67,6 @@ pub fn render_center_rules_assistant(
                 .show(ui, |ui| {
                     ui.set_max_width((left_w - 6.0).max(160.0));
                     render_assistant_left_form(
-                        app,
                         ui,
                         t,
                         state,
@@ -81,7 +82,7 @@ pub fn render_center_rules_assistant(
         ui.add_space(gap);
 
         // Right Wide Tileset Atlas Viewer (locked fixed bounds)
-        crate::shared::ui::split_panel::lock_fixed_bounds(ui, vec2(atlas_w, total_h), |ui| {
+        crate::shared::ui::split_panel::lock_fixed_bounds(ui, vec2(atlas_w, body_h), |ui| {
             render_assistant_tileset_atlas(
                 app,
                 ui,
@@ -94,11 +95,100 @@ pub fn render_center_rules_assistant(
             );
         });
     });
+
+    render_assistant_footer(app, ui, t, state, def, interactive);
+}
+
+fn render_assistant_footer(
+    app: &mut ShellApp,
+    ui: &mut Ui,
+    t: &Tokens,
+    state: &mut LayerViewState,
+    def: &LayerDef,
+    interactive: bool,
+) {
+    ui.add_space(10.0);
+    ui.separator();
+    ui.add_space(8.0);
+
+    let can_create = state.assistant.preset != AutoRuleWizardPreset::AssistantSlots
+        || !state.assistant.slot_tiles.is_empty();
+    let btn_w = 130.0;
+
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        ui.spacing_mut().item_spacing.x = 8.0;
+
+        let cancel_btn = Button::new(RichText::new("CANCEL").size(11.5).color(t.muted))
+            .fill(t.sunken)
+            .stroke(t.hairline())
+            .corner_radius(CornerRadius::ZERO);
+        if ui
+            .add_sized([btn_w, CONTROL_HEIGHT_COMPACT], cancel_btn)
+            .clicked()
+            && interactive
+        {
+            state.center_auto_mode = CenterAutoMode::RuleEditor;
+        }
+
+        let create_btn = Button::new(
+            RichText::new("CREATE RULES")
+                .size(11.5)
+                .strong()
+                .color(if can_create { t.invert_fg } else { t.muted }),
+        )
+        .fill(if can_create { t.accent } else { t.sunken })
+        .corner_radius(CornerRadius::ZERO);
+        if ui
+            .add_enabled(
+                can_create,
+                create_btn.min_size(vec2(btn_w, CONTROL_HEIGHT_COMPACT)),
+            )
+            .clicked()
+            && interactive
+        {
+            let next_gid = AutoRuleGroupId(
+                def.auto_rule_groups
+                    .iter()
+                    .map(|g| g.id.0)
+                    .max()
+                    .unwrap_or(0)
+                    .saturating_add(1),
+            );
+            let next_rid = def
+                .auto_rule_groups
+                .iter()
+                .flat_map(|g| g.rules.iter().map(|r| r.id.0))
+                .max()
+                .unwrap_or(0)
+                .saturating_add(1);
+            let spec = AutoRuleWizardSpec {
+                group_name: if state.assistant.group_name.trim().is_empty() {
+                    "AutoTerrain".to_string()
+                } else {
+                    state.assistant.group_name.trim().to_string()
+                },
+                int_grid_value: state.assistant.int_grid_value,
+                outer_int_grid_value: state.assistant.outer_int_grid_value,
+                preset: state.assistant.preset,
+                sample_tiles: state.assistant.sample_tiles.clone(),
+                slot_tiles: state.assistant.slot_tiles.clone(),
+                allow_stack: state.assistant.allow_stack,
+            };
+            let mut grp = build_wizard_group(next_gid, next_rid, &spec);
+            if state.assistant.terrain_locked {
+                grp.terrain_locked = true;
+            }
+            let first_rid = grp.rules.first().map(|r| r.id);
+            app.execute_command(Box::new(ApplyAutoRuleWizardCommand::new(def.id, grp)));
+            state.selected_group_id = Some(next_gid);
+            state.selected_rule_id = first_rid;
+            state.center_auto_mode = CenterAutoMode::RuleEditor;
+        }
+    });
 }
 
 #[allow(clippy::too_many_arguments)]
 fn render_assistant_left_form(
-    app: &mut ShellApp,
     ui: &mut Ui,
     t: &Tokens,
     state: &mut LayerViewState,
@@ -279,6 +369,7 @@ fn render_assistant_left_form(
         .unwrap_or(t.accent);
 
     // 47-tile SVG slot grids side-by-side: 4x4 primary + 7x5 extended blob variants
+    let card_bg = load_page_background(ui.ctx(), &mut state.assistant.page_bg);
     ui.horizontal_top(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
         render_slot_panel(
@@ -291,6 +382,7 @@ fn render_assistant_left_form(
             26.0,
             tileset,
             tileset_tex,
+            card_bg.as_ref(),
             tmpl_tint,
             interactive,
         );
@@ -304,6 +396,7 @@ fn render_assistant_left_form(
             26.0,
             tileset,
             tileset_tex,
+            card_bg.as_ref(),
             tmpl_tint,
             interactive,
         );
@@ -329,81 +422,6 @@ fn render_assistant_left_form(
         &mut state.assistant.allow_stack,
         "Allow rules to stack",
     );
-
-    ui.add_space(10.0);
-    // CREATE RULES / CANCEL bar
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 6.0;
-        let can_create = state.assistant.preset != AutoRuleWizardPreset::AssistantSlots
-            || !state.assistant.slot_tiles.is_empty();
-        let half_w = ((ui.available_width() - 6.0) * 0.5).max(90.0);
-        let create_btn = Button::new(
-            RichText::new("CREATE RULES")
-                .size(11.5)
-                .strong()
-                .color(if can_create { t.invert_fg } else { t.muted }),
-        )
-        .fill(if can_create { t.accent } else { t.sunken })
-        .corner_radius(CornerRadius::ZERO);
-        if ui
-            .add_enabled(
-                can_create,
-                create_btn.min_size(vec2(half_w, CONTROL_HEIGHT_COMPACT)),
-            )
-            .clicked()
-            && interactive
-        {
-            let next_gid = AutoRuleGroupId(
-                def.auto_rule_groups
-                    .iter()
-                    .map(|g| g.id.0)
-                    .max()
-                    .unwrap_or(0)
-                    .saturating_add(1),
-            );
-            let next_rid = def
-                .auto_rule_groups
-                .iter()
-                .flat_map(|g| g.rules.iter().map(|r| r.id.0))
-                .max()
-                .unwrap_or(0)
-                .saturating_add(1);
-            let spec = AutoRuleWizardSpec {
-                group_name: if state.assistant.group_name.trim().is_empty() {
-                    "AutoTerrain".to_string()
-                } else {
-                    state.assistant.group_name.trim().to_string()
-                },
-                int_grid_value: state.assistant.int_grid_value,
-                outer_int_grid_value: state.assistant.outer_int_grid_value,
-                preset: state.assistant.preset,
-                sample_tiles: state.assistant.sample_tiles.clone(),
-                slot_tiles: state.assistant.slot_tiles.clone(),
-                allow_stack: state.assistant.allow_stack,
-            };
-            let mut grp = build_wizard_group(next_gid, next_rid, &spec);
-            if state.assistant.terrain_locked {
-                grp.terrain_locked = true;
-            }
-            let first_rid = grp.rules.first().map(|r| r.id);
-            app.execute_command(Box::new(ApplyAutoRuleWizardCommand::new(def.id, grp)));
-            state.selected_group_id = Some(next_gid);
-            state.selected_rule_id = first_rid;
-            state.center_auto_mode = CenterAutoMode::RuleEditor;
-        }
-
-        let cancel_btn = Button::new(RichText::new("CANCEL").size(11.5).color(t.muted))
-            .fill(t.sunken)
-            .stroke(t.hairline())
-            .corner_radius(CornerRadius::ZERO);
-        if ui
-            .add_sized([half_w, CONTROL_HEIGHT_COMPACT], cancel_btn)
-            .clicked()
-            && interactive
-        {
-            state.center_auto_mode = CenterAutoMode::RuleEditor;
-        }
-    });
 }
 
 #[derive(Clone, Copy)]
@@ -595,15 +613,28 @@ fn render_slot_panel(
     cell: f32,
     tileset: Option<&TilesetDef>,
     tileset_tex: Option<&TextureHandle>,
+    card_bg: Option<&TextureHandle>,
     tmpl_tint: Color32,
     interactive: bool,
 ) {
-    let gap = 0.0;
-    let total_w = cols as f32 * cell + (cols.saturating_sub(1)) as f32 * gap;
-    let total_h = rows as f32 * cell + (rows.saturating_sub(1)) as f32 * gap;
-    let (rect, _) = ui.allocate_exact_size(vec2(total_w, total_h), Sense::hover());
-    ui.painter()
-        .rect_filled(rect, CornerRadius::ZERO, t.canvas);
+    let gap = 1.0;
+    let pad = 4.0;
+    let total_w = cols as f32 * cell + (cols.saturating_sub(1)) as f32 * gap + 2.0 * pad;
+    let total_h = rows as f32 * cell + (rows.saturating_sub(1)) as f32 * gap + 2.0 * pad;
+    let (card, _) = ui.allocate_exact_size(vec2(total_w, total_h), Sense::hover());
+    ui.painter().rect_filled(card, CornerRadius::ZERO, t.sunken);
+    if let Some(bg) = card_bg {
+        ui.painter()
+            .with_clip_rect(card)
+            .image(bg.id(), card, page_bg_uv(card), Color32::WHITE);
+    }
+    ui.painter().rect_stroke(
+        card,
+        CornerRadius::ZERO,
+        Stroke::new(1.0, t.line_strong),
+        StrokeKind::Inside,
+    );
+    let rect = card.shrink(pad);
 
     for (idx, slot) in AUTOTILE_ASSISTANT_SLOTS.iter().enumerate() {
         if slot.panel != panel_id {
@@ -626,7 +657,6 @@ fn render_slot_panel(
 
         {
             let p = ui.painter().with_clip_rect(r);
-            p.rect_filled(r, CornerRadius::ZERO, t.sunken);
             if let Some(tid) = mapped_tid {
                 draw_tile_in_rect(
                     &p,
@@ -642,13 +672,15 @@ fn render_slot_panel(
                 paint_svg_template_tile(&p, r, slot.svg_row, slot.svg_col, tmpl_tint);
             }
             let stroke = if is_sel {
-                Stroke::new(2.0, Color32::from_rgb(100, 220, 120))
+                Some(Stroke::new(2.0, Color32::from_rgb(100, 220, 120)))
             } else if resp.hovered() {
-                Stroke::new(1.0, t.ink_strong)
+                Some(Stroke::new(1.0, t.ink_strong))
             } else {
-                t.hairline()
+                None
             };
-            p.rect_stroke(r, CornerRadius::ZERO, stroke, StrokeKind::Inside);
+            if let Some(stroke) = stroke {
+                p.rect_stroke(r, CornerRadius::ZERO, stroke, StrokeKind::Inside);
+            }
         }
 
         if interactive {
@@ -676,7 +708,7 @@ fn render_assistant_tileset_atlas(
 ) {
     let avail = ui.available_size();
     Frame::new()
-        .fill(t.canvas)
+        .fill(t.sunken)
         .stroke(t.hairline())
         .corner_radius(CornerRadius::ZERO)
         .inner_margin(Margin::same(8))
@@ -770,7 +802,6 @@ fn render_assistant_tileset_atlas(
                 metrics.cols,
                 metrics.rows,
             );
-            let page_bg = load_page_background(ui.ctx(), &mut state.assistant.atlas_page_bg);
             let mapped_tiles: HashSet<u32> = state.assistant.slot_tiles.values().copied().collect();
 
             let mut overlay = |painter: &egui::Painter, (col, row): (u32, u32), cell_rect: Rect| {
@@ -789,6 +820,7 @@ fn render_assistant_tileset_atlas(
 
             state.assistant.atlas_canvas.suppress_pointer =
                 !interactive || egui::Popup::is_any_open(ui.ctx());
+            let page_bg = load_page_background(ui.ctx(), &mut state.assistant.page_bg);
             let (_, events) = render_atlas_canvas(
                 ui,
                 t,
