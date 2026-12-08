@@ -53,36 +53,40 @@ impl Default for AppPreferences {
 /// Startup workspace choice applied when launching the desktop app.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum WorkspaceStartupMode {
-    /// Open directly into the Enum Definitions workspace.
-    #[default]
-    Enums,
+    /// Open directly into the level and world Editor workspace.
+    Editor,
     /// Open directly into the Layer Definitions workspace.
     Layers,
     /// Open directly into the Entity Definitions workspace.
     Entities,
     /// Open directly into the Tilesets workspace.
     Tilesets,
+    /// Open directly into the Enum Definitions workspace.
+    #[default]
+    Enums,
     /// Open directly into the Settings workspace.
     Settings,
 }
 
 impl WorkspaceStartupMode {
-    /// All selectable startup workspace modes.
-    pub const ALL: [Self; 5] = [
-        Self::Enums,
+    /// All selectable startup workspace modes, in workspace rail order.
+    pub const ALL: [Self; 6] = [
+        Self::Editor,
         Self::Layers,
         Self::Entities,
         Self::Tilesets,
+        Self::Enums,
         Self::Settings,
     ];
 
     /// Display label for UI dropdowns.
     pub const fn label(self) -> &'static str {
         match self {
-            Self::Enums => "Enums Workspace",
+            Self::Editor => "Editor Workspace",
             Self::Layers => "Layers Workspace",
             Self::Entities => "Entities Workspace",
             Self::Tilesets => "Tilesets Workspace",
+            Self::Enums => "Enums Workspace",
             Self::Settings => "Settings Workspace",
         }
     }
@@ -100,6 +104,8 @@ pub struct GeneralPreferences {
     pub last_project_path: Option<String>,
     /// Prompt before closing or replacing unsaved changes.
     pub confirm_before_exit_unsaved: bool,
+    /// Show the Editor (level/world) workspace in the rail and allow entering it.
+    pub enable_editor_workspace: bool,
     /// Workspace mode selected when launching the editor.
     pub default_workspace: WorkspaceStartupMode,
 }
@@ -111,6 +117,7 @@ impl Default for GeneralPreferences {
             auto_open_last_project: true,
             last_project_path: None,
             confirm_before_exit_unsaved: true,
+            enable_editor_workspace: true,
             default_workspace: WorkspaceStartupMode::Enums,
         }
     }

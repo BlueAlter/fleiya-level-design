@@ -604,6 +604,13 @@ impl ShellApp {
         self.preferences_path = path;
         self.apply_preferences(ctx);
         self.active_mode = match self.preferences.general.default_workspace {
+            lc_io::WorkspaceStartupMode::Editor => {
+                if self.preferences.general.enable_editor_workspace {
+                    crate::features::editor::app_mode::AppMode::Editor
+                } else {
+                    crate::features::editor::app_mode::AppMode::Enums
+                }
+            }
             lc_io::WorkspaceStartupMode::Enums => crate::features::editor::app_mode::AppMode::Enums,
             lc_io::WorkspaceStartupMode::Layers => {
                 crate::features::editor::app_mode::AppMode::Layers
@@ -1058,6 +1065,7 @@ impl ShellApp {
                     ui,
                     &mut self.active_mode,
                     self.enum_unsaved,
+                    self.preferences.general.enable_editor_workspace,
                     &tokens,
                 );
             });

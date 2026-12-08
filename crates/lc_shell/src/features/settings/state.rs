@@ -94,7 +94,7 @@ impl SettingsCategory {
     pub const fn keywords(self) -> &'static str {
         match self {
             Self::General => {
-                "general startup language workspace auto open last project confirm exit"
+                "general startup language workspace editor auto open last project confirm exit"
             }
             Self::Appearance => {
                 "appearance theme dark light color palette ui scale zoom title status bar"

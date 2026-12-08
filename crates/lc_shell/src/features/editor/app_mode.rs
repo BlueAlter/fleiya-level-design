@@ -17,7 +17,7 @@ pub const WORKSPACE_RAIL_WIDTH: f32 = 44.0;
 /// Top-level application mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum AppMode {
-    /// Level and world editor with dock panels (currently disabled in UI).
+    /// Level and world editor with dock panels.
     Editor,
     /// Dedicated layer definitions management mode.
     Layers,
@@ -144,8 +144,8 @@ pub const WORKSPACE_RAIL_ITEMS: [WorkspaceRailItem; 5] = [
         mode: Some(AppMode::Editor),
         icon: Icon::Level,
         svg_icon: RailSvgIcon::Editor,
-        tooltip: "Editor Workspace (Disabled)",
-        enabled: false,
+        tooltip: "Editor Workspace (Ctrl+1)",
+        enabled: true,
     },
     WorkspaceRailItem {
         mode: Some(AppMode::Layers),
@@ -196,6 +196,7 @@ pub fn render_workspace_rail(
     ui: &mut Ui,
     active_mode: &mut AppMode,
     enum_unsaved: bool,
+    editor_enabled: bool,
     t: &Tokens,
 ) {
     egui_extras::install_image_loaders(ui.ctx());
@@ -209,7 +210,13 @@ pub fn render_workspace_rail(
         ui.spacing_mut().item_spacing.y = gap;
 
         for item in WORKSPACE_RAIL_ITEMS {
-            let is_active = item.enabled && item.mode == Some(*active_mode);
+            let enabled = item.enabled && (item.mode != Some(AppMode::Editor) || editor_enabled);
+            let tooltip = if !enabled && item.mode == Some(AppMode::Editor) {
+                "Editor Workspace (Disabled)"
+            } else {
+                item.tooltip
+            };
+            let is_active = enabled && item.mode == Some(*active_mode);
             let show_dot = item
                 .mode
                 .is_some_and(|mode| shows_unsaved(mode, enum_unsaved));
@@ -218,13 +225,13 @@ pub fn render_workspace_rail(
                 ui,
                 item.svg_icon,
                 is_active,
-                item.enabled,
+                enabled,
                 show_dot,
                 button_size,
-                item.tooltip,
+                tooltip,
                 t,
             );
-            if item.enabled && resp.clicked() {
+            if enabled && resp.clicked() {
                 if let Some(mode) = item.mode {
                     *active_mode = mode;
                 }

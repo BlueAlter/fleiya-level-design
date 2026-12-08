@@ -21,7 +21,7 @@ fn test_workspace_rail_order_and_unique_icons() {
 
     // Order must be: Editor, Layers, Entities, Tilesets, Enums
     assert_eq!(WORKSPACE_RAIL_ITEMS[0].mode, Some(AppMode::Editor));
-    assert!(!WORKSPACE_RAIL_ITEMS[0].enabled);
+    assert!(WORKSPACE_RAIL_ITEMS[0].enabled);
     assert_eq!(WORKSPACE_RAIL_ITEMS[1].mode, Some(AppMode::Layers));
     assert!(WORKSPACE_RAIL_ITEMS[1].enabled);
     assert_eq!(WORKSPACE_RAIL_ITEMS[2].mode, Some(AppMode::Entities));
@@ -68,7 +68,7 @@ fn test_workspace_rail_order_and_unique_icons() {
 }
 
 #[test]
-fn test_mode_shortcuts_ctrl_4_ctrl_5_and_disabled_ctrl_1() {
+fn test_mode_shortcuts_ctrl_4_ctrl_5_and_enabled_ctrl_1() {
     let mut app = ShellApp::new(Project::new("Test Mode Shortcuts"));
     assert_eq!(app.active_mode, AppMode::Enums);
     let ctx = Context::default();
@@ -87,7 +87,7 @@ fn test_mode_shortcuts_ctrl_4_ctrl_5_and_disabled_ctrl_1() {
     handle_global_shortcuts(&mut app, &ctx);
     assert_eq!(app.active_mode, AppMode::Tilesets);
 
-    // 2. Ctrl+1 does NOT switch to Editor while Editor is disabled
+    // 2. Ctrl+1 switches to Editor when the Editor workspace is enabled
     let mut raw_input = RawInput::default();
     raw_input.events.push(Event::Key {
         key: Key::Num1,
@@ -99,7 +99,7 @@ fn test_mode_shortcuts_ctrl_4_ctrl_5_and_disabled_ctrl_1() {
     let mut out = ctx.run_ui(raw_input, |_| {});
     out.textures_delta.clear();
     handle_global_shortcuts(&mut app, &ctx);
-    assert_eq!(app.active_mode, AppMode::Tilesets);
+    assert_eq!(app.active_mode, AppMode::Editor);
 
     // 3. Ctrl+5 switches to Enums
     let mut raw_input = RawInput::default();
@@ -239,7 +239,7 @@ fn test_navigation_switching_and_active_highlight() {
     for expected_mode in [AppMode::Enums, AppMode::Tilesets] {
         let mut active_mode = expected_mode;
         let mut output = ctx.run_ui(RawInput::default(), |ui| {
-            render_workspace_rail(ui, &mut active_mode, false, &t);
+            render_workspace_rail(ui, &mut active_mode, false, true, &t);
         });
         output.textures_delta.clear();
 
@@ -257,11 +257,30 @@ fn test_navigation_switching_and_active_highlight() {
         );
     }
 
-    // Disabled mode (Editor) receives no active highlight on the rail
+    // Enabled Editor mode receives an active highlight on the rail
     {
         let mut active_mode = AppMode::Editor;
         let mut output = ctx.run_ui(RawInput::default(), |ui| {
-            render_workspace_rail(ui, &mut active_mode, false, &t);
+            render_workspace_rail(ui, &mut active_mode, false, true, &t);
+        });
+        output.textures_delta.clear();
+
+        let accent_fill_count = output
+            .shapes
+            .iter()
+            .filter(|clipped| matches!(&clipped.shape, egui::Shape::Rect(r) if r.fill == t.accent))
+            .count();
+        assert_eq!(
+            accent_fill_count, 1,
+            "Enabled Editor mode must show an active highlight on the rail"
+        );
+    }
+
+    // Disabled Editor mode receives no active highlight on the rail
+    {
+        let mut active_mode = AppMode::Editor;
+        let mut output = ctx.run_ui(RawInput::default(), |ui| {
+            render_workspace_rail(ui, &mut active_mode, false, false, &t);
         });
         output.textures_delta.clear();
 
@@ -362,7 +381,7 @@ fn test_workspace_rail_renders_and_rasterizes_all_svg_icons() {
 
     let mut active_mode = AppMode::Layers;
     let mut output = ctx.run_ui(RawInput::default(), |ui| {
-        render_workspace_rail(ui, &mut active_mode, false, &t);
+        render_workspace_rail(ui, &mut active_mode, false, true, &t);
     });
     let svg_textures: Vec<_> = output
         .textures_delta

@@ -61,7 +61,7 @@ fn rail_highlights_settings_button_when_settings_mode_active() {
         ..Default::default()
     };
     let mut out = ctx.run_ui(raw_input, |ui| {
-        render_workspace_rail(ui, &mut active_mode, false, &t);
+        render_workspace_rail(ui, &mut active_mode, false, true, &t);
     });
     out.textures_delta.clear();
 

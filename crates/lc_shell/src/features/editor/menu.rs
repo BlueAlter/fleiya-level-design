@@ -329,7 +329,9 @@ fn dispatch_shortcut_action(app: &mut ShellApp, action: ShortcutAction) {
             app.dock_layout.toggle_bottom_dock();
         }
         ShortcutAction::WorkspaceEditor => {
-            // Editor mode remains disabled in the workspace rail until level canvas cutover.
+            if app.preferences.general.enable_editor_workspace {
+                app.active_mode = AppMode::Editor;
+            }
         }
         ShortcutAction::WorkspaceEntities => {
             app.active_mode = AppMode::Entities;

@@ -47,6 +47,23 @@ pub fn render_general_section(
             });
             ui.add_space(6.0);
 
+            if styled_checkbox(
+                ui,
+                t,
+                &mut app.preferences.general.enable_editor_workspace,
+                "Enable Editor Workspace",
+            )
+            .changed()
+            {
+                changed = true;
+                if !app.preferences.general.enable_editor_workspace
+                    && app.active_mode == crate::features::editor::app_mode::AppMode::Editor
+                {
+                    app.active_mode = crate::features::editor::app_mode::AppMode::Enums;
+                }
+            }
+            ui.add_space(6.0);
+
             ui.horizontal(|ui| {
                 card_label(ui, "Language", t);
                 let current_lang = app.preferences.general.language.clone();
