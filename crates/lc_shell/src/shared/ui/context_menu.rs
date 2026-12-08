@@ -370,7 +370,7 @@ pub fn show_context_menu_contents<T: Clone + PartialEq>(
 
 fn clear_submenu_state(ctx: &egui::Context, menu_id: Id) {
     ctx.data_mut(|d| {
-        d.remove::<usize>(menu_id.with("open_submenu"));
+        d.remove::<Option<usize>>(menu_id.with("open_submenu"));
         d.remove::<egui::Rect>(menu_id.with("submenu_rect"));
     });
 }
@@ -420,7 +420,10 @@ fn show_context_menu_contents_impl<T: Clone + PartialEq>(
     // Stale rect from a previous frame must not keep an outside click "inside".
     ui.ctx()
         .data_mut(|d| d.remove::<egui::Rect>(submenu_rect_id));
-    let mut open_submenu = ui.ctx().data(|d| d.get_temp::<usize>(open_submenu_id));
+    let mut open_submenu = ui
+        .ctx()
+        .data(|d| d.get_temp::<Option<usize>>(open_submenu_id))
+        .flatten();
     let mut selected_action: Option<T> = None;
 
     for (index, item) in items.iter().enumerate() {
@@ -833,5 +836,104 @@ mod tests {
         let theme = ContextMenuTheme::default();
         let frame = theme.frame(&t);
         assert_eq!(frame.corner_radius, CornerRadius::ZERO);
+    }
+
+    #[test]
+    fn test_submenu_row_click_opens_child_popup() {
+        use egui::{vec2, Event, Modifiers, PointerButton, Pos2, RawInput, Rect};
+
+        let ctx = egui::Context::default();
+        let screen = Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0));
+        let button_rect = Rect::from_min_size(Pos2::new(20.0, 20.0), vec2(140.0, 24.0));
+        let response_id = std::cell::Cell::new(Id::NULL);
+        let items = vec![
+            MenuItem::action(0u8, "Duplicate", Icon::Copy),
+            MenuItem::submenu(
+                1u8,
+                "Biome Conditions",
+                Icon::Enum,
+                vec![MenuItem::check(2u8, "Forest", false)],
+            ),
+        ];
+
+        let mut run = |events: Vec<Event>| {
+            let mut output = ctx.run_ui(
+                RawInput {
+                    screen_rect: Some(screen),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    let resp = ui.allocate_rect(button_rect, Sense::click());
+                    response_id.set(resp.id);
+                    show_context_menu(ui, MenuAnchor::button(&resp), &items);
+                },
+            );
+            output.textures_delta.clear();
+        };
+
+        run(Vec::new());
+        let center = button_rect.center();
+        run(vec![
+            Event::PointerMoved(center),
+            Event::PointerButton {
+                pos: center,
+                button: PointerButton::Primary,
+                pressed: true,
+                modifiers: Modifiers::NONE,
+            },
+        ]);
+        run(vec![Event::PointerButton {
+            pos: center,
+            button: PointerButton::Primary,
+            pressed: false,
+            modifiers: Modifiers::NONE,
+        }]);
+        let popup_id = response_id.get().with("context_menu_popup");
+        assert!(
+            Popup::is_id_open(&ctx, popup_id),
+            "button click should open the menu"
+        );
+
+        // Second row (index 1) starts below the 4 px frame margin and the first 26 px row.
+        let row_pos = Pos2::new(
+            button_rect.max.x - 30.0,
+            button_rect.max.y + 4.0 + 26.0 + 13.0,
+        );
+        run(vec![Event::PointerMoved(row_pos)]);
+        run(vec![
+            Event::PointerMoved(row_pos),
+            Event::PointerButton {
+                pos: row_pos,
+                button: PointerButton::Primary,
+                pressed: true,
+                modifiers: Modifiers::NONE,
+            },
+        ]);
+        run(vec![
+            Event::PointerMoved(row_pos),
+            Event::PointerButton {
+                pos: row_pos,
+                button: PointerButton::Primary,
+                pressed: false,
+                modifiers: Modifiers::NONE,
+            },
+        ]);
+
+        assert!(
+            Popup::is_id_open(&ctx, popup_id),
+            "clicking a submenu row must not close the parent menu"
+        );
+        assert_eq!(
+            ctx.data(|d| d.get_temp::<Option<usize>>(popup_id.with("open_submenu")))
+                .flatten(),
+            Some(1),
+            "clicking the submenu row should remember the open submenu"
+        );
+        assert!(
+            ctx.data(|d| d.get_temp::<egui::Rect>(popup_id.with("submenu_rect")))
+                .is_some(),
+            "the submenu popup should have rendered"
+        );
     }
 }
