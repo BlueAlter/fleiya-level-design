@@ -140,6 +140,25 @@ pub fn render_menu_bar(app: &mut ShellApp, ui: &mut Ui) {
                         {
                             ui.close();
                         }
+                        if !app.dock_layout.closed_panels.is_empty() {
+                            ui.separator();
+                            let closed = app.dock_layout.closed_panels.clone();
+                            for pid in closed {
+                                let label = format!("Restore {}", pid.as_str());
+                                if ui.button(label).clicked() {
+                                    app.dock_layout.restore_panel(
+                                        &pid,
+                                        crate::features::editor::dock_layout::DockSlotLocation::Right,
+                                    );
+                                    ui.close();
+                                }
+                            }
+                        }
+                        ui.separator();
+                        if ui.button("Reset Dock Layout").clicked() {
+                            app.dock_layout.reset_default();
+                            ui.close();
+                        }
                     });
                 });
 

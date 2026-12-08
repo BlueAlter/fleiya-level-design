@@ -29,31 +29,26 @@ pub fn render_right_preview_panel(
             let panel_w = ui.available_width();
             ui.set_max_width(panel_w);
 
-            // Top Header: LIVE PREVIEW
-            Frame::new()
-                .inner_margin(Margin::symmetric(10, 8))
-                .show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.horizontal(|ui| {
-                        ui.label(
-                            RichText::new("LIVE PREVIEW")
-                                .size(11.5)
-                                .strong()
-                                .color(t.ink_strong),
-                        );
-                        ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                            ui.label(
-                                RichText::new(format!("{}x{}", def.size_px.x, def.size_px.y))
-                                    .size(11.0)
-                                    .color(t.muted),
-                            );
-                        });
-                    });
-                });
-            ui.painter().hline(
-                ui.available_rect_before_wrap().x_range(),
-                ui.cursor().min.y,
-                Stroke::new(1.0, t.line),
+            // Top Header: LIVE PREVIEW (full-width craft-libs header)
+            crate::shared::ui::dock_tabs::craft_panel_title_header(
+                ui,
+                t,
+                t.panel,
+                |ui| {
+                    ui.label(
+                        RichText::new("LIVE PREVIEW")
+                            .size(11.5)
+                            .strong()
+                            .color(t.ink_strong),
+                    );
+                },
+                |ui| {
+                    ui.label(
+                        RichText::new(format!("{}x{}", def.size_px.x, def.size_px.y))
+                            .size(11.0)
+                            .color(t.muted),
+                    );
+                },
             );
 
             // Bottom Resizable Panel: ENTITY VALUES (single & array field list + add buttons)

@@ -374,7 +374,17 @@ pub fn render_group_properties_tab(
                     ui.add_enabled(interactive, biome_btn.min_size(vec2(btn_w, 24.0)));
                 if interactive {
                     let biome_enum = resolve_layer_biome_enum(app, def);
-                    let items = biome_menu_items(&grp_draft, biome_enum.as_ref());
+                    let value_icons = biome_enum
+                        .as_ref()
+                        .map(|enum_def| {
+                            super::group_context_menu::resolve_biome_value_icons(
+                                app,
+                                ui.ctx(),
+                                enum_def,
+                            )
+                        })
+                        .unwrap_or_default();
+                    let items = biome_menu_items(&grp_draft, biome_enum.as_ref(), &value_icons);
                     if let Some(action) =
                         show_context_menu(ui, MenuAnchor::button(&biome_resp), &items)
                     {
@@ -406,36 +416,42 @@ pub fn render_group_properties_tab(
                 ui.end_row();
             });
 
-        if grp_draft.uses_wizard {
+        if grp_draft.uses_wizard || grp_draft.terrain_locked {
             ui.add_space(6.0);
             ui.horizontal(|ui| {
                 ui.label(Icon::Lock.rich(ui.ctx(), 12.0, t.accent_ink));
                 ui.label(
-                    RichText::new("Managed by Rules Assistant")
-                        .size(11.0)
-                        .color(t.muted),
+                    RichText::new(if grp_draft.terrain_locked {
+                        "Terrain Preset (Always Locked)"
+                    } else {
+                        "Managed by Rules Assistant"
+                    })
+                    .size(11.0)
+                    .color(t.muted),
                 );
             });
-            ui.add_space(4.0);
-            let unlock_btn = Button::new(
-                RichText::new("Unlock Rules (Edit Manually)")
-                    .size(11.0)
-                    .strong()
-                    .color(t.invert_fg),
-            )
-            .fill(t.accent)
-            .corner_radius(CornerRadius::ZERO);
-            if ui
-                .add_enabled(
-                    interactive,
-                    unlock_btn.min_size(vec2(ui.available_width().max(140.0), 24.0)),
+            if !grp_draft.terrain_locked {
+                ui.add_space(4.0);
+                let unlock_btn = Button::new(
+                    RichText::new("Unlock Rules (Edit Manually)")
+                        .size(11.0)
+                        .strong()
+                        .color(t.invert_fg),
                 )
-                .clicked()
-                && interactive
-            {
-                grp_draft.uses_wizard = false;
-                grp_changed = true;
-                state.selected_rule_id = group.rules.first().map(|r| r.id);
+                .fill(t.accent)
+                .corner_radius(CornerRadius::ZERO);
+                if ui
+                    .add_enabled(
+                        interactive,
+                        unlock_btn.min_size(vec2(ui.available_width().max(140.0), 24.0)),
+                    )
+                    .clicked()
+                    && interactive
+                {
+                    grp_draft.uses_wizard = false;
+                    grp_changed = true;
+                    state.selected_rule_id = group.rules.first().map(|r| r.id);
+                }
             }
         }
     });
@@ -453,6 +469,7 @@ pub fn render_group_properties_tab(
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = vec2(6.0, 4.0);
                 if !grp_draft.uses_wizard
+                    && !grp_draft.terrain_locked
                     && ui
                         .add_enabled(interactive, Button::new("+ Add Rule"))
                         .clicked()
@@ -764,7 +781,7 @@ pub(super) fn render_biome_enum_picker_list(
                 ui.painter().text(
                     egui::pos2(icon_r.max.x + 8.0, row_rect.center().y),
                     Align2::LEFT_CENTER,
-                    &ev.id,
+                    if ev.name.is_empty() { &ev.id } else { &ev.name },
                     FontId::proportional(11.5),
                     if selected { t.ink_strong } else { t.ink },
                 );

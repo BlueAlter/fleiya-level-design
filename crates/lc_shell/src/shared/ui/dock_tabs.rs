@@ -13,6 +13,140 @@ use lc_canvas::theme::Tokens;
 /// Height of the header bar in logical pixels.
 pub const DOCK_TAB_HEADER_HEIGHT: f32 = 28.0;
 
+/// Paints the full-width `craft-libs`-style dock header background and bottom hairline.
+pub fn paint_craft_header_bar(ui: &Ui, t: &Tokens, rect: Rect) {
+    ui.painter().rect_filled(rect, CornerRadius::ZERO, t.sunken);
+    ui.painter().hline(
+        rect.x_range(),
+        rect.bottom() - 0.5,
+        Stroke::new(1.0, t.line_strong),
+    );
+}
+
+/// Paints subtle `craft-libs` `GripMarks` upright ticks centered in `strip` when wide enough.
+pub fn paint_craft_grip_ticks(ui: &Ui, t: &Tokens, strip: Rect) {
+    if strip.width() < 38.0 || strip.height() < 10.0 {
+        return;
+    }
+    let count: usize = 9;
+    let gap = 3.0;
+    let total_w = (count.saturating_sub(1)) as f32 * gap;
+    let start_x = strip.center().x - total_w * 0.5;
+    let y0 = strip.center().y - 2.5;
+    let y1 = strip.center().y + 2.5;
+    let stroke = Stroke::new(1.0, t.faint);
+    for i in 0..count {
+        let x = (start_x + i as f32 * gap).round();
+        ui.painter().vline(x, y0..=y1, stroke);
+    }
+}
+
+/// Renders one `craft-libs`-style dock tab inside a full-width header bar.
+///
+/// The active tab merges seamlessly into `body_fill` with a 2 px top accent bar
+/// and 1 px vertical dividers, eliminating empty button-strip gaps.
+pub fn craft_dock_tab(
+    ui: &mut Ui,
+    t: &Tokens,
+    id: Id,
+    label: &str,
+    active: bool,
+    hovered_cursor: CursorIcon,
+    body_fill: Color32,
+    width: f32,
+    show_left_divider: bool,
+) -> egui::Response {
+    let w = width.max(48.0);
+    let (tab_rect, resp) = ui.allocate_exact_size(vec2(w, DOCK_TAB_HEADER_HEIGHT), Sense::click_and_drag());
+    let resp = resp.on_hover_cursor(hovered_cursor);
+    let _ = id;
+
+    if active {
+        ui.painter().rect_filled(
+            Rect::from_min_max(tab_rect.min, pos2(tab_rect.max.x, tab_rect.max.y + 1.0)),
+            CornerRadius::ZERO,
+            body_fill,
+        );
+        ui.painter().hline(
+            tab_rect.x_range(),
+            tab_rect.min.y + 1.0,
+            Stroke::new(2.0, t.accent),
+        );
+    } else if resp.hovered() {
+        ui.painter()
+            .rect_filled(tab_rect, CornerRadius::ZERO, t.bg);
+    }
+
+    let div_stroke = Stroke::new(1.0, t.line_strong);
+    if show_left_divider {
+        ui.painter()
+            .vline(tab_rect.min.x, tab_rect.y_range(), div_stroke);
+    }
+    ui.painter()
+        .vline(tab_rect.max.x, tab_rect.y_range(), div_stroke);
+
+    let fg = if active {
+        t.ink_strong
+    } else if resp.hovered() {
+        t.ink
+    } else {
+        t.muted
+    };
+    let max_text_w = (tab_rect.width() - 12.0).max(0.0);
+    let mut job = egui::text::LayoutJob::single_section(
+        label.to_owned(),
+        egui::TextFormat {
+            font_id: FontId::proportional(11.5),
+            color: fg,
+            ..Default::default()
+        },
+    );
+    job.wrap = egui::text::TextWrapping {
+        max_width: max_text_w,
+        max_rows: 1,
+        break_anywhere: true,
+        overflow_character: Some('…'),
+    };
+    let galley = ui.painter().layout_job(job);
+    let text_pos = pos2(
+        tab_rect.center().x - galley.size().x * 0.5,
+        tab_rect.center().y - galley.size().y * 0.5,
+    );
+    ui.painter().galley(text_pos, galley, fg);
+
+    resp
+}
+
+/// Renders a single full-width `craft-libs` panel header bar (`28 px`) matching a 1-tab
+/// `dock_tab_header` / `craft_dock_tab` (`body_fill`, `2 px` top accent line, `1 px` bottom border).
+pub fn craft_panel_title_header(
+    ui: &mut Ui,
+    t: &Tokens,
+    body_fill: Color32,
+    left_fn: impl FnOnce(&mut Ui),
+    right_fn: impl FnOnce(&mut Ui),
+) {
+    let total_w = ui.available_width().max(1.0);
+    let (rect, _) = ui.allocate_exact_size(vec2(total_w, DOCK_TAB_HEADER_HEIGHT), Sense::hover());
+    ui.painter().rect_filled(rect, CornerRadius::ZERO, body_fill);
+    ui.painter()
+        .hline(rect.x_range(), rect.min.y + 1.0, Stroke::new(2.0, t.accent));
+    ui.painter().hline(
+        rect.x_range(),
+        rect.bottom() - 0.5,
+        Stroke::new(1.0, t.line_strong),
+    );
+
+    let inner = rect.shrink2(vec2(10.0, 0.0));
+    let mut child = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(inner)
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+    );
+    left_fn(&mut child);
+    child.with_layout(egui::Layout::right_to_left(egui::Align::Center), right_fn);
+}
+
 /// Renders a panel header with equal-width tabs and returns the tab picked this
 /// frame, if any.
 pub fn dock_tab_header<T: Copy + PartialEq>(
@@ -23,7 +157,7 @@ pub fn dock_tab_header<T: Copy + PartialEq>(
     tabs: &[(T, &str)],
     body_fill: Color32,
 ) -> Option<T> {
-    if tabs.len() <= 1 {
+    if tabs.is_empty() {
         return None;
     }
     let total_w = ui.available_width().max(120.0);

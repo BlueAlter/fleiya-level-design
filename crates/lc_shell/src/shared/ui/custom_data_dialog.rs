@@ -98,6 +98,7 @@ where
     let screen_rect = ctx.viewport_rect();
     Area::new(Id::new("custom_data_modal_scrim"))
         .order(Order::Foreground)
+        .fade_in(false)
         .fixed_pos(screen_rect.min)
         .show(ctx, |ui| {
             let (scrim_rect, response) =
@@ -131,6 +132,7 @@ where
 
     Area::new(Id::new("custom_data_modal_window"))
         .order(Order::Foreground)
+        .fade_in(false)
         .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0))
         .show(ctx, |ui| {
             ui.set_width(modal_width);

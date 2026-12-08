@@ -1,8 +1,8 @@
 //! Left `RULES` column (`278px`) for `AUTO TILE` matching LDtk Screenshots 9, 10, & Assistant #1.
 
 use egui::{
-    pos2, vec2, Align2, Button, Color32, CornerRadius, CursorIcon, FontId, Frame, Margin, Popup,
-    Rect, Response, RichText, ScrollArea, Sense, Stroke, TextureHandle, Ui,
+    pos2, vec2, Align2, Button, Color32, CornerRadius, CursorIcon, FontId, Frame, Margin, Rect,
+    Response, RichText, ScrollArea, Sense, Stroke, TextureHandle, Ui,
 };
 use lc_canvas::icons::Icon;
 use lc_canvas::theme::Tokens;
@@ -22,14 +22,22 @@ use super::rule_pattern_widget::{
 };
 use super::state::{CenterAutoMode, LayerViewState, RulesAssistantState};
 use crate::features::editor::shell_app::ShellApp;
-use crate::shared::ui::context_menu::MenuAnchor;
+use crate::shared::ui::context_menu::{show_context_menu, MenuAnchor, MenuItem};
 use crate::shared::ui::drag_list::{
     draw_drag_handle, paint_placeholder, DragListState, DragOutcome, DragTheme,
 };
 use crate::shared::ui::reorder::{reorder_item, Slot as DragSlot};
 use crate::shared::ui::workspace_metrics::CONTROL_HEIGHT_COMPACT;
 
-/// Renders the left `RULES` stack (`+ GROUP` Assistant/Empty menu, `RANDOMIZE`, `Render`, colored groups).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AddGroupAction {
+    Assistant,
+    Terrain,
+    SolidBorders,
+    Empty,
+}
+
+/// Renders the left `RULES` stack (`+ GROUP` Assistant/Terrain/Preset/Empty menu, `RANDOMIZE`, `Render`, colored groups).
 #[allow(clippy::too_many_arguments)]
 pub fn render_groups_and_rules_col(
     app: &mut ShellApp,
@@ -64,38 +72,77 @@ pub fn render_groups_and_rules_col(
             .min_size(vec2(half_w, CONTROL_HEIGHT_COMPACT));
             let grp_resp = ui.add_sized([half_w, CONTROL_HEIGHT_COMPACT], grp_btn);
             if interactive {
-                Popup::menu(&grp_resp).show(|ui| {
-                    if ui
-                        .button(format!(
-                            "{} USE ASSISTANT (RECOMMENDED)",
-                            Icon::AutoLayer.glyph()
-                        ))
-                        .clicked()
-                    {
-                        let def_val = source_values.first().map(|v| v.value).unwrap_or(1);
-                        let def_name = source_values
-                            .first()
-                            .map(|v| v.name.clone())
-                            .filter(|s| !s.is_empty())
-                            .unwrap_or_else(|| "AutoTerrain".to_string());
-                        state.assistant =
-                            RulesAssistantState::for_layer(def.id, def_val, &def_name);
-                        state.center_auto_mode = CenterAutoMode::RulesAssistant;
-                        ui.close();
+                let add_items = [
+                    MenuItem::action(
+                        AddGroupAction::Assistant,
+                        "Use Assistant (Recommended)",
+                        Icon::AutoLayer,
+                    ),
+                    MenuItem::action(
+                        AddGroupAction::Terrain,
+                        "Terrain (Always Locked)",
+                        Icon::Lock,
+                    ),
+                    MenuItem::action(
+                        AddGroupAction::SolidBorders,
+                        "Solid 3x3 Borders",
+                        Icon::Grid,
+                    ),
+                    MenuItem::separator(),
+                    MenuItem::action(
+                        AddGroupAction::Empty,
+                        "Create Empty Group",
+                        Icon::Folder,
+                    ),
+                ];
+                if let Some(action) =
+                    show_context_menu(ui, MenuAnchor::button(&grp_resp), &add_items)
+                {
+                    let def_val = source_values.first().map(|v| v.value).unwrap_or(1);
+                    let def_name = source_values
+                        .first()
+                        .map(|v| v.name.clone())
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or_else(|| "AutoTerrain".to_string());
+                    match action {
+                        AddGroupAction::Assistant => {
+                            state.assistant =
+                                RulesAssistantState::for_layer(def.id, def_val, &def_name);
+                            state.center_auto_mode = CenterAutoMode::RulesAssistant;
+                        }
+                        AddGroupAction::Terrain => {
+                            let mut asst = RulesAssistantState::for_layer(
+                                def.id,
+                                def_val,
+                                &format!("{def_name} Terrain"),
+                            );
+                            asst.terrain_locked = true;
+                            asst.preset = lc_feature_layers::AutoRuleWizardPreset::AssistantSlots;
+                            state.assistant = asst;
+                            state.center_auto_mode = CenterAutoMode::RulesAssistant;
+                        }
+                        AddGroupAction::SolidBorders => {
+                            let mut asst = RulesAssistantState::for_layer(
+                                def.id,
+                                def_val,
+                                &format!("{def_name} Borders"),
+                            );
+                            asst.preset = lc_feature_layers::AutoRuleWizardPreset::SolidBorders3x3;
+                            state.assistant = asst;
+                            state.center_auto_mode = CenterAutoMode::RulesAssistant;
+                        }
+                        AddGroupAction::Empty => {
+                            let gid = next_group_id(def);
+                            let grp = AutoLayerRuleGroup::new(gid, format!("Group_{}", gid.0));
+                            app.execute_command(Box::new(AddAutoRuleGroupCommand::new(
+                                def.id, grp,
+                            )));
+                            state.selected_group_id = Some(gid);
+                            state.selected_rule_id = None;
+                            state.center_auto_mode = CenterAutoMode::RuleEditor;
+                        }
                     }
-                    if ui
-                        .button(format!("{} CREATE AN EMPTY GROUP", Icon::Folder.glyph()))
-                        .clicked()
-                    {
-                        let gid = next_group_id(def);
-                        let grp = AutoLayerRuleGroup::new(gid, format!("Group_{}", gid.0));
-                        app.execute_command(Box::new(AddAutoRuleGroupCommand::new(def.id, grp)));
-                        state.selected_group_id = Some(gid);
-                        state.selected_rule_id = None;
-                        state.center_auto_mode = CenterAutoMode::RuleEditor;
-                        ui.close();
-                    }
-                });
+                }
             }
 
             let rand_btn = Button::new(
@@ -529,7 +576,9 @@ fn render_colored_group_block(
             // Row 2: Nested Fleiya Array section (matching custom_data_item.rs)
             if !is_collapsed {
                 ui.horizontal(|ui| {
-                    let meta = if grp.uses_wizard {
+                    let meta = if grp.terrain_locked {
+                        format!("Terrain (Locked) • {} item(s)", grp.rules.len())
+                    } else if grp.uses_wizard {
                         format!("Rules (Locked) • {} item(s)", grp.rules.len())
                     } else if grp.is_optional {
                         format!("Rules (Optional) • {} item(s)", grp.rules.len())
@@ -538,11 +587,14 @@ fn render_colored_group_block(
                     };
                     ui.label(RichText::new(meta).size(11.0).color(t.muted));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if grp.uses_wizard {
+                        if grp.uses_wizard || grp.terrain_locked {
+                            let lock_tip = if grp.terrain_locked {
+                                "Terrain group is always locked"
+                            } else {
+                                "Managed by Rules Assistant (unlock in ⋮ menu to edit manually)"
+                            };
                             ui.label(Icon::Lock.rich(ui.ctx(), 12.0, t.faint))
-                                .on_hover_text(
-                                "Managed by Rules Assistant (unlock in ⋮ menu to edit manually)",
-                            );
+                                .on_hover_text(lock_tip);
                         } else if button(ui, "+ Add", ButtonKind::Primary, interactive).clicked()
                             && interactive
                         {

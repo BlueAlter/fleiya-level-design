@@ -332,6 +332,7 @@ where
     let screen_rect = ctx.viewport_rect();
     egui::Area::new(base_id.with("scrim_area"))
         .order(Order::Middle)
+        .fade_in(false)
         .fixed_pos(screen_rect.min)
         .show(ctx, |ui| {
             let (rect, _resp) = ui.allocate_exact_size(screen_rect.size(), Sense::click_and_drag());
@@ -351,6 +352,7 @@ where
     // 2. Dialog window centered in foreground, split into header + content cards.
     egui::Area::new(base_id.with("dialog_area"))
         .order(Order::Foreground)
+        .fade_in(false)
         .anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0))
         .show(ctx, |ui| {
             let t = Tokens::get(ctx);

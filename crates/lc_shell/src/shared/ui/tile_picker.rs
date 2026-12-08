@@ -332,6 +332,7 @@ impl TilePicker {
         // 3. Subtle dark backdrop behind modal (Order::Foreground)
         egui::Area::new(Id::new("tile_picker_backdrop"))
             .order(Order::Foreground)
+            .fade_in(false)
             .fixed_pos(Pos2::ZERO)
             .show(ctx, |ui| {
                 ui.painter().rect_filled(
@@ -371,6 +372,7 @@ impl TilePicker {
         // 4. Modal Window: shared header card + content card chrome.
         egui::Area::new(Id::new("tile_picker_window"))
             .order(Order::Foreground)
+            .fade_in(false)
             .fixed_pos(popup_min)
             .show(ctx, |ui| {
                 let mut close_clicked = false;

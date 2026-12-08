@@ -59,40 +59,55 @@ pub fn render_pattern_and_output_col(
                 return;
             };
 
-            if group.uses_wizard {
+            if group.uses_wizard || group.terrain_locked {
                 ui.vertical_centered(|ui| {
                     ui.add_space(28.0);
-                    ui.label(
-                        RichText::new(format!(
+                    let heading = if group.terrain_locked {
+                        format!("Group '{}' is a locked Terrain preset.", group.name)
+                    } else {
+                        format!(
                             "Group '{}' is managed by the Rules Assistant (locked).",
                             group.name
-                        ))
-                        .size(12.5)
-                        .strong()
-                        .color(t.ink_strong),
+                        )
+                    };
+                    ui.label(
+                        RichText::new(heading)
+                            .size(12.5)
+                            .strong()
+                            .color(t.ink_strong),
                     );
                     ui.add_space(6.0);
-                    ui.label(
-                        RichText::new(
-                            "Unlock this group to select and edit individual rules manually.",
-                        )
-                        .size(11.5)
-                        .color(t.muted),
-                    );
-                    ui.add_space(12.0);
-                    let unlock_btn = egui::Button::new(
-                        RichText::new("Unlock Rules (Edit Manually)")
+                    if group.terrain_locked {
+                        ui.label(
+                            RichText::new(
+                                "Terrain groups stay permanently locked and cannot be edited manually.",
+                            )
                             .size(11.5)
-                            .strong()
-                            .color(t.invert_fg),
-                    )
-                    .fill(t.accent)
-                    .corner_radius(CornerRadius::ZERO);
-                    if ui.add_sized([210.0, 28.0], unlock_btn).clicked() && interactive {
-                        let mut upd = group.clone();
-                        upd.uses_wizard = false;
-                        app.execute_command(Box::new(UpdateAutoRuleGroupCommand::new(def.id, upd)));
-                        state.selected_rule_id = group.rules.first().map(|r| r.id);
+                            .color(t.muted),
+                        );
+                    } else {
+                        ui.label(
+                            RichText::new(
+                                "Unlock this group to select and edit individual rules manually.",
+                            )
+                            .size(11.5)
+                            .color(t.muted),
+                        );
+                        ui.add_space(12.0);
+                        let unlock_btn = egui::Button::new(
+                            RichText::new("Unlock Rules (Edit Manually)")
+                                .size(11.5)
+                                .strong()
+                                .color(t.invert_fg),
+                        )
+                        .fill(t.accent)
+                        .corner_radius(CornerRadius::ZERO);
+                        if ui.add_sized([210.0, 28.0], unlock_btn).clicked() && interactive {
+                            let mut upd = group.clone();
+                            upd.uses_wizard = false;
+                            app.execute_command(Box::new(UpdateAutoRuleGroupCommand::new(def.id, upd)));
+                            state.selected_rule_id = group.rules.first().map(|r| r.id);
+                        }
                     }
                 });
                 return;

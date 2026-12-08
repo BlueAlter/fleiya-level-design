@@ -34,283 +34,74 @@ impl AutoRuleWizardPreset {
     }
 }
 
-/// Visual slot definition inside Section 3 (`AUTO-RENDERED TILES`) of the LDtk Rules Assistant.
+/// Visual slot definition inside Section 3 (`AUTO-RENDERED TILES`) of the Rules Assistant.
 #[derive(Debug, Clone, Copy)]
 pub struct AutotileSlotSpec {
     /// Short slot identifier/tooltip.
     pub label: &'static str,
-    /// Visual grid group (`0` = primary 4x4 borders/caps/fill, `1` = secondary 4x4 inner-corners/edges).
+    /// Visual grid group (`0` = primary 4x4 borders/caps/fill, `1` = extended 7x5 47-tile blob variants).
     pub panel: u8,
-    /// Grid column (`0..4`) inside the panel.
+    /// Grid column inside the panel.
     pub col: u8,
-    /// Grid row (`0..4`) inside the panel.
+    /// Grid row inside the panel.
     pub row: u8,
+    /// Row index in `assets/Auto Rules/tile_r{svg_row}_c{svg_col}.svg`.
+    pub svg_row: u8,
+    /// Column index in `assets/Auto Rules/tile_r{svg_row}_c{svg_col}.svg`.
+    pub svg_col: u8,
     /// Relative 3x3 conditions `(px, py, is_inner_required)` (`true` = main value, `false` = outer/forbid).
     pub pattern: &'static [(u8, u8, bool)],
 }
 
-/// Standard 15 primary + 4 inner-corner slot templates matching LDtk's `AUTO-LAYER RULES ASSISTANT`.
+/// Complete 47-tile 8-neighbor blob slot templates matching `assets/Auto Rules/tile_r*_c*.svg`.
 pub const AUTOTILE_ASSISTANT_SLOTS: &[AutotileSlotSpec] = &[
-    // Panel 0 (Primary 4x4: outer borders, 3x3 fill, vertical & horizontal caps)
-    AutotileSlotSpec {
-        label: "Top-Left Corner",
-        panel: 0,
-        col: 0,
-        row: 0,
-        pattern: &[
-            (1, 0, false),
-            (0, 1, false),
-            (1, 1, true),
-            (2, 1, true),
-            (1, 2, true),
-        ],
-    },
-    AutotileSlotSpec {
-        label: "Top Edge",
-        panel: 0,
-        col: 1,
-        row: 0,
-        pattern: &[
-            (1, 0, false),
-            (0, 1, true),
-            (1, 1, true),
-            (2, 1, true),
-            (1, 2, true),
-        ],
-    },
-    AutotileSlotSpec {
-        label: "Top-Right Corner",
-        panel: 0,
-        col: 2,
-        row: 0,
-        pattern: &[
-            (1, 0, false),
-            (0, 1, true),
-            (1, 1, true),
-            (2, 1, false),
-            (1, 2, true),
-        ],
-    },
-    AutotileSlotSpec {
-        label: "Vertical Top Cap",
-        panel: 0,
-        col: 3,
-        row: 0,
-        pattern: &[
-            (1, 0, false),
-            (0, 1, false),
-            (1, 1, true),
-            (2, 1, false),
-            (1, 2, true),
-        ],
-    },
-    AutotileSlotSpec {
-        label: "Left Edge",
-        panel: 0,
-        col: 0,
-        row: 1,
-        pattern: &[
-            (1, 0, true),
-            (0, 1, false),
-            (1, 1, true),
-            (2, 1, true),
-            (1, 2, true),
-        ],
-    },
-    AutotileSlotSpec {
-        label: "Center Fill",
-        panel: 0,
-        col: 1,
-        row: 1,
-        pattern: &[(1, 1, true)],
-    },
-    AutotileSlotSpec {
-        label: "Right Edge",
-        panel: 0,
-        col: 2,
-        row: 1,
-        pattern: &[
-            (1, 0, true),
-            (0, 1, true),
-            (1, 1, true),
-            (2, 1, false),
-            (1, 2, true),
-        ],
-    },
-    AutotileSlotSpec {
-        label: "Vertical Middle",
-        panel: 0,
-        col: 3,
-        row: 1,
-        pattern: &[
-            (1, 0, true),
-            (0, 1, false),
-            (1, 1, true),
-            (2, 1, false),
-            (1, 2, true),
-        ],
-    },
-    AutotileSlotSpec {
-        label: "Bottom-Left Corner",
-        panel: 0,
-        col: 0,
-        row: 2,
-        pattern: &[
-            (1, 0, true),
-            (0, 1, false),
-            (1, 1, true),
-            (2, 1, true),
-            (1, 2, false),
-        ],
-    },
-    AutotileSlotSpec {
-        label: "Bottom Edge",
-        panel: 0,
-        col: 1,
-        row: 2,
-        pattern: &[
-            (1, 0, true),
-            (0, 1, true),
-            (1, 1, true),
-            (2, 1, true),
-            (1, 2, false),
-        ],
-    },
-    AutotileSlotSpec {
-        label: "Bottom-Right Corner",
-        panel: 0,
-        col: 2,
-        row: 2,
-        pattern: &[
-            (1, 0, true),
-            (0, 1, true),
-            (1, 1, true),
-            (2, 1, false),
-            (1, 2, false),
-        ],
-    },
-    AutotileSlotSpec {
-        label: "Vertical Bottom Cap",
-        panel: 0,
-        col: 3,
-        row: 2,
-        pattern: &[
-            (1, 0, true),
-            (0, 1, false),
-            (1, 1, true),
-            (2, 1, false),
-            (1, 2, false),
-        ],
-    },
-    AutotileSlotSpec {
-        label: "Horizontal Left Cap",
-        panel: 0,
-        col: 0,
-        row: 3,
-        pattern: &[
-            (1, 0, false),
-            (0, 1, false),
-            (1, 1, true),
-            (2, 1, true),
-            (1, 2, false),
-        ],
-    },
-    AutotileSlotSpec {
-        label: "Horizontal Middle",
-        panel: 0,
-        col: 1,
-        row: 3,
-        pattern: &[
-            (1, 0, false),
-            (0, 1, true),
-            (1, 1, true),
-            (2, 1, true),
-            (1, 2, false),
-        ],
-    },
-    AutotileSlotSpec {
-        label: "Horizontal Right Cap",
-        panel: 0,
-        col: 2,
-        row: 3,
-        pattern: &[
-            (1, 0, false),
-            (0, 1, true),
-            (1, 1, true),
-            (2, 1, false),
-            (1, 2, false),
-        ],
-    },
-    AutotileSlotSpec {
-        label: "Single Isolated Block",
-        panel: 0,
-        col: 3,
-        row: 3,
-        pattern: &[
-            (1, 0, false),
-            (0, 1, false),
-            (1, 1, true),
-            (2, 1, false),
-            (1, 2, false),
-        ],
-    },
-    // Panel 1 (Secondary: Inner Corners & Corner Accents)
-    AutotileSlotSpec {
-        label: "Inner Corner Bottom-Right",
-        panel: 1,
-        col: 0,
-        row: 0,
-        pattern: &[
-            (1, 0, true),
-            (0, 1, true),
-            (1, 1, true),
-            (2, 1, true),
-            (1, 2, true),
-            (2, 2, false),
-        ],
-    },
-    AutotileSlotSpec {
-        label: "Inner Corner Bottom-Left",
-        panel: 1,
-        col: 1,
-        row: 0,
-        pattern: &[
-            (1, 0, true),
-            (0, 1, true),
-            (1, 1, true),
-            (2, 1, true),
-            (0, 2, false),
-            (1, 2, true),
-        ],
-    },
-    AutotileSlotSpec {
-        label: "Inner Corner Top-Right",
-        panel: 1,
-        col: 0,
-        row: 1,
-        pattern: &[
-            (1, 0, true),
-            (2, 0, false),
-            (0, 1, true),
-            (1, 1, true),
-            (2, 1, true),
-            (1, 2, true),
-        ],
-    },
-    AutotileSlotSpec {
-        label: "Inner Corner Top-Left",
-        panel: 1,
-        col: 1,
-        row: 1,
-        pattern: &[
-            (0, 0, false),
-            (1, 0, true),
-            (0, 1, true),
-            (1, 1, true),
-            (2, 1, true),
-            (1, 2, true),
-        ],
-    },
+    AutotileSlotSpec { label: "Tile r0 c0", panel: 0, col: 0, row: 0, svg_row: 0, svg_col: 0, pattern: &[(1, 0, false), (0, 1, false), (1, 1, true), (2, 1, true), (1, 2, true), (2, 2, true)] },
+    AutotileSlotSpec { label: "Tile r0 c1", panel: 0, col: 1, row: 0, svg_row: 0, svg_col: 1, pattern: &[(1, 0, false), (0, 1, true), (1, 1, true), (2, 1, true), (0, 2, true), (1, 2, true), (2, 2, true)] },
+    AutotileSlotSpec { label: "Tile r0 c2", panel: 0, col: 2, row: 0, svg_row: 0, svg_col: 2, pattern: &[(1, 0, false), (0, 1, true), (1, 1, true), (2, 1, false), (0, 2, true), (1, 2, true)] },
+    AutotileSlotSpec { label: "Tile r0 c3", panel: 0, col: 3, row: 0, svg_row: 0, svg_col: 3, pattern: &[(1, 0, false), (0, 1, false), (1, 1, true), (2, 1, false), (1, 2, true)] },
+    AutotileSlotSpec { label: "Tile r1 c0", panel: 0, col: 0, row: 1, svg_row: 1, svg_col: 0, pattern: &[(1, 0, true), (2, 0, true), (0, 1, false), (1, 1, true), (2, 1, true), (1, 2, true), (2, 2, true)] },
+    AutotileSlotSpec { label: "Center Fill", panel: 0, col: 1, row: 1, svg_row: 1, svg_col: 1, pattern: &[(1, 1, true)] },
+    AutotileSlotSpec { label: "Tile r1 c2", panel: 0, col: 2, row: 1, svg_row: 1, svg_col: 2, pattern: &[(0, 0, true), (1, 0, true), (0, 1, true), (1, 1, true), (2, 1, false), (0, 2, true), (1, 2, true)] },
+    AutotileSlotSpec { label: "Tile r1 c3", panel: 0, col: 3, row: 1, svg_row: 1, svg_col: 3, pattern: &[(1, 0, true), (0, 1, false), (1, 1, true), (2, 1, false), (1, 2, true)] },
+    AutotileSlotSpec { label: "Tile r2 c0", panel: 0, col: 0, row: 2, svg_row: 2, svg_col: 0, pattern: &[(1, 0, true), (2, 0, true), (0, 1, false), (1, 1, true), (2, 1, true), (1, 2, false)] },
+    AutotileSlotSpec { label: "Tile r2 c1", panel: 0, col: 1, row: 2, svg_row: 2, svg_col: 1, pattern: &[(0, 0, true), (1, 0, true), (2, 0, true), (0, 1, true), (1, 1, true), (2, 1, true), (1, 2, false)] },
+    AutotileSlotSpec { label: "Tile r2 c2", panel: 0, col: 2, row: 2, svg_row: 2, svg_col: 2, pattern: &[(0, 0, true), (1, 0, true), (0, 1, true), (1, 1, true), (2, 1, false), (1, 2, false)] },
+    AutotileSlotSpec { label: "Tile r2 c3", panel: 0, col: 3, row: 2, svg_row: 2, svg_col: 3, pattern: &[(1, 0, true), (0, 1, false), (1, 1, true), (2, 1, false), (1, 2, false)] },
+    AutotileSlotSpec { label: "Tile r3 c0", panel: 0, col: 0, row: 3, svg_row: 3, svg_col: 0, pattern: &[(1, 0, false), (0, 1, false), (1, 1, true), (2, 1, true), (1, 2, false)] },
+    AutotileSlotSpec { label: "Tile r3 c1", panel: 0, col: 1, row: 3, svg_row: 3, svg_col: 1, pattern: &[(1, 0, false), (0, 1, true), (1, 1, true), (2, 1, true), (1, 2, false)] },
+    AutotileSlotSpec { label: "Tile r3 c2", panel: 0, col: 2, row: 3, svg_row: 3, svg_col: 2, pattern: &[(1, 0, false), (0, 1, true), (1, 1, true), (2, 1, false), (1, 2, false)] },
+    AutotileSlotSpec { label: "Single Isolated Block", panel: 0, col: 3, row: 3, svg_row: 3, svg_col: 3, pattern: &[(1, 0, false), (0, 1, false), (1, 1, true), (2, 1, false), (1, 2, false)] },
+    AutotileSlotSpec { label: "Inner Corner Bottom-Right", panel: 1, col: 1, row: 1, svg_row: 1, svg_col: 5, pattern: &[(0, 0, true), (1, 0, true), (2, 0, true), (0, 1, true), (1, 1, true), (2, 1, true), (0, 2, true), (1, 2, true), (2, 2, false)] },
+    AutotileSlotSpec { label: "Inner Corner Bottom-Left", panel: 1, col: 2, row: 1, svg_row: 1, svg_col: 6, pattern: &[(0, 0, true), (1, 0, true), (2, 0, true), (0, 1, true), (1, 1, true), (2, 1, true), (0, 2, false), (1, 2, true), (2, 2, true)] },
+    AutotileSlotSpec { label: "Inner Corner Top-Right", panel: 1, col: 1, row: 2, svg_row: 2, svg_col: 5, pattern: &[(0, 0, true), (1, 0, true), (2, 0, false), (0, 1, true), (1, 1, true), (2, 1, true), (0, 2, true), (1, 2, true), (2, 2, true)] },
+    AutotileSlotSpec { label: "Inner Corner Top-Left", panel: 1, col: 2, row: 2, svg_row: 2, svg_col: 6, pattern: &[(0, 0, false), (1, 0, true), (2, 0, true), (0, 1, true), (1, 1, true), (2, 1, true), (0, 2, true), (1, 2, true), (2, 2, true)] },
+    AutotileSlotSpec { label: "Tile r0 c4", panel: 1, col: 0, row: 0, svg_row: 0, svg_col: 4, pattern: &[(1, 0, false), (0, 1, false), (1, 1, true), (2, 1, true), (1, 2, true), (2, 2, false)] },
+    AutotileSlotSpec { label: "Tile r0 c5", panel: 1, col: 1, row: 0, svg_row: 0, svg_col: 5, pattern: &[(1, 0, false), (0, 1, true), (1, 1, true), (2, 1, true), (0, 2, true), (1, 2, true), (2, 2, false)] },
+    AutotileSlotSpec { label: "Tile r0 c6", panel: 1, col: 2, row: 0, svg_row: 0, svg_col: 6, pattern: &[(1, 0, false), (0, 1, true), (1, 1, true), (2, 1, true), (0, 2, false), (1, 2, true), (2, 2, true)] },
+    AutotileSlotSpec { label: "Tile r0 c7", panel: 1, col: 3, row: 0, svg_row: 0, svg_col: 7, pattern: &[(1, 0, false), (0, 1, true), (1, 1, true), (2, 1, false), (0, 2, false), (1, 2, true)] },
+    AutotileSlotSpec { label: "Tile r0 c8", panel: 1, col: 4, row: 0, svg_row: 0, svg_col: 8, pattern: &[(1, 0, false), (0, 1, true), (1, 1, true), (2, 1, true), (0, 2, false), (1, 2, true), (2, 2, false)] },
+    AutotileSlotSpec { label: "Tile r0 c9", panel: 1, col: 5, row: 0, svg_row: 0, svg_col: 9, pattern: &[(0, 0, true), (1, 0, true), (2, 0, false), (0, 1, true), (1, 1, true), (2, 1, true), (0, 2, false), (1, 2, true), (2, 2, true)] },
+    AutotileSlotSpec { label: "Tile r1 c4", panel: 1, col: 0, row: 1, svg_row: 1, svg_col: 4, pattern: &[(1, 0, true), (2, 0, true), (0, 1, false), (1, 1, true), (2, 1, true), (1, 2, true), (2, 2, false)] },
+    AutotileSlotSpec { label: "Tile r1 c7", panel: 1, col: 3, row: 1, svg_row: 1, svg_col: 7, pattern: &[(0, 0, true), (1, 0, true), (0, 1, true), (1, 1, true), (2, 1, false), (0, 2, false), (1, 2, true)] },
+    AutotileSlotSpec { label: "Tile r1 c8", panel: 1, col: 4, row: 1, svg_row: 1, svg_col: 8, pattern: &[(0, 0, true), (1, 0, true), (2, 0, true), (0, 1, true), (1, 1, true), (2, 1, true), (0, 2, false), (1, 2, true), (2, 2, false)] },
+    AutotileSlotSpec { label: "Tile r1 c9", panel: 1, col: 5, row: 1, svg_row: 1, svg_col: 9, pattern: &[(0, 0, false), (1, 0, true), (2, 0, true), (0, 1, true), (1, 1, true), (2, 1, true), (0, 2, true), (1, 2, true), (2, 2, false)] },
+    AutotileSlotSpec { label: "Tile r2 c4", panel: 1, col: 0, row: 2, svg_row: 2, svg_col: 4, pattern: &[(1, 0, true), (2, 0, false), (0, 1, false), (1, 1, true), (2, 1, true), (1, 2, true), (2, 2, true)] },
+    AutotileSlotSpec { label: "Tile r2 c7", panel: 1, col: 3, row: 2, svg_row: 2, svg_col: 7, pattern: &[(0, 0, false), (1, 0, true), (0, 1, true), (1, 1, true), (2, 1, false), (0, 2, true), (1, 2, true)] },
+    AutotileSlotSpec { label: "Tile r2 c8", panel: 1, col: 4, row: 2, svg_row: 2, svg_col: 8, pattern: &[(0, 0, false), (1, 0, true), (2, 0, false), (0, 1, true), (1, 1, true), (2, 1, true), (0, 2, true), (1, 2, true), (2, 2, true)] },
+    AutotileSlotSpec { label: "Tile r2 c9", panel: 1, col: 5, row: 2, svg_row: 2, svg_col: 9, pattern: &[(0, 0, false), (1, 0, true), (2, 0, false), (0, 1, true), (1, 1, true), (2, 1, true), (0, 2, false), (1, 2, true), (2, 2, true)] },
+    AutotileSlotSpec { label: "Tile r2 c10", panel: 1, col: 6, row: 2, svg_row: 2, svg_col: 10, pattern: &[(0, 0, false), (1, 0, true), (2, 0, false), (0, 1, true), (1, 1, true), (2, 1, true), (0, 2, true), (1, 2, true), (2, 2, false)] },
+    AutotileSlotSpec { label: "Tile r3 c4", panel: 1, col: 0, row: 3, svg_row: 3, svg_col: 4, pattern: &[(1, 0, true), (2, 0, false), (0, 1, false), (1, 1, true), (2, 1, true), (1, 2, false)] },
+    AutotileSlotSpec { label: "Tile r3 c5", panel: 1, col: 1, row: 3, svg_row: 3, svg_col: 5, pattern: &[(0, 0, true), (1, 0, true), (2, 0, false), (0, 1, true), (1, 1, true), (2, 1, true), (1, 2, false)] },
+    AutotileSlotSpec { label: "Tile r3 c6", panel: 1, col: 2, row: 3, svg_row: 3, svg_col: 6, pattern: &[(0, 0, false), (1, 0, true), (2, 0, true), (0, 1, true), (1, 1, true), (2, 1, true), (1, 2, false)] },
+    AutotileSlotSpec { label: "Tile r3 c7", panel: 1, col: 3, row: 3, svg_row: 3, svg_col: 7, pattern: &[(0, 0, false), (1, 0, true), (0, 1, true), (1, 1, true), (2, 1, false), (1, 2, false)] },
+    AutotileSlotSpec { label: "Tile r3 c8", panel: 1, col: 4, row: 3, svg_row: 3, svg_col: 8, pattern: &[(0, 0, false), (1, 0, true), (2, 0, false), (0, 1, true), (1, 1, true), (2, 1, true), (1, 2, false)] },
+    AutotileSlotSpec { label: "Tile r3 c9", panel: 1, col: 5, row: 3, svg_row: 3, svg_col: 9, pattern: &[(0, 0, false), (1, 0, true), (2, 0, true), (0, 1, true), (1, 1, true), (2, 1, true), (0, 2, false), (1, 2, true), (2, 2, false)] },
+    AutotileSlotSpec { label: "Tile r3 c10", panel: 1, col: 6, row: 3, svg_row: 3, svg_col: 10, pattern: &[(0, 0, true), (1, 0, true), (2, 0, false), (0, 1, true), (1, 1, true), (2, 1, true), (0, 2, false), (1, 2, true), (2, 2, false)] },
+    AutotileSlotSpec { label: "Tile r4 c4", panel: 1, col: 0, row: 4, svg_row: 4, svg_col: 4, pattern: &[(1, 0, true), (2, 0, false), (0, 1, false), (1, 1, true), (2, 1, true), (1, 2, true), (2, 2, false)] },
+    AutotileSlotSpec { label: "Tile r4 c5", panel: 1, col: 1, row: 4, svg_row: 4, svg_col: 5, pattern: &[(0, 0, true), (1, 0, true), (2, 0, false), (0, 1, true), (1, 1, true), (2, 1, true), (0, 2, true), (1, 2, true), (2, 2, false)] },
+    AutotileSlotSpec { label: "Tile r4 c6", panel: 1, col: 2, row: 4, svg_row: 4, svg_col: 6, pattern: &[(0, 0, false), (1, 0, true), (2, 0, true), (0, 1, true), (1, 1, true), (2, 1, true), (0, 2, false), (1, 2, true), (2, 2, true)] },
+    AutotileSlotSpec { label: "Tile r4 c7", panel: 1, col: 3, row: 4, svg_row: 4, svg_col: 7, pattern: &[(0, 0, false), (1, 0, true), (0, 1, true), (1, 1, true), (2, 1, false), (0, 2, false), (1, 2, true)] },
+    AutotileSlotSpec { label: "Tile r4 c8", panel: 1, col: 4, row: 4, svg_row: 4, svg_col: 8, pattern: &[(0, 0, false), (1, 0, true), (2, 0, false), (0, 1, true), (1, 1, true), (2, 1, true), (0, 2, false), (1, 2, true), (2, 2, false)] },
 ];
 
 /// Parameters for generating an `AutoLayerRuleGroup` from the Assistant / Wizard.
@@ -381,9 +172,9 @@ pub fn build_wizard_group(
 
     match spec.preset {
         AutoRuleWizardPreset::AssistantSlots => {
-            // Emit mapped slots in reverse order (specific corners/caps before general Center Fill)
-            // Wait: Center Fill is at index 5 in AUTOTILE_ASSISTANT_SLOTS, so push specific rules first and Center Fill last!
+            // Emit mapped slots from most specific (most conditions) down to Center Fill last.
             let mut center_fill: Option<AutoLayerRuleDef> = None;
+            let mut specific: Vec<(usize, AutoLayerRuleDef)> = Vec::new();
             for (slot_idx, slot) in AUTOTILE_ASSISTANT_SLOTS.iter().enumerate() {
                 let Some(&tile_id) = spec.slot_tiles.get(&slot_idx) else {
                     continue;
@@ -397,9 +188,11 @@ pub fn build_wizard_group(
                 if slot.pattern.len() == 1 {
                     center_fill = Some(rule);
                 } else {
-                    group.rules.push(rule);
+                    specific.push((slot.pattern.len(), rule));
                 }
             }
+            specific.sort_by(|a, b| b.0.cmp(&a.0));
+            group.rules.extend(specific.into_iter().map(|(_, r)| r));
             if let Some(fill) = center_fill {
                 group.rules.push(fill);
             }

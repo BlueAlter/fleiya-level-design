@@ -58,14 +58,14 @@ pub(super) fn render_auto_tile_workspace_docks(
             .show(ui, |ui| {
                 lock_panel_content_width(ui, |ui| {
                     let slot_rect = ui.max_rect();
-                    let geom = render_scoped_tab_strip(
-                        ui,
-                        t,
-                        &mut state.auto_dock_layout,
+                    geometry.slots.insert(
                         WorkspaceDockSlot::Left,
-                        slot_rect,
+                        crate::shared::ui::workspace_dock::ScopedSlotGeometry {
+                            slot_rect,
+                            tab_strip_rect: egui::Rect::NOTHING,
+                            tab_rects: Vec::new(),
+                        },
                     );
-                    geometry.slots.insert(WorkspaceDockSlot::Left, geom);
 
                     if let Some(active_id) = state.auto_dock_layout.left.active.clone() {
                         render_slot_body(

@@ -52,52 +52,38 @@ pub fn render_animation_panel(
             ui.set_max_width(panel_w);
 
             // Top Header: ANCHOR ANIMATION
-            Frame::new()
-                .inner_margin(Margin::symmetric(10, 8))
-                .show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.horizontal(|ui| {
-                        ui.label(
-                            RichText::new("ANCHOR ANIMATION")
-                                .size(11.5)
-                                .strong()
-                                .color(t.ink_strong),
-                        );
-                        ui.label(
-                            RichText::new(format!("({})", tileset.animations.len()))
-                                .size(10.5)
-                                .color(t.muted),
-                        );
+            crate::shared::ui::dock_tabs::craft_panel_title_header(
+                ui,
+                t,
+                t.panel,
+                |ui| {
+                    ui.label(
+                        RichText::new("ANCHOR ANIMATION")
+                            .size(11.5)
+                            .strong()
+                            .color(t.ink_strong),
+                    );
+                    ui.label(
+                        RichText::new(format!("({})", tileset.animations.len()))
+                            .size(10.5)
+                            .color(t.muted),
+                    );
+                },
+                |ui| {
+                    if icon_button(ui, Icon::Add, 20.0, IconButtonStyle::bordered().square())
+                        .on_hover_text("Create new animation from selected tile")
+                        .clicked()
+                    {
+                        let candidate_id = state
+                            .selected_tile
+                            .or_else(|| (0..256).find(|id| !tileset.animations.contains_key(id)))
+                            .unwrap_or(0);
 
-                        ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                            if icon_button(
-                                ui,
-                                Icon::Add,
-                                20.0,
-                                IconButtonStyle::bordered().square(),
-                            )
-                            .on_hover_text("Create new animation from selected tile")
-                            .clicked()
-                            {
-                                let candidate_id = state
-                                    .selected_tile
-                                    .or_else(|| {
-                                        (0..256).find(|id| !tileset.animations.contains_key(id))
-                                    })
-                                    .unwrap_or(0);
-
-                                let anim = TileAnimationDef::new(candidate_id);
-                                commands
-                                    .push(Box::new(SetTileAnimationCommand::new(tileset.id, anim)));
-                                state.selected_animation_anchor = Some(candidate_id);
-                            }
-                        });
-                    });
-                });
-            ui.painter().hline(
-                ui.available_rect_before_wrap().x_range(),
-                ui.cursor().min.y,
-                Stroke::new(1.0, t.line),
+                        let anim = TileAnimationDef::new(candidate_id);
+                        commands.push(Box::new(SetTileAnimationCommand::new(tileset.id, anim)));
+                        state.selected_animation_anchor = Some(candidate_id);
+                    }
+                },
             );
 
             // Bottom Resizable Panel: FRAME ANIMATION
@@ -287,43 +273,33 @@ fn render_frames_panel(
         None => "FRAME ANIMATION".to_string(),
     };
 
-    Frame::new()
-        .inner_margin(Margin::symmetric(10, 8))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new(header_title)
-                        .size(11.5)
-                        .strong()
-                        .color(t.ink_strong),
-                );
-                if let Some(anchor_id) = state.selected_animation_anchor {
-                    if tileset.animations.contains_key(&anchor_id) {
-                        ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                            if icon_button(
-                                ui,
-                                Icon::Add,
-                                20.0,
-                                IconButtonStyle::bordered().square(),
-                            )
-                            .on_hover_text("Add selected tile as frame")
-                            .clicked()
-                            {
-                                let frame_tile = state.selected_tile.unwrap_or(anchor_id);
-                                commands.push(Box::new(AddAnimationFrameCommand::new(
-                                    tileset.id, anchor_id, frame_tile,
-                                )));
-                            }
-                        });
+    crate::shared::ui::dock_tabs::craft_panel_title_header(
+        ui,
+        t,
+        t.panel,
+        |ui| {
+            ui.label(
+                RichText::new(header_title)
+                    .size(11.5)
+                    .strong()
+                    .color(t.ink_strong),
+            );
+        },
+        |ui| {
+            if let Some(anchor_id) = state.selected_animation_anchor {
+                if tileset.animations.contains_key(&anchor_id) {
+                    if icon_button(ui, Icon::Add, 20.0, IconButtonStyle::bordered().square())
+                        .on_hover_text("Add selected tile as frame")
+                        .clicked()
+                    {
+                        let frame_tile = state.selected_tile.unwrap_or(anchor_id);
+                        commands.push(Box::new(AddAnimationFrameCommand::new(
+                            tileset.id, anchor_id, frame_tile,
+                        )));
                     }
                 }
-            });
-        });
-    ui.painter().hline(
-        ui.available_rect_before_wrap().x_range(),
-        ui.cursor().min.y,
-        Stroke::new(1.0, t.line),
+            }
+        },
     );
 
     Frame::new()

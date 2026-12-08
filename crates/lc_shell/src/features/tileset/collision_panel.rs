@@ -50,35 +50,28 @@ pub fn render_collision_panel(
             ui.set_max_width(panel_w);
 
             // Top Header: SHAPE
-            Frame::new()
-                .inner_margin(Margin::symmetric(10, 8))
-                .show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.horizontal(|ui| {
-                        ui.label(
-                            RichText::new("SHAPE")
-                                .size(11.5)
-                                .strong()
-                                .color(t.ink_strong),
-                        );
-                        ui.label(
-                            RichText::new(format!("({total_shapes})"))
-                                .size(10.5)
-                                .color(t.muted),
-                        );
-                        if let Some((tid, _)) = selected_target {
-                            ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                                ui.label(
-                                    RichText::new(format!("#{tid}")).size(11.0).color(t.muted),
-                                );
-                            });
-                        }
-                    });
-                });
-            ui.painter().hline(
-                ui.available_rect_before_wrap().x_range(),
-                ui.cursor().min.y,
-                Stroke::new(1.0, t.line),
+            crate::shared::ui::dock_tabs::craft_panel_title_header(
+                ui,
+                t,
+                t.panel,
+                |ui| {
+                    ui.label(
+                        RichText::new("SHAPE")
+                            .size(11.5)
+                            .strong()
+                            .color(t.ink_strong),
+                    );
+                    ui.label(
+                        RichText::new(format!("({total_shapes})"))
+                            .size(10.5)
+                            .color(t.muted),
+                    );
+                },
+                |ui| {
+                    if let Some((tid, _)) = selected_target {
+                        ui.label(RichText::new(format!("#{tid}")).size(11.0).color(t.muted));
+                    }
+                },
             );
 
             // Bottom Resizable Panel: CUSTOM PROPERTIES (for the selected collision shape)
@@ -502,30 +495,25 @@ fn render_custom_properties_panel(
     commands: &mut Vec<Box<dyn Command>>,
 ) {
     // Header
-    Frame::new()
-        .inner_margin(Margin::symmetric(10, 8))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new("CUSTOM PROPERTIES")
-                        .size(11.5)
-                        .strong()
-                        .color(t.ink_strong),
-                );
-                ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                    let badge = match selected_target {
-                        Some((tid, _)) => format!("#{tid}"),
-                        None => "No shape".to_string(),
-                    };
-                    ui.label(RichText::new(badge).size(11.0).color(t.muted));
-                });
-            });
-        });
-    ui.painter().hline(
-        ui.available_rect_before_wrap().x_range(),
-        ui.cursor().min.y,
-        Stroke::new(1.0, t.line),
+    crate::shared::ui::dock_tabs::craft_panel_title_header(
+        ui,
+        t,
+        t.panel,
+        |ui| {
+            ui.label(
+                RichText::new("CUSTOM PROPERTIES")
+                    .size(11.5)
+                    .strong()
+                    .color(t.ink_strong),
+            );
+        },
+        |ui| {
+            let badge = match selected_target {
+                Some((tid, _)) => format!("#{tid}"),
+                None => "No shape".to_string(),
+            };
+            ui.label(RichText::new(badge).size(11.0).color(t.muted));
+        },
     );
 
     let Some((tile_id, shape_id)) = selected_target else {

@@ -372,6 +372,7 @@ pub(super) fn render_multi_tileset_modal(
     let screen_rect = ui.ctx().content_rect();
     egui::Area::new(egui::Id::new("layer_multi_tileset_backdrop"))
         .order(egui::Order::Foreground)
+        .fade_in(false)
         .fixed_pos(screen_rect.min)
         .show(ui.ctx(), |ui| {
             let (_, bg_resp) =
@@ -390,6 +391,7 @@ pub(super) fn render_multi_tileset_modal(
 
     egui::Area::new(egui::Id::new("layer_multi_tileset_dialog"))
         .order(egui::Order::Foreground)
+        .fade_in(false)
         .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0))
         .show(ui.ctx(), |ui| {
             crate::shared::ui::modal::dialog_shell_with_header(

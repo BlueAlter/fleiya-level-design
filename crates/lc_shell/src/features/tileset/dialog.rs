@@ -231,6 +231,7 @@ pub fn show_tileset_dialog(
     // Dimmed background shield to capture outside clicks and close pop-up
     Area::new(Id::new("tileset_dialog_backdrop"))
         .order(Order::Foreground)
+        .fade_in(false)
         .fixed_pos(Pos2::ZERO)
         .show(ctx, |ui| {
             let screen_rect = ctx.viewport_rect();
@@ -249,6 +250,7 @@ pub fn show_tileset_dialog(
     // Center pop-up modal
     Area::new(Id::new("tileset_dialog_window"))
         .order(Order::Foreground)
+        .fade_in(false)
         .anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0))
         .show(ctx, |ui| {
             let mut close_clicked = false;

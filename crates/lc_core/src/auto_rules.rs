@@ -420,6 +420,9 @@ pub struct AutoLayerRuleGroup {
     /// Marks whether this group was generated/managed by the 3x3 Rule Wizard.
     #[serde(default, skip_serializing_if = "is_false")]
     pub uses_wizard: bool,
+    /// Permanently locks this group (e.g. Terrain preset) so its rules cannot be unlocked/edited manually.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub terrain_locked: bool,
     /// Biome enum value names controlling when this group executes.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub required_biome_values: Vec<String>,
@@ -441,6 +444,7 @@ impl Default for AutoLayerRuleGroup {
             active: true,
             is_optional: false,
             uses_wizard: false,
+            terrain_locked: false,
             required_biome_values: Vec::new(),
             biome_requirement_mode: BiomeRequirementMode::Require,
             rules: Vec::new(),

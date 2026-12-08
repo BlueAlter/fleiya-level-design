@@ -1,18 +1,22 @@
 //! Fleiya-style context menu for Auto-Tile Rule Groups (`⋮` button and right-click).
 
-use egui::Ui;
+use egui::{Color32, Context, Ui};
 use lc_canvas::icons::Icon;
 use lc_core::auto_rules::{AutoLayerRuleGroup, BiomeRequirementMode};
-use lc_core::defs::{EnumDef, IntGridValueDef, LayerDef};
+use lc_core::defs::{EnumDef, EnumValueDef, IntGridValueDef, LayerDef};
 use lc_feature_layers::{
     AddAutoRuleGroupCommand, RemoveAutoRuleGroupCommand, UpdateAutoRuleGroupCommand,
 };
+use lc_ui_api::AssetService;
 
 use super::auto_tile_groups_col::{add_rule_to_group, clone_group_with_new_ids};
 use super::auto_tile_rule_card::configure_layer_tile_picker;
+use super::rule_pattern_widget::tile_uv_rect;
 use super::state::LayerViewState;
 use crate::features::editor::shell_app::ShellApp;
-use crate::shared::ui::context_menu::{show_context_menu, MenuAnchor, MenuItem};
+use crate::shared::ui::context_menu::{
+    show_context_menu, MenuAnchor, MenuCheckIcon, MenuItem, MENU_SCROLL_MAX_HEIGHT,
+};
 
 /// Actions supported on an Auto-Tile rule group in Fleiya's context menu.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,13 +40,60 @@ pub enum GroupMenuAction {
     Delete,
 }
 
+/// Resolves the row icon for every value of `enum_def`.
+///
+/// The tile is cut from the tileset bound to the enum (falling back to the tile's
+/// own tileset), so every value shows the exact tile used by the biome enum. Values
+/// without a usable tile fall back to their colour swatch.
+pub fn resolve_biome_value_icons(
+    app: &ShellApp,
+    ctx: &Context,
+    enum_def: &EnumDef,
+) -> Vec<MenuCheckIcon> {
+    enum_def
+        .values
+        .iter()
+        .map(|value| {
+            let swatch = biome_value_swatch(value);
+            let Some(tile_ref) = value.tile else {
+                return MenuCheckIcon::Swatch(swatch);
+            };
+            let tileset_id = enum_def.tileset_id.unwrap_or(tile_ref.tileset_id);
+            let Some(tileset) = app.project.defs.tileset(tileset_id) else {
+                return MenuCheckIcon::Swatch(swatch);
+            };
+            let Ok(texture) = app.assets.load_texture(ctx, &tileset.path) else {
+                return MenuCheckIcon::Swatch(swatch);
+            };
+            let uv = tile_uv_rect(
+                tileset,
+                texture.size_vec2(),
+                tile_ref.tile_id,
+                tile_ref.flip_x,
+                tile_ref.flip_y,
+            );
+            MenuCheckIcon::Texture {
+                texture_id: texture.id(),
+                uv,
+            }
+        })
+        .collect()
+}
+
+/// Colour swatch used for a biome value that has no renderable tile icon.
+fn biome_value_swatch(value: &EnumValueDef) -> Color32 {
+    Color32::from_rgba_unmultiplied(value.color[0], value.color[1], value.color[2], 255)
+}
+
 /// Builds the nested biome-condition menu for `grp`.
 ///
-/// The first section selects the requirement mode, the rest toggles enum values.
+/// The first section selects the requirement mode; the enum values live in a
+/// scrollable section so long biome lists stay usable.
 /// When the layer has no biome enum assigned, the submenu only explains what to do.
 pub fn biome_menu_items(
     grp: &AutoLayerRuleGroup,
     biome_enum: Option<&EnumDef>,
+    value_icons: &[MenuCheckIcon],
 ) -> Vec<MenuItem<GroupMenuAction>> {
     let mut items = Vec::new();
     items.push(MenuItem::heading("REQUIREMENT"));
@@ -61,15 +112,22 @@ pub fn biome_menu_items(
         Some(enum_def) if !enum_def.values.is_empty() => {
             items.push(MenuItem::separator());
             items.push(MenuItem::heading(enum_def.name.to_uppercase()));
+            let mut values = Vec::with_capacity(enum_def.values.len());
             for (index, value) in enum_def.values.iter().enumerate() {
-                items.push(MenuItem::check(
+                let icon = value_icons
+                    .get(index)
+                    .cloned()
+                    .unwrap_or_else(|| MenuCheckIcon::Swatch(biome_value_swatch(value)));
+                values.push(MenuItem::check_with_icon(
                     GroupMenuAction::ToggleBiomeValue(index),
                     value.name.clone(),
                     grp.required_biome_values
                         .iter()
                         .any(|selected| selected == &value.id),
+                    icon,
                 ));
             }
+            items.push(MenuItem::scroll(MENU_SCROLL_MAX_HEIGHT, values));
         }
         _ => {
             items.push(MenuItem::separator());
@@ -86,15 +144,16 @@ pub fn build_group_menu_items(
     grp: &AutoLayerRuleGroup,
     has_clipboard: bool,
     biome_enum: Option<&EnumDef>,
+    value_icons: &[MenuCheckIcon],
 ) -> Vec<MenuItem<GroupMenuAction>> {
     let mut items = Vec::new();
-    if grp.uses_wizard {
+    if grp.uses_wizard && !grp.terrain_locked {
         items.push(MenuItem::action(
             GroupMenuAction::UnlockManual,
             "Unlock Manual Rules",
             Icon::Unlock,
         ));
-    } else {
+    } else if !grp.terrain_locked && !grp.uses_wizard {
         items.push(MenuItem::action(
             GroupMenuAction::AddRule,
             "Add Rule",
@@ -174,7 +233,7 @@ pub fn build_group_menu_items(
         GroupMenuAction::BiomeFilter,
         "Biome Conditions",
         Icon::Enum,
-        biome_menu_items(grp, biome_enum),
+        biome_menu_items(grp, biome_enum, value_icons),
     ));
     items.push(MenuItem::separator());
     items.push(MenuItem::destructive(
@@ -197,7 +256,16 @@ pub fn show_group_context_menu(
     source_values: &[IntGridValueDef],
 ) {
     let biome_enum = super::auto_tile_modifiers::resolve_layer_biome_enum(app, def);
-    let items = build_group_menu_items(grp, state.copied_rule_group.is_some(), biome_enum.as_ref());
+    let value_icons: Vec<MenuCheckIcon> = biome_enum
+        .as_ref()
+        .map(|enum_def| resolve_biome_value_icons(app, ui.ctx(), enum_def))
+        .unwrap_or_default();
+    let items = build_group_menu_items(
+        grp,
+        state.copied_rule_group.is_some(),
+        biome_enum.as_ref(),
+        &value_icons,
+    );
     let Some(action) = show_context_menu(ui, anchor, &items) else {
         return;
     };
@@ -226,6 +294,9 @@ pub fn execute_group_menu_action(
 ) {
     match action {
         GroupMenuAction::UnlockManual => {
+            if grp.terrain_locked {
+                return;
+            }
             let mut upd = grp.clone();
             upd.uses_wizard = false;
             app.execute_command(Box::new(UpdateAutoRuleGroupCommand::new(def.id, upd)));
@@ -233,6 +304,9 @@ pub fn execute_group_menu_action(
             state.selected_rule_id = grp.rules.first().map(|r| r.id);
         }
         GroupMenuAction::AddRule => {
+            if grp.terrain_locked || grp.uses_wizard {
+                return;
+            }
             add_rule_to_group(app, state, def, grp.id, source_values);
         }
         GroupMenuAction::Rename => {
@@ -330,12 +404,25 @@ mod tests {
     fn fleiya_group_menu_uses_title_case_without_ldtk_all_caps() {
         let mut grp = AutoLayerRuleGroup::new(AutoRuleGroupId(1), "Walls");
         grp.uses_wizard = true;
-        let items = build_group_menu_items(&grp, true, None);
+        let items = build_group_menu_items(&grp, true, None, &[]);
         let labels: Vec<&str> = items.iter().filter_map(|it| it.label()).collect();
         assert!(labels.contains(&"Unlock Manual Rules"));
         assert!(labels.contains(&"Choose Group Icon..."));
         assert!(labels.contains(&"Out-of-Bounds Policy..."));
         assert!(!labels.iter().any(|l| *l == l.to_uppercase()));
+    }
+
+    /// Flattens checks nested inside scrollable sections.
+    fn collect_checks(items: &[MenuItem<GroupMenuAction>]) -> Vec<(&str, bool)> {
+        let mut checks = Vec::new();
+        for item in items {
+            match item {
+                MenuItem::Check { label, checked, .. } => checks.push((label.as_str(), *checked)),
+                MenuItem::Scroll { items: block, .. } => checks.extend(collect_checks(block)),
+                _ => {}
+            }
+        }
+        checks
     }
 
     #[test]
@@ -345,14 +432,8 @@ mod tests {
         grp.required_biome_values.push("desert".to_string());
         let enum_def = biome_enum_fixture();
 
-        let items = biome_menu_items(&grp, Some(&enum_def));
-        let checks: Vec<(&str, bool)> = items
-            .iter()
-            .filter_map(|item| match item {
-                MenuItem::Check { label, checked, .. } => Some((label.as_str(), *checked)),
-                _ => None,
-            })
-            .collect();
+        let items = biome_menu_items(&grp, Some(&enum_def), &[]);
+        let checks = collect_checks(&items);
 
         assert!(checks.contains(&("Require any of", false)));
         assert!(checks.contains(&("Exclude none of", true)));
@@ -364,9 +445,60 @@ mod tests {
     }
 
     #[test]
+    fn biome_values_are_scrollable_and_always_show_an_icon() {
+        let grp = AutoLayerRuleGroup::new(AutoRuleGroupId(1), "G1");
+        let mut enum_def = EnumDef::new(EnumDefId(5), "Biome");
+        for i in 0..40 {
+            enum_def.values.push(EnumValueDef {
+                id: format!("value_{i}"),
+                name: format!("Value {i}"),
+                color: [10, 20, 30, 255],
+                tile: None,
+            });
+        }
+
+        let items = biome_menu_items(&grp, Some(&enum_def), &[]);
+        let scroll = items
+            .iter()
+            .find_map(|item| match item {
+                MenuItem::Scroll { items: block, .. } => Some(block),
+                _ => None,
+            })
+            .expect("biome values must live in a scrollable section");
+        assert_eq!(scroll.len(), enum_def.values.len());
+        for item in scroll {
+            match item {
+                MenuItem::Check {
+                    icon: Some(MenuCheckIcon::Swatch(color)),
+                    ..
+                } => assert_eq!(*color, Color32::from_rgba_unmultiplied(10, 20, 30, 255)),
+                _ => panic!("every biome value must carry an icon"),
+            }
+        }
+    }
+
+    #[test]
+    fn resolvable_value_icons_fall_back_to_swatches() {
+        let mut project = Project::new("test");
+        let mut enum_def = biome_enum_fixture();
+        enum_def.values[0].tile = Some(lc_core::layer::TileRef::new(TilesetDefId(99), 3));
+        project.defs.enums.push(enum_def.clone());
+        let app = ShellApp::new(project);
+        let ctx = egui::Context::default();
+        let icons = resolve_biome_value_icons(&app, &ctx, &enum_def);
+        assert_eq!(icons.len(), enum_def.values.len());
+        assert!(
+            icons
+                .iter()
+                .all(|icon| matches!(icon, MenuCheckIcon::Swatch(_))),
+            "missing tilesets/textures must fall back to swatches"
+        );
+    }
+
+    #[test]
     fn biome_menu_without_enum_explains_what_to_do() {
         let grp = AutoLayerRuleGroup::new(AutoRuleGroupId(1), "G1");
-        let items = biome_menu_items(&grp, None);
+        let items = biome_menu_items(&grp, None, &[]);
         assert!(items
             .iter()
             .any(|item| item.label() == Some("No Biome Enum assigned")));

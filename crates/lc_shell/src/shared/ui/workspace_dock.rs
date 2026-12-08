@@ -6,14 +6,16 @@
 
 use std::collections::BTreeMap;
 
-use egui::{CornerRadius, CursorIcon, Id, LayerId, Order, Pos2, Rect, Stroke, StrokeKind, Ui};
+use egui::{CornerRadius, CursorIcon, Id, LayerId, Order, Pos2, Rect, Sense, Stroke, StrokeKind, Ui};
 use lc_canvas::icons::Icon;
 use lc_canvas::theme::{self, Tokens};
-use lc_canvas::widgets::dock_tab_sized;
 use lc_ui_api::view::{PanelId, PanelWorkspaceScope};
 
 use crate::features::editor::dock_layout::{BottomDockState, DockSlotState};
 use crate::shared::ui::context_menu::{show_context_menu, MenuAnchor, MenuItem};
+use crate::shared::ui::dock_tabs::{
+    craft_dock_tab, paint_craft_grip_ticks, paint_craft_header_bar, DOCK_TAB_HEADER_HEIGHT,
+};
 
 /// Dock slots supported within a workspace layout.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -250,13 +252,22 @@ pub fn render_scoped_tab_strip(
     let mut pending_drag: Option<PanelId> = None;
     let mut pending_move: Option<(PanelId, WorkspaceDockSlot)> = None;
 
+    let hdr_rect = Rect::from_min_size(
+        ui.cursor().min,
+        egui::vec2(ui.available_width(), DOCK_TAB_HEADER_HEIGHT),
+    );
+    paint_craft_header_bar(ui, t, hdr_rect);
+
     let tab_strip_resp = ui.allocate_ui_with_layout(
-        egui::vec2(ui.available_width(), theme::TAB_H),
+        egui::vec2(ui.available_width(), DOCK_TAB_HEADER_HEIGHT),
         egui::Layout::left_to_right(egui::Align::Center),
         |ui| {
             let mut tab_rects = Vec::with_capacity(panels.len());
-            let tab_w = ((ui.available_width() - 12.0) / panels.len().max(1) as f32).max(58.0);
-            ui.add_space(6.0);
+            let tab_w = if panels.len() <= 1 {
+                ui.available_width().max(64.0)
+            } else {
+                (ui.available_width() / panels.len() as f32).clamp(64.0, 140.0)
+            };
             ui.spacing_mut().item_spacing.x = 0.0;
             for pid in &panels {
                 let spec = layout.panel_spec(pid);
@@ -266,10 +277,21 @@ pub fn render_scoped_tab_strip(
                 let selected = active.as_ref() == Some(pid) && !is_bottom_collapsed;
                 let draggable = layout.can_drag_panel(pid);
 
-                let mut btn = dock_tab_sized(ui, title, selected, tab_w);
-                if draggable {
-                    btn = btn.on_hover_cursor(CursorIcon::Grab);
-                }
+                let btn = craft_dock_tab(
+                    ui,
+                    t,
+                    Id::new(("ws_dock_tab", layout.scope, slot, pid)),
+                    title,
+                    selected,
+                    if draggable {
+                        CursorIcon::Grab
+                    } else {
+                        CursorIcon::PointingHand
+                    },
+                    t.panel,
+                    tab_w,
+                    false,
+                );
                 tab_rects.push((pid.clone(), btn.rect));
 
                 if draggable && btn.drag_started() {
@@ -300,17 +322,19 @@ pub fn render_scoped_tab_strip(
                     }
                 }
             }
-            ui.add_space(6.0);
+            let rem_w = ui.available_width();
+            if rem_w > 0.0 {
+                let (grip_r, _) = ui.allocate_exact_size(
+                    egui::vec2(rem_w, DOCK_TAB_HEADER_HEIGHT),
+                    Sense::hover(),
+                );
+                paint_craft_grip_ticks(ui, t, grip_r);
+            }
             tab_rects
         },
     );
 
     let tab_strip_rect = tab_strip_resp.response.rect;
-    ui.painter().hline(
-        ui.max_rect().x_range(),
-        tab_strip_rect.bottom() - 0.5,
-        t.hairline(),
-    );
 
     if let Some(pid) = pending_drag {
         layout.start_drag(pid);

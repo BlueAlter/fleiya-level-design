@@ -6,8 +6,8 @@
 //! and predictable placement.
 
 use egui::{
-    emath, Align2, Color32, CornerRadius, FontId, Frame, Id, Margin, Popup, Pos2, Response, Sense,
-    Stroke, Ui,
+    emath, Align2, Color32, CornerRadius, FontId, Frame, Id, Margin, Popup, Pos2, Rect, Response,
+    Sense, Stroke, TextureId, Ui,
 };
 use lc_canvas::icons::{paint_icon, Icon};
 use lc_canvas::theme::Tokens;
@@ -17,6 +17,24 @@ pub const MENU_MIN_WIDTH: f32 = 130.0;
 
 /// Maximum width for all context menus.
 pub const MENU_MAX_WIDTH: f32 = 240.0;
+
+/// Maximum height of a scrollable menu section before it starts scrolling.
+pub const MENU_SCROLL_MAX_HEIGHT: f32 = 252.0;
+
+/// Gap between the check indicator and an optional checkable row icon.
+const CHECK_ICON_GAP: f32 = 5.0;
+
+/// Extra width reserved by a scrollable section so its scrollbar never overlaps labels.
+const SCROLL_BAR_WIDTH: f32 = 8.0;
+
+/// Icon painted on a checkable row (for example a biome enum value).
+#[derive(Clone, Debug, PartialEq)]
+pub enum MenuCheckIcon {
+    /// Solid colour swatch used when the value has no bound tile.
+    Swatch(Color32),
+    /// Tile cut out of a tileset texture bound to the enum.
+    Texture { texture_id: TextureId, uv: Rect },
+}
 
 /// Theme definition for all context menus in the app.
 ///
@@ -99,30 +117,53 @@ impl ContextMenuTheme {
         items: &[MenuItem<T>],
     ) -> f32 {
         let mut widest_label: f32 = 0.0;
-        let font_size = self.font_size;
-        for item in items {
-            if let Some(label) = item.label() {
-                let label = label.to_owned();
-                let text_w = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    ctx.fonts_mut(|f| {
-                        f.layout_no_wrap(
-                            label.clone(),
-                            FontId::proportional(font_size),
-                            Color32::WHITE,
-                        )
-                        .size()
-                        .x
-                    })
-                }))
-                .unwrap_or_else(|_| label.chars().count() as f32 * font_size * 0.6);
-
-                // Submenu rows also reserve space for the right-hand chevron.
-                let extra = if item.is_submenu() { 14.0 } else { 0.0 };
-                widest_label = widest_label.max(text_w + extra);
-            }
-        }
+        self.collect_widest_label(ctx, items, &mut widest_label);
         let content_w = widest_label + self.icon_size + self.icon_gap + 2.0 * self.padding_x;
         content_w.clamp(self.min_width, self.max_width)
+    }
+
+    fn collect_widest_label<T: Clone + PartialEq>(
+        &self,
+        ctx: &egui::Context,
+        items: &[MenuItem<T>],
+        widest_label: &mut f32,
+    ) {
+        let font_size = self.font_size;
+        for item in items {
+            // Scrollable sections contribute the width of their widest row.
+            if let MenuItem::Scroll { items: block, .. } = item {
+                let mut inner_w: f32 = 0.0;
+                self.collect_widest_label(ctx, block, &mut inner_w);
+                *widest_label = widest_label.max(inner_w + SCROLL_BAR_WIDTH);
+                continue;
+            }
+            let Some(label) = item.label() else {
+                continue;
+            };
+            let label = label.to_owned();
+            let text_w = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                ctx.fonts_mut(|f| {
+                    f.layout_no_wrap(
+                        label.clone(),
+                        FontId::proportional(font_size),
+                        Color32::WHITE,
+                    )
+                    .size()
+                    .x
+                })
+            }))
+            .unwrap_or_else(|_| label.chars().count() as f32 * font_size * 0.6);
+
+            // Submenu rows also reserve space for the right-hand chevron.
+            let extra = match item {
+                MenuItem::Submenu { .. } => 14.0,
+                MenuItem::Check {
+                    icon: Some(_), ..
+                } => self.icon_size + CHECK_ICON_GAP,
+                _ => 0.0,
+            };
+            *widest_label = widest_label.max(text_w + extra);
+        }
     }
 }
 
@@ -138,7 +179,13 @@ pub enum MenuItem<T: Clone + PartialEq> {
     },
     /// Checkable item. Clicking it toggles the value and keeps the menu open,
     /// which allows selecting several values in a row.
-    Check { id: T, label: String, checked: bool },
+    Check {
+        id: T,
+        label: String,
+        checked: bool,
+        /// Optional tile/swatch icon shown after the check indicator.
+        icon: Option<MenuCheckIcon>,
+    },
     /// Non-interactive section heading.
     Heading(String),
     /// Nested menu opened to the right of the row.
@@ -146,6 +193,14 @@ pub enum MenuItem<T: Clone + PartialEq> {
         id: T,
         label: String,
         icon: Icon,
+        items: Vec<MenuItem<T>>,
+    },
+    /// Vertically scrollable section of rows (used when a list can grow long).
+    ///
+    /// The section renders at most `max_height` pixels and scrolls beyond that.
+    /// Only non-nested rows (actions, checks, headings, separators) are expected here.
+    Scroll {
+        max_height: f32,
         items: Vec<MenuItem<T>>,
     },
     /// Visual separator line between items.
@@ -179,12 +234,33 @@ impl<T: Clone + PartialEq> MenuItem<T> {
             id,
             label: label.into(),
             checked,
+            icon: None,
+        }
+    }
+
+    /// Creates a checkable item with an icon (tile or colour swatch).
+    pub fn check_with_icon(
+        id: T,
+        label: impl Into<String>,
+        checked: bool,
+        icon: MenuCheckIcon,
+    ) -> Self {
+        Self::Check {
+            id,
+            label: label.into(),
+            checked,
+            icon: Some(icon),
         }
     }
 
     /// Creates a non-interactive section heading.
     pub fn heading(label: impl Into<String>) -> Self {
         Self::Heading(label.into())
+    }
+
+    /// Creates a vertically scrollable section limited to `max_height` pixels.
+    pub fn scroll(max_height: f32, items: Vec<MenuItem<T>>) -> Self {
+        Self::Scroll { max_height, items }
     }
 
     /// Creates a nested submenu opened to the right of the row.
@@ -204,7 +280,7 @@ impl<T: Clone + PartialEq> MenuItem<T> {
             | Self::Check { label, .. }
             | Self::Submenu { label, .. }
             | Self::Heading(label) => Some(label),
-            Self::Separator => None,
+            Self::Scroll { .. } | Self::Separator => None,
         }
     }
 
@@ -411,10 +487,6 @@ fn show_context_menu_contents_impl<T: Clone + PartialEq>(
     items: &[MenuItem<T>],
     menu_id: Id,
 ) -> Option<T> {
-    ui.set_width(menu_w);
-    ui.set_max_width(menu_w);
-    ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
-
     let open_submenu_id = menu_id.with("open_submenu");
     let submenu_rect_id = menu_id.with("submenu_rect");
     // Stale rect from a previous frame must not keep an outside click "inside".
@@ -424,33 +496,84 @@ fn show_context_menu_contents_impl<T: Clone + PartialEq>(
         .ctx()
         .data(|d| d.get_temp::<Option<usize>>(open_submenu_id))
         .flatten();
+
+    // egui may run several passes inside a single frame (for example the popup
+    // sizing pass). A click must only be handled once, otherwise toggling a
+    // submenu would open and close it again within the same frame.
+    let frame_nr = ui.ctx().cumulative_frame_nr();
+    let click_frame_id = menu_id.with("click_frame");
+    let click_consumed = ui.ctx().data(|d| d.get_temp::<u64>(click_frame_id)) == Some(frame_nr);
+    let click_active = !click_consumed && ui.ctx().input(|i| i.pointer.any_click());
+
     let mut selected_action: Option<T> = None;
+    let mut open_row_rect: Option<Rect> = None;
+    let mut click_used = false;
+
+    render_menu_rows(
+        ui,
+        theme,
+        t,
+        menu_w,
+        items,
+        menu_id,
+        &mut open_submenu,
+        &mut open_row_rect,
+        &mut selected_action,
+        click_active,
+        &mut click_used,
+    );
+
+    // The submenu stays open only while the pointer is over its row or its panel.
+    if open_submenu.is_some() {
+        let hover = ui.ctx().pointer_hover_pos();
+        let submenu_rect = ui
+            .ctx()
+            .data(|d| d.get_temp::<egui::Rect>(submenu_rect_id));
+        let still_inside = hover.is_some_and(|pos| {
+            open_row_rect.is_some_and(|rect| rect.contains(pos))
+                || submenu_rect.is_some_and(|rect| rect.contains(pos))
+        });
+        if !still_inside {
+            open_submenu = None;
+        }
+    }
+
+    ui.ctx()
+        .data_mut(|d| d.insert_temp(open_submenu_id, open_submenu));
+    if click_used {
+        ui.ctx()
+            .data_mut(|d| d.insert_temp(click_frame_id, frame_nr));
+    }
+
+    selected_action
+}
+
+/// Renders one flat list of menu rows.
+///
+/// Scrollable sections recurse into this function with their own throwaway
+/// submenu state, so only non-nested rows (actions, checks, headings) are expected there.
+#[allow(clippy::too_many_arguments)]
+fn render_menu_rows<T: Clone + PartialEq>(
+    ui: &mut Ui,
+    theme: &ContextMenuTheme,
+    t: &Tokens,
+    menu_w: f32,
+    items: &[MenuItem<T>],
+    menu_id: Id,
+    open_submenu: &mut Option<usize>,
+    open_row_rect: &mut Option<Rect>,
+    selected_action: &mut Option<T>,
+    click_active: bool,
+    click_used: &mut bool,
+) {
+    ui.set_width(menu_w);
+    ui.set_max_width(menu_w);
+    ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
 
     for (index, item) in items.iter().enumerate() {
         match item {
-            MenuItem::Separator => {
-                let (sep_rect, _) = ui.allocate_exact_size(
-                    egui::vec2(menu_w, theme.separator_height),
-                    Sense::hover(),
-                );
-                let y = sep_rect.center().y;
-                ui.painter().hline(
-                    (sep_rect.min.x + theme.padding_x)..=(sep_rect.max.x - theme.padding_x),
-                    y,
-                    Stroke::new(1.0, t.muted.linear_multiply(0.2)),
-                );
-            }
-            MenuItem::Heading(label) => {
-                let (item_rect, _) =
-                    ui.allocate_exact_size(egui::vec2(menu_w, 20.0), Sense::hover());
-                ui.painter().text(
-                    Pos2::new(item_rect.min.x + theme.padding_x, item_rect.center().y),
-                    Align2::LEFT_CENTER,
-                    label,
-                    FontId::proportional(10.0),
-                    t.faint,
-                );
-            }
+            MenuItem::Separator => paint_separator_row(ui, theme, t, menu_w),
+            MenuItem::Heading(label) => paint_heading_row(ui, theme, t, menu_w, label),
             MenuItem::Action {
                 id,
                 label,
@@ -470,68 +593,35 @@ fn show_context_menu_contents_impl<T: Clone + PartialEq>(
                     label,
                 );
 
-                if item_resp.clicked() {
-                    selected_action = Some(id.clone());
+                if click_active && item_resp.clicked() {
+                    *selected_action = Some(id.clone());
+                    *click_used = true;
                     ui.close();
                 }
             }
-            MenuItem::Check { id, label, checked } => {
-                let (item_rect, item_resp) =
-                    ui.allocate_exact_size(egui::vec2(menu_w, theme.item_height), Sense::click());
-                let is_hovered = item_resp.hovered();
-                if is_hovered {
-                    ui.painter().rect_filled(
-                        item_rect,
-                        theme.corner_radius,
-                        theme.hover_fill.unwrap_or(t.sunken),
-                    );
-                }
-
-                let cy = item_rect.center().y;
-                let box_rect = egui::Rect::from_center_size(
-                    Pos2::new(
-                        item_rect.min.x + theme.padding_x + theme.icon_size / 2.0,
-                        cy,
-                    ),
-                    egui::vec2(theme.icon_size, theme.icon_size),
-                );
-                super::checkbox::paint_checkbox_indicator(
-                    ui.painter(),
-                    t,
-                    box_rect,
-                    *checked,
-                    is_hovered,
-                );
-
-                let text_start_x =
-                    item_rect.min.x + theme.padding_x + theme.icon_size + theme.icon_gap;
-                let fg_color = if is_hovered || *checked {
-                    t.ink_strong
-                } else {
-                    theme.text_color.unwrap_or(t.ink)
-                };
-                ui.painter().text(
-                    Pos2::new(text_start_x, cy),
-                    Align2::LEFT_CENTER,
-                    label,
-                    FontId::proportional(theme.font_size),
-                    fg_color,
-                );
-
+            MenuItem::Check {
+                id,
+                label,
+                checked,
+                icon,
+            } => {
+                let item_resp =
+                    paint_check_row(ui, theme, t, menu_w, label, *checked, icon.as_ref());
                 // Toggling keeps the menu open so several values can be picked in a row.
-                if item_resp.clicked() {
-                    selected_action = Some(id.clone());
+                if click_active && item_resp.clicked() {
+                    *selected_action = Some(id.clone());
+                    *click_used = true;
                 }
             }
             MenuItem::Submenu {
-                id: _,
                 label,
                 icon,
                 items: sub_items,
+                ..
             } => {
                 let (item_rect, item_resp) =
                     ui.allocate_exact_size(egui::vec2(menu_w, theme.item_height), Sense::click());
-                let is_open = open_submenu == Some(index);
+                let is_open = *open_submenu == Some(index);
                 let is_hovered = item_resp.hovered();
                 paint_action_row(
                     ui,
@@ -558,14 +648,37 @@ fn show_context_menu_contents_impl<T: Clone + PartialEq>(
                     },
                 );
 
-                // Opening is idempotent: clicking or hovering always selects this
-                // submenu and never toggles it shut. egui can run more than one
-                // pass per frame, and a toggle would open and close within it.
-                if (item_resp.clicked() || is_hovered) && !is_open {
-                    open_submenu = Some(index);
+                // A row closed by click must stay closed until the pointer leaves
+                // it, otherwise the hover rule below would reopen it immediately.
+                let hover_block_id = menu_id.with("hover_block");
+                let mut hover_blocked = ui.ctx().data(|d| d.get_temp::<usize>(hover_block_id))
+                    == Some(index);
+                let mut clicked_closed = false;
+
+                if click_active && item_resp.clicked() {
+                    // Click toggles the submenu; the click guard above makes sure a
+                    // multi-pass frame does not toggle it twice.
+                    if is_open {
+                        *open_submenu = None;
+                        clicked_closed = true;
+                        ui.ctx().data_mut(|d| d.insert_temp(hover_block_id, index));
+                    } else {
+                        *open_submenu = Some(index);
+                        ui.ctx().data_mut(|d| d.remove::<usize>(hover_block_id));
+                    }
+                    *click_used = true;
+                } else if hover_blocked && !is_hovered {
+                    ui.ctx().data_mut(|d| d.remove::<usize>(hover_block_id));
+                    hover_blocked = false;
                 }
 
-                if open_submenu == Some(index) {
+                // Hovering a row (or a sibling while one is open) switches the submenu.
+                if !clicked_closed && !hover_blocked && is_hovered && *open_submenu != Some(index) {
+                    *open_submenu = Some(index);
+                }
+
+                if *open_submenu == Some(index) {
+                    *open_row_rect = Some(item_rect);
                     let submenu_id = menu_id.with(("submenu", index));
                     let sub_w = theme.compute_menu_width(ui.ctx(), sub_items);
                     let shown = Popup::from_response(&item_resp)
@@ -587,21 +700,153 @@ fn show_context_menu_contents_impl<T: Clone + PartialEq>(
                             )
                         });
                     if let Some(inner) = shown {
-                        ui.ctx()
-                            .data_mut(|d| d.insert_temp(submenu_rect_id, inner.response.rect));
+                        ui.ctx().data_mut(|d| {
+                            d.insert_temp(menu_id.with("submenu_rect"), inner.response.rect);
+                        });
                         if inner.inner.is_some() {
-                            selected_action = inner.inner;
+                            *selected_action = inner.inner;
                         }
                     }
                 }
             }
+            MenuItem::Scroll {
+                max_height,
+                items: block,
+            } => {
+                // Keep room for the scrollbar so it never covers row labels.
+                let block_w = (menu_w - SCROLL_BAR_WIDTH).max(1.0);
+                egui::ScrollArea::vertical()
+                    .id_salt(menu_id.with(("scroll", index)))
+                    .max_height(*max_height)
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        let mut nested_open: Option<usize> = None;
+                        let mut nested_row: Option<Rect> = None;
+                        render_menu_rows(
+                            ui,
+                            theme,
+                            t,
+                            block_w,
+                            block,
+                            menu_id,
+                            &mut nested_open,
+                            &mut nested_row,
+                            selected_action,
+                            click_active,
+                            click_used,
+                        );
+                    });
+            }
         }
     }
+}
 
-    ui.ctx()
-        .data_mut(|d| d.insert_temp(open_submenu_id, open_submenu));
+fn paint_separator_row(ui: &mut Ui, theme: &ContextMenuTheme, t: &Tokens, menu_w: f32) {
+    let (sep_rect, _) =
+        ui.allocate_exact_size(egui::vec2(menu_w, theme.separator_height), Sense::hover());
+    ui.painter().hline(
+        (sep_rect.min.x + theme.padding_x)..=(sep_rect.max.x - theme.padding_x),
+        sep_rect.center().y,
+        Stroke::new(1.0, t.muted.linear_multiply(0.2)),
+    );
+}
 
-    selected_action
+fn paint_heading_row(
+    ui: &mut Ui,
+    theme: &ContextMenuTheme,
+    t: &Tokens,
+    menu_w: f32,
+    label: &str,
+) {
+    let (item_rect, _) = ui.allocate_exact_size(egui::vec2(menu_w, 20.0), Sense::hover());
+    ui.painter().text(
+        Pos2::new(item_rect.min.x + theme.padding_x, item_rect.center().y),
+        Align2::LEFT_CENTER,
+        label,
+        FontId::proportional(10.0),
+        t.faint,
+    );
+}
+
+fn paint_check_row(
+    ui: &mut Ui,
+    theme: &ContextMenuTheme,
+    t: &Tokens,
+    menu_w: f32,
+    label: &str,
+    checked: bool,
+    icon: Option<&MenuCheckIcon>,
+) -> Response {
+    let (item_rect, item_resp) =
+        ui.allocate_exact_size(egui::vec2(menu_w, theme.item_height), Sense::click());
+    let is_hovered = item_resp.hovered();
+    if is_hovered {
+        ui.painter().rect_filled(
+            item_rect,
+            theme.corner_radius,
+            theme.hover_fill.unwrap_or(t.sunken),
+        );
+    }
+
+    let cy = item_rect.center().y;
+    let box_rect = egui::Rect::from_center_size(
+        Pos2::new(
+            item_rect.min.x + theme.padding_x + theme.icon_size / 2.0,
+            cy,
+        ),
+        egui::vec2(theme.icon_size, theme.icon_size),
+    );
+    super::checkbox::paint_checkbox_indicator(ui.painter(), t, box_rect, checked, is_hovered);
+
+    let mut text_start_x =
+        item_rect.min.x + theme.padding_x + theme.icon_size + theme.icon_gap;
+    if let Some(icon) = icon {
+        let icon_rect = egui::Rect::from_center_size(
+            Pos2::new(
+                item_rect.min.x
+                    + theme.padding_x
+                    + theme.icon_size
+                    + CHECK_ICON_GAP
+                    + theme.icon_size / 2.0,
+                cy,
+            ),
+            egui::vec2(theme.icon_size, theme.icon_size),
+        );
+        ui.painter()
+            .rect_filled(icon_rect, CornerRadius::ZERO, t.sunken);
+        match icon {
+            MenuCheckIcon::Swatch(color) => {
+                ui.painter()
+                    .rect_filled(icon_rect, CornerRadius::ZERO, *color);
+            }
+            MenuCheckIcon::Texture { texture_id, uv } => {
+                ui.painter()
+                    .image(*texture_id, icon_rect, *uv, Color32::WHITE);
+            }
+        }
+        ui.painter().rect_stroke(
+            icon_rect,
+            CornerRadius::ZERO,
+            t.hairline(),
+            egui::StrokeKind::Inside,
+        );
+        text_start_x += theme.icon_size + CHECK_ICON_GAP;
+    }
+
+    let fg_color = if is_hovered || checked {
+        t.ink_strong
+    } else {
+        theme.text_color.unwrap_or(t.ink)
+    };
+    ui.painter().text(
+        Pos2::new(text_start_x, cy),
+        Align2::LEFT_CENTER,
+        label,
+        FontId::proportional(theme.font_size),
+        fg_color,
+    );
+
+    item_resp
 }
 
 /// Paints the shared flat row background, left icon and label for action/submenu rows.
@@ -762,12 +1007,27 @@ mod tests {
         assert_eq!(check.label(), Some("Forest"));
         assert!(!check.is_submenu());
         match check {
-            MenuItem::Check { id, label, checked } => {
+            MenuItem::Check {
+                id,
+                label,
+                checked,
+                icon,
+            } => {
                 assert_eq!(id, 7);
                 assert_eq!(label, "Forest");
                 assert!(checked);
+                assert!(icon.is_none());
             }
             _ => panic!("Expected Check"),
+        }
+
+        let icon = MenuCheckIcon::Swatch(Color32::RED);
+        let with_icon = MenuItem::check_with_icon(3i32, "Desert", false, icon.clone());
+        match with_icon {
+            MenuItem::Check {
+                icon: Some(found), ..
+            } => assert_eq!(found, icon),
+            _ => panic!("Expected Check with icon"),
         }
 
         let heading: MenuItem<i32> = MenuItem::heading("REQUIREMENT");
@@ -796,6 +1056,27 @@ mod tests {
             }
             _ => panic!("Expected Submenu"),
         }
+    }
+
+    #[test]
+    fn test_scroll_section_measures_widest_row() {
+        let ctx = egui::Context::default();
+        let mut output = ctx.run_ui(Default::default(), |_| {});
+        output.textures_delta.clear();
+        let theme = ContextMenuTheme::default();
+
+        let flat = [MenuItem::check(1u8, "Deep Forest Biome Value", false)];
+        let scroll = [MenuItem::scroll(
+            100.0,
+            vec![MenuItem::check(1u8, "Deep Forest Biome Value", false)],
+        )];
+        let flat_w = theme.compute_menu_width(&ctx, &flat);
+        let scroll_w = theme.compute_menu_width(&ctx, &scroll);
+        assert!(
+            scroll_w > flat_w,
+            "scrollable sections must reserve room for the scrollbar: {scroll_w} <= {flat_w}"
+        );
+        assert!(flat_w < MENU_MAX_WIDTH, "test label must not hit the width cap");
     }
 
     #[test]
@@ -839,7 +1120,7 @@ mod tests {
     }
 
     #[test]
-    fn test_submenu_row_click_opens_child_popup() {
+    fn test_submenu_hover_opens_and_click_toggles() {
         use egui::{vec2, Event, Modifiers, PointerButton, Pos2, RawInput, Rect};
 
         let ctx = egui::Context::default();
@@ -872,6 +1153,11 @@ mod tests {
             output.textures_delta.clear();
         };
 
+        let open_submenu_of = |id: Id| {
+            ctx.data(|d| d.get_temp::<Option<usize>>(id.with("open_submenu")))
+                .flatten()
+        };
+
         run(Vec::new());
         let center = button_rect.center();
         run(vec![
@@ -900,47 +1186,88 @@ mod tests {
             button_rect.max.x - 30.0,
             button_rect.max.y + 4.0 + 26.0 + 13.0,
         );
+
+        // Hovering the row opens the submenu. egui hit-tests against the previous
+        // frame's widget rects, so a freshly shown popup needs one extra frame.
         run(vec![Event::PointerMoved(row_pos)]);
-        run(vec![
-            Event::PointerMoved(row_pos),
-            Event::PointerButton {
-                pos: row_pos,
-                button: PointerButton::Primary,
-                pressed: true,
-                modifiers: Modifiers::NONE,
-            },
-        ]);
-        run(vec![
-            Event::PointerMoved(row_pos),
-            Event::PointerButton {
-                pos: row_pos,
-                button: PointerButton::Primary,
-                pressed: false,
-                modifiers: Modifiers::NONE,
-            },
-        ]);
-
-        assert!(
-            Popup::is_id_open(&ctx, popup_id),
-            "clicking a submenu row must not close the parent menu"
-        );
-
-        // A following idle frame must keep the submenu open (no toggle churn).
-        run(Vec::new());
-        assert!(
-            Popup::is_id_open(&ctx, popup_id),
-            "the parent menu must stay open on the next frame"
-        );
+        run(vec![Event::PointerMoved(Pos2::new(row_pos.x + 1.0, row_pos.y))]);
         assert_eq!(
-            ctx.data(|d| d.get_temp::<Option<usize>>(popup_id.with("open_submenu")))
-                .flatten(),
+            open_submenu_of(popup_id),
             Some(1),
-            "clicking the submenu row should remember the open submenu"
+            "hovering the row should open the submenu"
         );
         assert!(
             ctx.data(|d| d.get_temp::<egui::Rect>(popup_id.with("submenu_rect")))
                 .is_some(),
             "the submenu popup should have rendered"
+        );
+
+        // A following idle frame keeps it open while the pointer stays on the row.
+        run(Vec::new());
+        assert_eq!(
+            open_submenu_of(popup_id),
+            Some(1),
+            "the submenu must stay open while hovered"
+        );
+
+        // Clicking the open row closes the submenu but not the parent menu.
+        run(vec![Event::PointerButton {
+            pos: row_pos,
+            button: PointerButton::Primary,
+            pressed: true,
+            modifiers: Modifiers::NONE,
+        }]);
+        run(vec![Event::PointerButton {
+            pos: row_pos,
+            button: PointerButton::Primary,
+            pressed: false,
+            modifiers: Modifiers::NONE,
+        }]);
+        assert_eq!(
+            open_submenu_of(popup_id),
+            None,
+            "clicking the open row should close the submenu"
+        );
+        assert!(
+            Popup::is_id_open(&ctx, popup_id),
+            "clicking a submenu row must not close the parent menu"
+        );
+
+        // Hover alone must not immediately reopen it; a second click does.
+        run(Vec::new());
+        assert_eq!(
+            open_submenu_of(popup_id),
+            None,
+            "the closed submenu must not reopen from the same hover"
+        );
+        run(vec![Event::PointerButton {
+            pos: row_pos,
+            button: PointerButton::Primary,
+            pressed: true,
+            modifiers: Modifiers::NONE,
+        }]);
+        run(vec![Event::PointerButton {
+            pos: row_pos,
+            button: PointerButton::Primary,
+            pressed: false,
+            modifiers: Modifiers::NONE,
+        }]);
+        assert_eq!(
+            open_submenu_of(popup_id),
+            Some(1),
+            "clicking a closed row should open the submenu again"
+        );
+
+        // Moving the pointer away closes the submenu.
+        run(vec![Event::PointerMoved(Pos2::new(700.0, 500.0))]);
+        assert_eq!(
+            open_submenu_of(popup_id),
+            None,
+            "leaving the submenu should close it"
+        );
+        assert!(
+            Popup::is_id_open(&ctx, popup_id),
+            "leaving the submenu must not close the parent menu"
         );
     }
 }

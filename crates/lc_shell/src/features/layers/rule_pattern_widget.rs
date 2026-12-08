@@ -275,6 +275,40 @@ pub fn paint_mini_pattern_preview(
     painter.rect_stroke(rect, CornerRadius::ZERO, t.hairline(), StrokeKind::Inside);
 }
 
+/// Returns the texture UV rectangle of `tile_id` inside `tileset`'s texture,
+/// honoring the tileset padding/spacing and the requested flip flags.
+pub fn tile_uv_rect(
+    tileset: &TilesetDef,
+    tex_size: egui::Vec2,
+    tile_id: u32,
+    flip_x: bool,
+    flip_y: bool,
+) -> Rect {
+    let tw = tileset.tile_size.x.max(1);
+    let th = tileset.tile_size.y.max(1);
+    let eff_w = (tex_size.x as u32).saturating_sub(tileset.padding * 2);
+    let cols = (eff_w + tileset.spacing)
+        .checked_div(tw + tileset.spacing)
+        .unwrap_or(1)
+        .max(1);
+    let col = tile_id % cols;
+    let row = tile_id / cols;
+    let px = tileset.padding + col * (tw + tileset.spacing);
+    let py = tileset.padding + row * (th + tileset.spacing);
+
+    let mut u0 = px as f32 / tex_size.x.max(1.0);
+    let mut u1 = (px + tw) as f32 / tex_size.x.max(1.0);
+    let mut v0 = py as f32 / tex_size.y.max(1.0);
+    let mut v1 = (py + th) as f32 / tex_size.y.max(1.0);
+    if flip_x {
+        std::mem::swap(&mut u0, &mut u1);
+    }
+    if flip_y {
+        std::mem::swap(&mut v0, &mut v1);
+    }
+    Rect::from_min_max(pos2(u0, v0), pos2(u1, v1))
+}
+
 /// Renders `tile_id` from `tileset` & `texture` cleanly into `rect`, honoring flip flags.
 #[allow(clippy::too_many_arguments)]
 pub fn draw_tile_in_rect(
@@ -303,35 +337,8 @@ pub fn draw_tile_in_rect(
         return;
     };
 
-    let tex_sz = tex.size_vec2();
-    let tw = ts.tile_size.x.max(1);
-    let th = ts.tile_size.y.max(1);
-    let eff_w = (tex_sz.x as u32).saturating_sub(ts.padding * 2);
-    let cols = (eff_w + ts.spacing)
-        .checked_div(tw + ts.spacing)
-        .unwrap_or(1)
-        .max(1);
-    let col = tile_id % cols;
-    let row = tile_id / cols;
-    let px = ts.padding + col * (tw + ts.spacing);
-    let py = ts.padding + row * (th + ts.spacing);
-
-    let mut u0 = px as f32 / tex_sz.x.max(1.0);
-    let mut u1 = (px + tw) as f32 / tex_sz.x.max(1.0);
-    let mut v0 = py as f32 / tex_sz.y.max(1.0);
-    let mut v1 = (py + th) as f32 / tex_sz.y.max(1.0);
-    if flip_x {
-        std::mem::swap(&mut u0, &mut u1);
-    }
-    if flip_y {
-        std::mem::swap(&mut v0, &mut v1);
-    }
-    painter.image(
-        tex.id(),
-        rect,
-        Rect::from_min_max(pos2(u0, v0), pos2(u1, v1)),
-        tint,
-    );
+    let uv = tile_uv_rect(ts, tex.size_vec2(), tile_id, flip_x, flip_y);
+    painter.image(tex.id(), rect, uv, tint);
 }
 
 /// Renders an [`lc_core::auto_rules::AutoTileRect`] (single `1x1` tile or

@@ -219,17 +219,15 @@ impl SidePanelShell {
                     let panel_w = ui.available_width();
                     ui.set_max_width(panel_w);
                     if self.use_header {
-                        egui::Frame::new()
-                            .inner_margin(egui::Margin::symmetric(10, 8))
-                            .show(ui, |ui| {
-                                ui.set_width(ui.available_width());
-                                header_fn(ui);
-                            });
-                        ui.painter().hline(
-                            ui.available_rect_before_wrap().x_range(),
-                            ui.cursor().min.y,
-                            egui::Stroke::new(1.0, stroke_color),
+                        let t = lc_canvas::theme::Tokens::get(ui.ctx());
+                        super::dock_tabs::craft_panel_title_header(
+                            ui,
+                            &t,
+                            fill,
+                            header_fn,
+                            |_| {},
                         );
+                        let _ = stroke_color;
                     }
 
                     if self.use_footer {

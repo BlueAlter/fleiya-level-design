@@ -154,28 +154,24 @@ pub(super) fn render_entity_values_list_panel(
     let mut reorder_pair: Option<(usize, usize)> = None;
 
     // Header
-    Frame::new()
-        .inner_margin(Margin::symmetric(10, 8))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new("ENTITY VALUES")
-                        .size(11.5)
-                        .strong()
-                        .color(t.ink_strong),
-                );
-                ui.label(
-                    RichText::new(format!("({})", def.fields.len()))
-                        .size(10.5)
-                        .color(t.muted),
-                );
-            });
-        });
-    ui.painter().hline(
-        ui.available_rect_before_wrap().x_range(),
-        ui.cursor().min.y,
-        egui::Stroke::new(1.0, t.line),
+    crate::shared::ui::dock_tabs::craft_panel_title_header(
+        ui,
+        t,
+        t.panel,
+        |ui| {
+            ui.label(
+                RichText::new("ENTITY VALUES")
+                    .size(11.5)
+                    .strong()
+                    .color(t.ink_strong),
+            );
+            ui.label(
+                RichText::new(format!("({})", def.fields.len()))
+                    .size(10.5)
+                    .color(t.muted),
+            );
+        },
+        |_| {},
     );
 
     // Footer: + SINGLE VALUE / + ARRAY buttons

@@ -47,7 +47,7 @@ pub fn render_center_rules_assistant(
     let total_w = ui.available_width().max(480.0);
     let total_h = ui.available_height().max(240.0);
     ui.set_max_size(vec2(total_w, total_h));
-    let left_w = 278.0f32.min((total_w * 0.44).max(220.0));
+    let left_w = 336.0f32.min((total_w * 0.48).max(240.0));
     let gap = 12.0;
     let atlas_w = (total_w - left_w - gap).max(200.0);
 
@@ -205,12 +205,22 @@ fn render_assistant_left_form(
 
     ui.add_space(8.0);
     // 2. GROUP OF RULES NAME
-    ui.label(
-        RichText::new("2. GROUP OF RULES NAME")
-            .size(11.0)
-            .strong()
-            .color(Color32::from_rgb(235, 185, 70)),
-    );
+    ui.horizontal(|ui| {
+        ui.label(
+            RichText::new("2. GROUP OF RULES NAME")
+                .size(11.0)
+                .strong()
+                .color(Color32::from_rgb(235, 185, 70)),
+        );
+        if state.assistant.terrain_locked {
+            ui.label(
+                RichText::new("TERRAIN (LOCKED)")
+                    .size(10.0)
+                    .strong()
+                    .color(t.accent_ink),
+            );
+        }
+    });
     ui.separator();
     ui.add(
         egui::TextEdit::singleline(&mut state.assistant.group_name)
@@ -219,12 +229,31 @@ fn render_assistant_left_form(
 
     ui.add_space(8.0);
     // 3. AUTO-RENDERED TILES
-    ui.label(
-        RichText::new("3. AUTO-RENDERED TILES")
-            .size(11.0)
-            .strong()
-            .color(Color32::from_rgb(235, 185, 70)),
-    );
+    ui.horizontal(|ui| {
+        ui.label(
+            RichText::new("3. AUTO-RENDERED TILES")
+                .size(11.0)
+                .strong()
+                .color(Color32::from_rgb(235, 185, 70)),
+        );
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let mut tint = state
+                .assistant
+                .template_color
+                .map(|c| Color32::from_rgba_unmultiplied(c[0], c[1], c[2], 255))
+                .unwrap_or(t.accent);
+            if state.assistant.template_color.is_some() && ui.small_button("Reset").clicked() {
+                state.assistant.template_color = None;
+            }
+            if ui
+                .color_edit_button_srgba(&mut tint)
+                .on_hover_text("Customize TopDown template tile color")
+                .changed()
+            {
+                state.assistant.template_color = Some([tint.r(), tint.g(), tint.b(), 255]);
+            }
+        });
+    });
     ui.separator();
 
     ComboBox::from_id_salt(("asst_preset", def.id))
@@ -243,11 +272,41 @@ fn render_assistant_left_form(
         });
     ui.add_space(6.0);
 
-    // Side-by-side 4x4 + 2x2 slot grids matching LDtk Batch 2 Screenshot 2
+    let tmpl_tint = state
+        .assistant
+        .template_color
+        .map(|c| Color32::from_rgba_unmultiplied(c[0], c[1], c[2], 255))
+        .unwrap_or(t.accent);
+
+    // 47-tile SVG slot grids side-by-side: 4x4 primary + 7x5 extended blob variants
     ui.horizontal_top(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
-        render_slot_panel(ui, t, state, 0, 4, 4, tileset, tileset_tex, interactive);
-        render_slot_panel(ui, t, state, 1, 2, 2, tileset, tileset_tex, interactive);
+        render_slot_panel(
+            ui,
+            t,
+            state,
+            0,
+            4,
+            4,
+            26.0,
+            tileset,
+            tileset_tex,
+            tmpl_tint,
+            interactive,
+        );
+        render_slot_panel(
+            ui,
+            t,
+            state,
+            1,
+            7,
+            5,
+            26.0,
+            tileset,
+            tileset_tex,
+            tmpl_tint,
+            interactive,
+        );
     });
     ui.label(
         RichText::new("Click a slot, then click a tile on the Tileset to map it.")
@@ -322,7 +381,10 @@ fn render_assistant_left_form(
                 slot_tiles: state.assistant.slot_tiles.clone(),
                 allow_stack: state.assistant.allow_stack,
             };
-            let grp = build_wizard_group(next_gid, next_rid, &spec);
+            let mut grp = build_wizard_group(next_gid, next_rid, &spec);
+            if state.assistant.terrain_locked {
+                grp.terrain_locked = true;
+            }
             let first_rid = grp.rules.first().map(|r| r.id);
             app.execute_command(Box::new(ApplyAutoRuleWizardCommand::new(def.id, grp)));
             state.selected_group_id = Some(next_gid);
@@ -344,6 +406,184 @@ fn render_assistant_left_form(
     });
 }
 
+#[derive(Clone, Copy)]
+struct SvgFillRect {
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    opacity: f32,
+}
+
+fn auto_rule_svg_source(svg_row: u8, svg_col: u8) -> Option<&'static str> {
+    Some(match (svg_row, svg_col) {
+        (0, 0) => include_str!("../../../../../assets/Auto Rules/tile_r0_c0.svg"),
+        (0, 1) => include_str!("../../../../../assets/Auto Rules/tile_r0_c1.svg"),
+        (0, 2) => include_str!("../../../../../assets/Auto Rules/tile_r0_c2.svg"),
+        (0, 3) => include_str!("../../../../../assets/Auto Rules/tile_r0_c3.svg"),
+        (0, 4) => include_str!("../../../../../assets/Auto Rules/tile_r0_c4.svg"),
+        (0, 5) => include_str!("../../../../../assets/Auto Rules/tile_r0_c5.svg"),
+        (0, 6) => include_str!("../../../../../assets/Auto Rules/tile_r0_c6.svg"),
+        (0, 7) => include_str!("../../../../../assets/Auto Rules/tile_r0_c7.svg"),
+        (0, 8) => include_str!("../../../../../assets/Auto Rules/tile_r0_c8.svg"),
+        (0, 9) => include_str!("../../../../../assets/Auto Rules/tile_r0_c9.svg"),
+        (1, 0) => include_str!("../../../../../assets/Auto Rules/tile_r1_c0.svg"),
+        (1, 1) => include_str!("../../../../../assets/Auto Rules/tile_r1_c1.svg"),
+        (1, 2) => include_str!("../../../../../assets/Auto Rules/tile_r1_c2.svg"),
+        (1, 3) => include_str!("../../../../../assets/Auto Rules/tile_r1_c3.svg"),
+        (1, 4) => include_str!("../../../../../assets/Auto Rules/tile_r1_c4.svg"),
+        (1, 5) => include_str!("../../../../../assets/Auto Rules/tile_r1_c5.svg"),
+        (1, 6) => include_str!("../../../../../assets/Auto Rules/tile_r1_c6.svg"),
+        (1, 7) => include_str!("../../../../../assets/Auto Rules/tile_r1_c7.svg"),
+        (1, 8) => include_str!("../../../../../assets/Auto Rules/tile_r1_c8.svg"),
+        (1, 9) => include_str!("../../../../../assets/Auto Rules/tile_r1_c9.svg"),
+        (2, 0) => include_str!("../../../../../assets/Auto Rules/tile_r2_c0.svg"),
+        (2, 1) => include_str!("../../../../../assets/Auto Rules/tile_r2_c1.svg"),
+        (2, 2) => include_str!("../../../../../assets/Auto Rules/tile_r2_c2.svg"),
+        (2, 3) => include_str!("../../../../../assets/Auto Rules/tile_r2_c3.svg"),
+        (2, 4) => include_str!("../../../../../assets/Auto Rules/tile_r2_c4.svg"),
+        (2, 5) => include_str!("../../../../../assets/Auto Rules/tile_r2_c5.svg"),
+        (2, 6) => include_str!("../../../../../assets/Auto Rules/tile_r2_c6.svg"),
+        (2, 7) => include_str!("../../../../../assets/Auto Rules/tile_r2_c7.svg"),
+        (2, 8) => include_str!("../../../../../assets/Auto Rules/tile_r2_c8.svg"),
+        (2, 9) => include_str!("../../../../../assets/Auto Rules/tile_r2_c9.svg"),
+        (2, 10) => include_str!("../../../../../assets/Auto Rules/tile_r2_c10.svg"),
+        (3, 0) => include_str!("../../../../../assets/Auto Rules/tile_r3_c0.svg"),
+        (3, 1) => include_str!("../../../../../assets/Auto Rules/tile_r3_c1.svg"),
+        (3, 2) => include_str!("../../../../../assets/Auto Rules/tile_r3_c2.svg"),
+        (3, 3) => include_str!("../../../../../assets/Auto Rules/tile_r3_c3.svg"),
+        (3, 4) => include_str!("../../../../../assets/Auto Rules/tile_r3_c4.svg"),
+        (3, 5) => include_str!("../../../../../assets/Auto Rules/tile_r3_c5.svg"),
+        (3, 6) => include_str!("../../../../../assets/Auto Rules/tile_r3_c6.svg"),
+        (3, 7) => include_str!("../../../../../assets/Auto Rules/tile_r3_c7.svg"),
+        (3, 8) => include_str!("../../../../../assets/Auto Rules/tile_r3_c8.svg"),
+        (3, 9) => include_str!("../../../../../assets/Auto Rules/tile_r3_c9.svg"),
+        (3, 10) => include_str!("../../../../../assets/Auto Rules/tile_r3_c10.svg"),
+        (4, 4) => include_str!("../../../../../assets/Auto Rules/tile_r4_c4.svg"),
+        (4, 5) => include_str!("../../../../../assets/Auto Rules/tile_r4_c5.svg"),
+        (4, 6) => include_str!("../../../../../assets/Auto Rules/tile_r4_c6.svg"),
+        (4, 7) => include_str!("../../../../../assets/Auto Rules/tile_r4_c7.svg"),
+        (4, 8) => include_str!("../../../../../assets/Auto Rules/tile_r4_c8.svg"),
+        _ => return None,
+    })
+}
+
+fn svg_attr_f32(tag: &str, name: &str) -> Option<f32> {
+    let key = format!("{name}=\"");
+    let start = tag.find(&key)? + key.len();
+    let end = tag[start..].find('"')? + start;
+    tag[start..end].parse::<f32>().ok()
+}
+
+fn parse_svg_path_rects(d: &str, opacity: f32, out: &mut Vec<SvgFillRect>) {
+    for sub in d.split('M').skip(1) {
+        let Some(h_pos) = sub.find('h') else {
+            continue;
+        };
+        let xy = sub[..h_pos].trim();
+        let mut xy_parts = xy.split(|c: char| c.is_whitespace() || c == ',').filter(|s| !s.is_empty());
+        let (Some(xs), Some(ys)) = (xy_parts.next(), xy_parts.next()) else {
+            continue;
+        };
+        let (Ok(x), Ok(y)) = (xs.parse::<f32>(), ys.parse::<f32>()) else {
+            continue;
+        };
+        let rest_h = &sub[h_pos + 1..];
+        let Some(v_pos) = rest_h.find('v') else {
+            continue;
+        };
+        let Ok(w) = rest_h[..v_pos].trim().parse::<f32>() else {
+            continue;
+        };
+        let rest_v = &rest_h[v_pos + 1..];
+        let v_end = rest_v.find(|c: char| c.is_ascii_alphabetic()).unwrap_or(rest_v.len());
+        let Ok(h) = rest_v[..v_end].trim().parse::<f32>() else {
+            continue;
+        };
+        if w > 0.0 && h > 0.0 {
+            out.push(SvgFillRect { x, y, w, h, opacity });
+        }
+    }
+}
+
+fn parse_svg_fill_rects(svg: &str) -> Vec<SvgFillRect> {
+    let mut out = Vec::new();
+    let mut rest = svg;
+    while let Some(pos) = rest.find("<rect ") {
+        let after = &rest[pos + 6..];
+        let Some(end) = after.find('>') else {
+            break;
+        };
+        let tag = &after[..end];
+        if tag.contains("class=\"tile-fill\"") {
+            let x = svg_attr_f32(tag, "x").unwrap_or(0.0);
+            let y = svg_attr_f32(tag, "y").unwrap_or(0.0);
+            let w = svg_attr_f32(tag, "width").unwrap_or(0.0);
+            let h = svg_attr_f32(tag, "height").unwrap_or(0.0);
+            let opacity = svg_attr_f32(tag, "opacity").unwrap_or(1.0);
+            if w > 0.0 && h > 0.0 {
+                out.push(SvgFillRect {
+                    x,
+                    y,
+                    w,
+                    h,
+                    opacity,
+                });
+            }
+        }
+        rest = &after[end + 1..];
+    }
+    let mut g_rest = svg;
+    while let Some(g_pos) = g_rest.find("<g ") {
+        let after_g = &g_rest[g_pos + 3..];
+        let Some(g_end) = after_g.find('>') else {
+            break;
+        };
+        let g_tag = &after_g[..g_end];
+        if g_tag.contains("class=\"tile-fill\"") {
+            let opacity = svg_attr_f32(g_tag, "opacity").unwrap_or(1.0);
+            let inner_end = after_g[g_end + 1..].find("</g>").unwrap_or(after_g.len() - (g_end + 1));
+            let mut inner = &after_g[g_end + 1..g_end + 1 + inner_end];
+            while let Some(p_pos) = inner.find("d=\"") {
+                let d_start = &inner[p_pos + 3..];
+                let Some(d_end) = d_start.find('"') else {
+                    break;
+                };
+                parse_svg_path_rects(&d_start[..d_end], opacity, &mut out);
+                inner = &d_start[d_end + 1..];
+            }
+        }
+        g_rest = &after_g[g_end + 1..];
+    }
+    out
+}
+
+fn paint_svg_template_tile(
+    painter: &egui::Painter,
+    rect: Rect,
+    svg_row: u8,
+    svg_col: u8,
+    tint: Color32,
+) {
+    let Some(svg) = auto_rule_svg_source(svg_row, svg_col) else {
+        return;
+    };
+    let sx = rect.width() / 16.0;
+    let sy = rect.height() / 16.0;
+    for r in parse_svg_fill_rects(svg) {
+        let rr = Rect::from_min_size(
+            pos2(rect.min.x + r.x * sx, rect.min.y + r.y * sy),
+            vec2(r.w * sx, r.h * sy),
+        );
+        let col = if r.opacity < 0.99 {
+            tint.gamma_multiply(r.opacity)
+        } else {
+            tint
+        };
+        painter.rect_filled(rr, CornerRadius::ZERO, col);
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn render_slot_panel(
     ui: &mut Ui,
@@ -352,17 +592,18 @@ fn render_slot_panel(
     panel_id: u8,
     cols: u8,
     rows: u8,
+    cell: f32,
     tileset: Option<&TilesetDef>,
     tileset_tex: Option<&TextureHandle>,
+    tmpl_tint: Color32,
     interactive: bool,
 ) {
-    let cell = 28.0;
-    let gap = 2.0;
+    let gap = 0.0;
     let total_w = cols as f32 * cell + (cols.saturating_sub(1)) as f32 * gap;
     let total_h = rows as f32 * cell + (rows.saturating_sub(1)) as f32 * gap;
     let (rect, _) = ui.allocate_exact_size(vec2(total_w, total_h), Sense::hover());
     ui.painter()
-        .rect_filled(rect.expand(2.0), CornerRadius::ZERO, t.canvas);
+        .rect_filled(rect, CornerRadius::ZERO, t.canvas);
 
     for (idx, slot) in AUTOTILE_ASSISTANT_SLOTS.iter().enumerate() {
         if slot.panel != panel_id {
@@ -389,7 +630,7 @@ fn render_slot_panel(
             if let Some(tid) = mapped_tid {
                 draw_tile_in_rect(
                     &p,
-                    r.shrink(1.0),
+                    r,
                     tileset,
                     tileset_tex,
                     tid,
@@ -398,26 +639,7 @@ fn render_slot_panel(
                     Color32::WHITE,
                 );
             } else {
-                // Draw mini 3x3 neighbor diagram
-                let sub = (cell - 6.0) / 3.0;
-                for &(px, py, is_inner) in slot.pattern {
-                    let sr = egui::Rect::from_min_size(
-                        pos2(
-                            r.min.x + 3.0 + px as f32 * sub,
-                            r.min.y + 3.0 + py as f32 * sub,
-                        ),
-                        vec2(sub, sub),
-                    );
-                    p.rect_filled(
-                        sr.shrink(0.4),
-                        CornerRadius::ZERO,
-                        if is_inner {
-                            Color32::from_gray(150)
-                        } else {
-                            Color32::from_rgb(180, 70, 70)
-                        },
-                    );
-                }
+                paint_svg_template_tile(&p, r, slot.svg_row, slot.svg_col, tmpl_tint);
             }
             let stroke = if is_sel {
                 Stroke::new(2.0, Color32::from_rgb(100, 220, 120))
@@ -833,5 +1055,25 @@ mod tests {
         );
         out3b.textures_delta.clear();
         assert_eq!(state.assistant.slot_tiles.get(&5), Some(&0));
+    }
+
+    #[test]
+    fn all_47_svg_templates_parse_non_empty_fill_rects() {
+        use lc_feature_layers::wizard::AUTOTILE_ASSISTANT_SLOTS;
+        use super::{auto_rule_svg_source, parse_svg_fill_rects};
+
+        assert_eq!(AUTOTILE_ASSISTANT_SLOTS.len(), 47);
+        for slot in AUTOTILE_ASSISTANT_SLOTS {
+            let svg = auto_rule_svg_source(slot.svg_row, slot.svg_col)
+                .expect("every slot must have an embedded SVG");
+            let rects = parse_svg_fill_rects(svg);
+            assert!(
+                !rects.is_empty(),
+                "slot {} (r{} c{}) parsed 0 fill rects",
+                slot.label,
+                slot.svg_row,
+                slot.svg_col
+            );
+        }
     }
 }

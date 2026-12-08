@@ -73,6 +73,7 @@ fn render_delete_confirmation_modal(app: &mut ShellApp, ctx: &egui::Context, t: 
     // Dimmed modal backdrop: clicking outside cancels
     egui::Area::new(Id::new("delete_modal_backdrop"))
         .order(egui::Order::Foreground)
+        .fade_in(false)
         .fixed_pos(egui::Pos2::ZERO)
         .show(ctx, |ui| {
             let screen_rect = ctx.viewport_rect();
@@ -103,6 +104,7 @@ fn render_delete_confirmation_modal(app: &mut ShellApp, ctx: &egui::Context, t: 
     // Centered modal dialog window
     let dialog_area_resp = egui::Area::new(Id::new("delete_modal_dialog"))
         .order(egui::Order::Foreground)
+        .fade_in(false)
         .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
         .show(ctx, |ui| {
             Frame::new()

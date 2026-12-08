@@ -1070,17 +1070,26 @@ impl ShellApp {
 
                 // 3. Left dock panel
                 if !self.dock_layout.left.panels.is_empty() {
-                    Panel::left("left_dock")
-                        .resizable(true)
-                        .default_size(DOCK_UNIFORM_WIDTH)
-                        .min_size(DOCK_MIN_WIDTH)
+                    let left_panel = if self.dock_layout.left.iconic {
+                        Panel::left("left_dock")
+                            .resizable(false)
+                            .exact_size(crate::features::editor::dock_layout::ICONIC_RAIL_WIDTH)
+                    } else {
+                        Panel::left("left_dock")
+                            .resizable(true)
+                            .default_size(DOCK_UNIFORM_WIDTH)
+                            .min_size(DOCK_MIN_WIDTH)
+                    };
+                    left_panel
                         .frame(
                             egui::Frame::new()
                                 .fill(tokens.panel)
                                 .inner_margin(egui::Margin::ZERO),
                         )
                         .show(ui, |ui| {
-                            ui.set_min_width(DOCK_MIN_WIDTH);
+                            if !self.dock_layout.left.iconic {
+                                ui.set_min_width(DOCK_MIN_WIDTH);
+                            }
                             dock_geometry.left =
                                 Some(crate::features::editor::dock_panels::render_dock_slot(
                                     self,
@@ -1091,17 +1100,26 @@ impl ShellApp {
                 }
                 // 4. Right dock panel
                 if !self.dock_layout.right.panels.is_empty() {
-                    Panel::right("right_dock")
-                        .resizable(true)
-                        .default_size(DOCK_UNIFORM_WIDTH)
-                        .min_size(DOCK_MIN_WIDTH)
+                    let right_panel = if self.dock_layout.right.iconic {
+                        Panel::right("right_dock")
+                            .resizable(false)
+                            .exact_size(crate::features::editor::dock_layout::ICONIC_RAIL_WIDTH)
+                    } else {
+                        Panel::right("right_dock")
+                            .resizable(true)
+                            .default_size(DOCK_UNIFORM_WIDTH)
+                            .min_size(DOCK_MIN_WIDTH)
+                    };
+                    right_panel
                         .frame(
                             egui::Frame::new()
                                 .fill(tokens.panel)
                                 .inner_margin(egui::Margin::ZERO),
                         )
                         .show(ui, |ui| {
-                            ui.set_min_width(DOCK_MIN_WIDTH);
+                            if !self.dock_layout.right.iconic {
+                                ui.set_min_width(DOCK_MIN_WIDTH);
+                            }
                             dock_geometry.right =
                                 Some(crate::features::editor::dock_panels::render_dock_slot(
                                     self,
@@ -1124,7 +1142,26 @@ impl ShellApp {
                         self.render_central_documents(ui);
                     });
 
-                // 7. Drag preview, drop indicator and drop completion.
+                // 7. Side Iconic Flyouts & Floating Panels (`craft-libs` style)
+                if let Some(left_geo) = dock_geometry.left.as_ref() {
+                    crate::features::editor::dock_panels::render_side_flyout(
+                        self,
+                        ui.ctx(),
+                        DockSlotLocation::Left,
+                        left_geo.slot_rect,
+                    );
+                }
+                if let Some(right_geo) = dock_geometry.right.as_ref() {
+                    crate::features::editor::dock_panels::render_side_flyout(
+                        self,
+                        ui.ctx(),
+                        DockSlotLocation::Right,
+                        right_geo.slot_rect,
+                    );
+                }
+                crate::features::editor::dock_panels::render_floating_panels(self, ui.ctx());
+
+                // 8. Drag preview, drop indicator and drop completion.
                 crate::features::editor::dock_panels::handle_drag_and_drop(
                     self,
                     ui,

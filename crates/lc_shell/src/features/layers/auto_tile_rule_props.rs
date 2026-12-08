@@ -33,7 +33,7 @@ pub fn render_right_properties_tab(
     interactive: bool,
 ) {
     if let Some(grp) = selected_group {
-        if grp.uses_wizard {
+        if grp.uses_wizard || grp.terrain_locked {
             render_locked_wizard_notice(app, ui, t, state, def, grp, interactive);
             return;
         }
@@ -87,13 +87,20 @@ fn render_locked_wizard_notice(
     interactive: bool,
 ) {
     ui.label(
-        RichText::new(format!(
-            "Group '{}' is managed by the Rules Assistant (locked).",
-            grp.name
-        ))
+        RichText::new(if grp.terrain_locked {
+            format!("Group '{}' is a locked Terrain preset.", grp.name)
+        } else {
+            format!(
+                "Group '{}' is managed by the Rules Assistant (locked).",
+                grp.name
+            )
+        })
         .size(11.0)
         .color(t.muted),
     );
+    if grp.terrain_locked {
+        return;
+    }
     ui.add_space(6.0);
     let unlock_btn = Button::new(
         RichText::new("Unlock Rules (Edit Manually)")

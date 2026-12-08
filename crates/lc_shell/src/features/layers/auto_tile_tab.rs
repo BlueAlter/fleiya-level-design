@@ -194,6 +194,7 @@ pub fn render_auto_tile_tab(
         let screen_rect = ui.ctx().content_rect();
         egui::Area::new(Id::new("auto_rules_assistant_backdrop"))
             .order(egui::Order::Middle)
+            .fade_in(false)
             .fixed_pos(screen_rect.min)
             .show(ui.ctx(), |ui| {
                 let (_, bg_resp) =
@@ -215,6 +216,7 @@ pub fn render_auto_tile_tab(
         let mut close_clicked = false;
         egui::Area::new(Id::new("auto_rules_assistant_dialog"))
             .order(egui::Order::Foreground)
+            .fade_in(false)
             .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0))
             .show(ui.ctx(), |ui| {
                 crate::shared::ui::modal::dialog_shell_with_header(
@@ -328,6 +330,7 @@ fn render_group_context_modals(
     let screen_rect = ui.ctx().content_rect();
     egui::Area::new(Id::new("auto_group_modal_backdrop"))
         .order(egui::Order::Middle)
+        .fade_in(false)
         .fixed_pos(screen_rect.min)
         .show(ui.ctx(), |ui| {
             let (_, bg_resp) = ui.allocate_exact_size(screen_rect.size(), Sense::click_and_drag());
@@ -345,6 +348,7 @@ fn render_group_context_modals(
             let mut close_now = false;
             egui::Area::new(Id::new("group_color_modal_win"))
                 .order(egui::Order::Foreground)
+                .fade_in(false)
                 .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0))
                 .show(ui.ctx(), |ui| {
                     dialog_shell_with_header(
@@ -414,6 +418,7 @@ fn render_group_context_modals(
             let mut picked: Option<Option<i32>> = None;
             egui::Area::new(Id::new("group_oob_modal_win"))
                 .order(egui::Order::Foreground)
+                .fade_in(false)
                 .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0))
                 .show(ui.ctx(), |ui| {
                     dialog_shell_with_header(
@@ -560,6 +565,7 @@ fn render_group_context_modals(
             let mut close_clicked = false;
             egui::Area::new(Id::new("group_remap_modal_win"))
                 .order(egui::Order::Foreground)
+                .fade_in(false)
                 .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0))
                 .show(ui.ctx(), |ui| {
                     dialog_shell_with_header(

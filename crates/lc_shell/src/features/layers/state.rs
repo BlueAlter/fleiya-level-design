@@ -86,6 +86,10 @@ pub struct RulesAssistantState {
     pub sample_tiles: Vec<u32>,
     /// `4. OPTIONS -> Allow rules to stack` (`!break_on_match`).
     pub allow_stack: bool,
+    /// When true, the created group is a locked Terrain preset that cannot be unlocked/edited manually.
+    pub terrain_locked: bool,
+    /// Optional custom RGBA tint for the 47-tile SVG slot template preview.
+    pub template_color: Option<[u8; 4]>,
     /// Interactive pan/zoom canvas state for the Rules Assistant tileset atlas.
     pub atlas_canvas: AtlasCanvasState,
     /// Last tileset ID displayed in the assistant atlas (triggers auto-fit on switch).
@@ -107,6 +111,8 @@ impl RulesAssistantState {
             slot_tiles: BTreeMap::new(),
             sample_tiles: vec![0, 1, 2, 3],
             allow_stack: false,
+            terrain_locked: false,
+            template_color: None,
             atlas_canvas: AtlasCanvasState::new(),
             atlas_tileset_id: None,
             atlas_page_bg: None,
