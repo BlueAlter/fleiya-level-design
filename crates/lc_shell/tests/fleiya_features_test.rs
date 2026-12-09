@@ -292,4 +292,9 @@ fn test_combined_tileset_panel_renders_per_layer_type() {
         });
         output.textures_delta.clear();
     }
+
+    // Rendering the palette must never create definitions: definitions come
+    // from the Layers / Tilesets / Entities workspaces.
+    assert!(pending_commands.is_empty());
+    assert!(events.is_empty());
 }

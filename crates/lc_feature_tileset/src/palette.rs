@@ -184,7 +184,7 @@ impl PanelView for TilePalettePanel {
                 ui.add_space(24.0);
                 ui.label(RichText::new("No tilesets defined.").color(t.muted));
                 ui.label(
-                    RichText::new("Add a tileset definition in the Project panel.")
+                    RichText::new("Create a tileset definition in the Tilesets workspace.")
                         .font(egui::FontId::new(12.0, egui::FontFamily::Proportional))
                         .color(t.faint),
                 );

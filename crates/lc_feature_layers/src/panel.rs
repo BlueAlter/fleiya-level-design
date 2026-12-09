@@ -3,22 +3,18 @@
 use egui::{
     Color32, CornerRadius, FontId, Frame, Margin, RichText, ScrollArea, Stroke, TextEdit, Ui,
 };
-use glam::UVec2;
 use lc_canvas::icons::Icon;
 use lc_canvas::theme::{self, Tokens};
-use lc_canvas::widgets::{button, hline, ButtonKind};
+use lc_canvas::widgets::hline;
 use lc_core::command::{Command, DocKind};
-use lc_core::defs::{IntGridValueDef, LayerDef};
+use lc_core::defs::LayerDef;
 use lc_core::id::LayerDefId;
 use lc_core::layer::LayerKind;
 use lc_ui_api::context::EditorCtx;
 use lc_ui_api::events::EditorEvent;
 use lc_ui_api::view::{PanelId, PanelView};
 
-use crate::commands::{
-    AddLayerDefCommand, RemoveLayerDefCommand, ReorderLayerDefsCommand,
-    ToggleLayerVisibilityCommand,
-};
+use crate::commands::{ReorderLayerDefsCommand, ToggleLayerVisibilityCommand};
 
 /// Deferred actions emitted during UI traversal to prevent borrow conflicts with `cx.project()`.
 #[derive(Default)]
@@ -84,8 +80,9 @@ impl PanelView for LayersPanel {
             .cloned()
             .collect();
         let total_count = all_layer_defs.len();
+        let has_project_layers = !project.defs.layers.is_empty();
 
-        // 1. Top Header: Icon + Title + Count + "+ Add Layer" Menu
+        // 1. Top Header: Icon + Title + Count
         ui.horizontal(|ui| {
             ui.label(RichText::new(Icon::Layer.glyph()).color(t.accent_ink));
             ui.label(
@@ -98,127 +95,6 @@ impl PanelView for LayersPanel {
                     .font(FontId::new(theme::HUD_SIZE, theme::mono_for(ui.ctx())))
                     .color(t.muted),
             );
-
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.menu_button("+ LAYER", |ui| {
-                    if ui.button("Tiles Layer").clicked() {
-                        let next_id = LayerDefId(
-                            project
-                                .defs
-                                .layers
-                                .iter()
-                                .map(|l| l.id.0)
-                                .max()
-                                .unwrap_or(0)
-                                + 1,
-                        );
-                        let default_tileset = project.defs.tilesets.first().map(|ts| ts.id);
-                        let def = LayerDef {
-                            id: next_id,
-                            name: format!("Layer_{}", next_id.0),
-                            kind: LayerKind::Tiles,
-                            grid_size: UVec2::new(16, 16),
-                            tileset_id: default_tileset,
-                            int_grid_values: Vec::new(),
-                            ..Default::default()
-                        };
-                        actions.exec(AddLayerDefCommand::new(def));
-                        actions.emit(EditorEvent::SetActiveLayer(Some(next_id)));
-                        actions.emit(EditorEvent::OpenDocument(DocKind::LayerDef(next_id)));
-                        ui.close();
-                    }
-
-                    if ui.button("IntGrid Layer").clicked() {
-                        let next_id = LayerDefId(
-                            project
-                                .defs
-                                .layers
-                                .iter()
-                                .map(|l| l.id.0)
-                                .max()
-                                .unwrap_or(0)
-                                + 1,
-                        );
-                        let def = LayerDef {
-                            id: next_id,
-                            name: format!("Layer_{}", next_id.0),
-                            kind: LayerKind::IntGrid,
-                            grid_size: UVec2::new(16, 16),
-                            tileset_id: None,
-                            int_grid_values: vec![IntGridValueDef {
-                                value: 1,
-                                name: "Solid".to_string(),
-                                color: [220, 50, 50, 255],
-                                ..Default::default()
-                            }],
-                            ..Default::default()
-                        };
-                        actions.exec(AddLayerDefCommand::new(def));
-                        actions.emit(EditorEvent::SetActiveLayer(Some(next_id)));
-                        actions.emit(EditorEvent::OpenDocument(DocKind::LayerDef(next_id)));
-                        ui.close();
-                    }
-
-                    if ui.button("Auto-Layer").clicked() {
-                        let next_id = LayerDefId(
-                            project
-                                .defs
-                                .layers
-                                .iter()
-                                .map(|l| l.id.0)
-                                .max()
-                                .unwrap_or(0)
-                                + 1,
-                        );
-                        let default_tileset = project.defs.tilesets.first().map(|ts| ts.id);
-                        let source_intgrid = project
-                            .defs
-                            .layers
-                            .iter()
-                            .find(|l| l.kind == LayerKind::IntGrid)
-                            .map(|l| l.id);
-                        let def = LayerDef {
-                            id: next_id,
-                            name: format!("Auto_{}", next_id.0),
-                            kind: LayerKind::Auto,
-                            grid_size: UVec2::new(16, 16),
-                            tileset_id: default_tileset,
-                            auto_source_layer_def_id: source_intgrid,
-                            ..Default::default()
-                        };
-                        actions.exec(AddLayerDefCommand::new(def));
-                        actions.emit(EditorEvent::SetActiveLayer(Some(next_id)));
-                        actions.emit(EditorEvent::OpenDocument(DocKind::LayerDef(next_id)));
-                        ui.close();
-                    }
-
-                    if ui.button("Entities Layer").clicked() {
-                        let next_id = LayerDefId(
-                            project
-                                .defs
-                                .layers
-                                .iter()
-                                .map(|l| l.id.0)
-                                .max()
-                                .unwrap_or(0)
-                                + 1,
-                        );
-                        let def = LayerDef {
-                            id: next_id,
-                            name: format!("Layer_{}", next_id.0),
-                            kind: LayerKind::Entities,
-                            grid_size: UVec2::new(16, 16),
-                            tileset_id: None,
-                            int_grid_values: Vec::new(),
-                            ..Default::default()
-                        };
-                        actions.exec(AddLayerDefCommand::new(def));
-                        actions.emit(EditorEvent::SetActiveLayer(Some(next_id)));
-                        actions.emit(EditorEvent::OpenDocument(DocKind::LayerDef(next_id)));
-                        ui.close();
-                    }
-                });
-            });
         });
 
         hline(ui);
@@ -262,7 +138,19 @@ impl PanelView for LayersPanel {
                 if filtered_layers.is_empty() {
                     ui.vertical_centered(|ui| {
                         ui.add_space(20.0);
-                        ui.label(RichText::new("No layers match the search.").color(t.muted));
+                        if !has_project_layers {
+                            ui.label(RichText::new("No layers in project.").color(t.muted));
+                            ui.label(
+                                RichText::new("Create layer definitions in the Layers workspace.")
+                                    .color(t.faint),
+                            );
+                        } else if query.is_empty() {
+                            ui.label(
+                                RichText::new("No layers available for this world.").color(t.muted),
+                            );
+                        } else {
+                            ui.label(RichText::new("No layers match the search.").color(t.muted));
+                        }
                     });
                 } else {
                     for (idx, def) in filtered_layers.iter().enumerate() {
@@ -413,14 +301,6 @@ impl PanelView for LayersPanel {
                                     ui.close();
                                 }
                             }
-                            ui.separator();
-                            if ui.button("Delete Layer").clicked() {
-                                actions.exec(RemoveLayerDefCommand::new(def.id));
-                                if is_selected {
-                                    actions.emit(EditorEvent::SetActiveLayer(None));
-                                }
-                                ui.close();
-                            }
                         });
 
                         ui.add_space(4.0);
@@ -428,35 +308,7 @@ impl PanelView for LayersPanel {
                 }
             });
 
-        // 4. Bottom action button
-        ui.add_space(4.0);
-        if button(ui, "+ Add Layer Def", ButtonKind::Primary, true).clicked() {
-            let next_id = LayerDefId(
-                project
-                    .defs
-                    .layers
-                    .iter()
-                    .map(|l| l.id.0)
-                    .max()
-                    .unwrap_or(0)
-                    + 1,
-            );
-            let default_tileset = project.defs.tilesets.first().map(|ts| ts.id);
-            let def = LayerDef {
-                id: next_id,
-                name: format!("Layer_{}", next_id.0),
-                kind: LayerKind::Tiles,
-                grid_size: UVec2::new(16, 16),
-                tileset_id: default_tileset,
-                int_grid_values: Vec::new(),
-                ..Default::default()
-            };
-            actions.exec(AddLayerDefCommand::new(def));
-            actions.emit(EditorEvent::SetActiveLayer(Some(next_id)));
-            actions.emit(EditorEvent::OpenDocument(DocKind::LayerDef(next_id)));
-        }
-
-        // 5. Apply deferred actions
+        // 4. Apply deferred actions
         for event in actions.events {
             cx.emit(event);
         }

@@ -6,19 +6,14 @@
 //! - For IntGrid layers: displays the IntGrid value selector and tools.
 //! - For Auto layers: displays rule information and tileset reference.
 
-use egui::{
-    Color32, CornerRadius, DragValue, Frame, Margin, RichText, ScrollArea, Stroke, TextEdit, Ui,
-};
-use glam::UVec2;
+use egui::{Color32, CornerRadius, Frame, Margin, RichText, ScrollArea, Stroke, Ui};
 use lc_canvas::icons::Icon;
 use lc_canvas::theme::Tokens;
-use lc_canvas::widgets::{button, hud, ButtonKind};
+use lc_canvas::widgets::hud;
 use lc_core::command::DocKind;
-use lc_core::defs::TilesetDef;
-use lc_core::id::TilesetDefId;
 use lc_core::layer::LayerKind;
 use lc_feature_entities::EntitiesPanel;
-use lc_feature_tileset::{AddTilesetDefCommand, TilePalettePanel};
+use lc_feature_tileset::TilePalettePanel;
 use lc_ui_api::context::EditorCtx;
 use lc_ui_api::events::EditorEvent;
 use lc_ui_api::view::{PanelId, PanelView};
@@ -27,11 +22,6 @@ use lc_ui_api::view::{PanelId, PanelView};
 pub struct CombinedTilesetPanel {
     tile_palette: TilePalettePanel,
     entities_panel: EntitiesPanel,
-    show_add_tileset_form: bool,
-    new_tileset_name: String,
-    new_tileset_path: String,
-    new_tileset_w: u32,
-    new_tileset_h: u32,
 }
 
 impl Default for CombinedTilesetPanel {
@@ -49,11 +39,6 @@ impl CombinedTilesetPanel {
         Self {
             tile_palette: TilePalettePanel::new(),
             entities_panel: EntitiesPanel::new(),
-            show_add_tileset_form: false,
-            new_tileset_name: "Tileset_1".to_string(),
-            new_tileset_path: String::new(),
-            new_tileset_w: 16,
-            new_tileset_h: 16,
         }
     }
 }
@@ -79,7 +64,16 @@ impl PanelView for CombinedTilesetPanel {
                     .and_then(|lay_id| cx.project().defs.layer(lay_id).cloned())
             });
 
-        // Top toolbar: Mode indicator & + Add Tileset button
+        // Top toolbar: active layer kind indicator and a shortcut to the owning tileset.
+        let open_tileset = match active_layer_def.as_ref().map(|l| l.kind) {
+            Some(LayerKind::Entities) | Some(LayerKind::IntGrid) => None,
+            Some(LayerKind::Tiles) | Some(LayerKind::Auto) => active_layer_def
+                .as_ref()
+                .and_then(|l| l.tileset_id)
+                .or_else(|| cx.project().defs.tilesets.first().map(|ts| ts.id)),
+            None => cx.project().defs.tilesets.first().map(|ts| ts.id),
+        };
+
         Frame::new()
             .fill(t.sunken)
             .inner_margin(Margin::symmetric(8, 4))
@@ -104,104 +98,18 @@ impl PanelView for CombinedTilesetPanel {
                     }
 
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let add_btn_text = if self.show_add_tileset_form {
-                            "Cancel"
-                        } else {
-                            "+ Add Tileset"
-                        };
-                        if ui.button(add_btn_text).clicked() {
-                            self.show_add_tileset_form = !self.show_add_tileset_form;
-                            let next_id = cx
-                                .project()
-                                .defs
-                                .tilesets
-                                .iter()
-                                .map(|ts| ts.id.0)
-                                .max()
-                                .unwrap_or(0)
-                                + 1;
-                            self.new_tileset_name = format!("Tileset_{next_id}");
-                        }
-
-                        if let Some(ts) = cx.project().defs.tilesets.first() {
+                        if let Some(tileset_id) = open_tileset {
                             if ui
-                                .button("Open Def")
-                                .on_hover_text("Open Tileset window")
+                                .button("Open in Tilesets")
+                                .on_hover_text("Edit this tileset in the Tilesets workspace")
                                 .clicked()
                             {
-                                cx.emit(EditorEvent::OpenDocument(DocKind::TilesetDef(ts.id)));
+                                cx.emit(EditorEvent::OpenDocument(DocKind::TilesetDef(tileset_id)));
                             }
                         }
                     });
                 });
             });
-
-        // Optional inline Add Tileset Form
-        if self.show_add_tileset_form {
-            Frame::new()
-                .fill(t.panel)
-                .stroke(Stroke::new(1.0, t.accent))
-                .inner_margin(Margin::symmetric(8, 6))
-                .show(ui, |ui| {
-                    hud(ui, "NEW TILESET DEFINITION", t.accent_ink);
-                    ui.horizontal(|ui| {
-                        ui.label("Name:");
-                        ui.add(TextEdit::singleline(&mut self.new_tileset_name));
-                    });
-                    ui.horizontal(|ui| {
-                        ui.label("Path:");
-                        ui.add(TextEdit::singleline(&mut self.new_tileset_path));
-                    });
-                    ui.horizontal(|ui| {
-                        ui.label("Tile Size:");
-                        ui.add(
-                            DragValue::new(&mut self.new_tileset_w)
-                                .range(1..=512)
-                                .prefix("W: "),
-                        );
-                        ui.add(
-                            DragValue::new(&mut self.new_tileset_h)
-                                .range(1..=512)
-                                .prefix("H: "),
-                        );
-                    });
-                    ui.horizontal(|ui| {
-                        if button(ui, "Create Tileset", ButtonKind::Primary, true).clicked() {
-                            let next_id = TilesetDefId(
-                                cx.project()
-                                    .defs
-                                    .tilesets
-                                    .iter()
-                                    .map(|ts| ts.id.0)
-                                    .max()
-                                    .unwrap_or(0)
-                                    + 1,
-                            );
-                            let def = TilesetDef {
-                                id: next_id,
-                                name: self.new_tileset_name.trim().to_string(),
-                                path: self.new_tileset_path.trim().to_string(),
-                                tile_size: UVec2::new(
-                                    self.new_tileset_w.max(1),
-                                    self.new_tileset_h.max(1),
-                                ),
-                                spacing: 0,
-                                padding: 0,
-                                tags: Vec::new(),
-                                marking: lc_core::defs::TileMarking::EMPTY,
-                                custom_data: Default::default(),
-                                animations: Default::default(),
-                                collisions: Default::default(),
-                            };
-                            cx.exec(AddTilesetDefCommand::new(def));
-                            cx.emit(EditorEvent::OpenDocument(DocKind::TilesetDef(next_id)));
-                            cx.status(format!("Created tileset {}", self.new_tileset_name));
-                            self.show_add_tileset_form = false;
-                        }
-                    });
-                });
-            ui.add_space(4.0);
-        }
 
         // Branch content based on active layer type
         match active_layer_def.as_ref().map(|l| l.kind) {
@@ -276,7 +184,9 @@ impl CombinedTilesetPanel {
                 ui.label(
                     RichText::new("No IntGrid values configured for this layer.").color(t.muted),
                 );
-                ui.label(RichText::new("Open the Layer Window to define values.").color(t.faint));
+                ui.label(
+                    RichText::new("Define IntGrid values in the Layers workspace.").color(t.faint),
+                );
             });
             return;
         }

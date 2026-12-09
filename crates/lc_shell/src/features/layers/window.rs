@@ -1,14 +1,13 @@
-//! Floating Layer Definitions window.
+//! Floating Layer Definitions window (read-only).
+//!
+//! Layer definitions are created and edited in the Layers workspace. This
+//! compatibility window only inspects the definitions the editor consumes.
 
-use egui::{DragValue, Frame, Id, Margin, RichText, ScrollArea, Stroke, TextEdit, Ui};
-use glam::UVec2;
+use egui::{Frame, Id, Margin, RichText, ScrollArea, Stroke, Ui};
 use lc_canvas::icons::Icon;
 use lc_canvas::theme::{self, Tokens};
-use lc_canvas::widgets::{button, hline, hud, ButtonKind};
-use lc_core::defs::LayerDef;
-use lc_core::id::LayerDefId;
+use lc_canvas::widgets::{hline, hud};
 use lc_core::layer::LayerKind;
-use lc_feature_layers::{AddLayerDefCommand, RemoveLayerDefCommand, UpdateLayerDefCommand};
 
 use crate::features::editor::shell_app::ShellApp;
 
@@ -46,33 +45,6 @@ fn render_layer_window_contents(app: &mut ShellApp, ui: &mut Ui, t: &Tokens) {
                 ))
                 .color(t.ink_strong),
         );
-
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if button(ui, "+ ADD LAYER", ButtonKind::Ghost, true).clicked() {
-                let next_id = LayerDefId(
-                    app.project
-                        .defs
-                        .layers
-                        .iter()
-                        .map(|l| l.id.0)
-                        .max()
-                        .unwrap_or(0)
-                        + 1,
-                );
-                let default_tileset = app.project.defs.tilesets.first().map(|ts| ts.id);
-                let def = LayerDef {
-                    id: next_id,
-                    name: format!("Layer_{}", next_id.0),
-                    kind: LayerKind::Tiles,
-                    grid_size: UVec2::splat(16),
-                    tileset_id: default_tileset,
-                    int_grid_values: Vec::new(),
-                    ..Default::default()
-                };
-                app.execute_command(Box::new(AddLayerDefCommand::new(def)));
-                app.selected_layer_def = Some(next_id);
-            }
-        });
     });
 
     hline(ui);
@@ -81,6 +53,9 @@ fn render_layer_window_contents(app: &mut ShellApp, ui: &mut Ui, t: &Tokens) {
         ui.vertical_centered(|ui| {
             ui.add_space(20.0);
             ui.label(RichText::new("No layer definitions in project.").color(t.muted));
+            ui.label(
+                RichText::new("Create layer definitions in the Layers workspace.").color(t.faint),
+            );
         });
         return;
     }
@@ -127,42 +102,21 @@ fn render_layer_window_contents(app: &mut ShellApp, ui: &mut Ui, t: &Tokens) {
             }
         });
 
-        // Right column: Selected Layer editor
+        // Right column: Selected layer details (read-only)
         if let Some(selected_id) = app.selected_layer_def {
-            if let Some(mut l) = layers.into_iter().find(|l| l.id == selected_id) {
-                let orig = l.clone();
+            if let Some(l) = layers.iter().find(|l| l.id == selected_id) {
                 let ui = &mut columns[1];
 
                 ScrollArea::vertical().show(ui, |ui| {
-                    let mut changed = false;
                     hud(ui, "LAYER NAME", t.faint);
-                    let resp1 =
-                        ui.add(TextEdit::singleline(&mut l.name).desired_width(f32::INFINITY));
-                    if resp1.lost_focus() {
-                        changed = true;
-                    }
+                    ui.label(RichText::new(&l.name).strong().color(t.ink_strong));
                     ui.add_space(6.0);
 
                     hud(ui, "GRID SIZE (PX)", t.faint);
-                    ui.horizontal(|ui| {
-                        let resp2 = ui.add(
-                            DragValue::new(&mut l.grid_size.x)
-                                .range(4..=256)
-                                .prefix("W: "),
-                        );
-                        let resp3 = ui.add(
-                            DragValue::new(&mut l.grid_size.y)
-                                .range(4..=256)
-                                .prefix("H: "),
-                        );
-                        if resp2.drag_stopped()
-                            || resp2.lost_focus()
-                            || resp3.drag_stopped()
-                            || resp3.lost_focus()
-                        {
-                            changed = true;
-                        }
-                    });
+                    ui.label(
+                        RichText::new(format!("{} x {}", l.grid_size.x, l.grid_size.y))
+                            .color(t.ink_strong),
+                    );
                     ui.add_space(6.0);
 
                     hud(ui, "LAYER KIND", t.faint);
@@ -171,36 +125,20 @@ fn render_layer_window_contents(app: &mut ShellApp, ui: &mut Ui, t: &Tokens) {
 
                     if l.kind == LayerKind::Tiles || l.kind == LayerKind::Auto {
                         hud(ui, "BOUND TILESET", t.faint);
-                        let tilesets = app.project.defs.tilesets.clone();
-                        egui::ComboBox::from_id_salt("layer_def_tileset_select")
-                            .selected_text(
-                                l.tileset_id
-                                    .and_then(|id| tilesets.iter().find(|ts| ts.id == id))
-                                    .map(|ts| ts.name.as_str())
-                                    .unwrap_or("None"),
-                            )
-                            .show_ui(ui, |ui| {
-                                for ts in &tilesets {
-                                    if ui
-                                        .selectable_value(&mut l.tileset_id, Some(ts.id), &ts.name)
-                                        .clicked()
-                                    {
-                                        changed = true;
-                                    }
-                                }
-                            });
+                        let tileset_name = l
+                            .tileset_id
+                            .and_then(|id| app.project.defs.tileset(id))
+                            .map(|ts| ts.name.as_str())
+                            .unwrap_or("None");
+                        ui.label(RichText::new(tileset_name).color(t.ink_strong));
                         ui.add_space(6.0);
                     }
 
-                    if changed && l != orig {
-                        app.execute_command(Box::new(UpdateLayerDefCommand::new(l.clone())));
-                    }
-
                     ui.add_space(12.0);
-                    if button(ui, "DELETE LAYER", ButtonKind::Danger, true).clicked() {
-                        app.execute_command(Box::new(RemoveLayerDefCommand::new(selected_id)));
-                        app.selected_layer_def = None;
-                    }
+                    ui.label(
+                        RichText::new("Edit this definition in the Layers workspace.")
+                            .color(t.faint),
+                    );
                 });
             }
         }
