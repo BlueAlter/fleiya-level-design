@@ -55,7 +55,6 @@ pub(crate) fn render_compact_rule_card(
 
     let card_resp = Frame::new()
         .fill(row_bg)
-        .stroke(row_stroke)
         .corner_radius(CornerRadius::same(3))
         .inner_margin(Margin::symmetric(6, 4))
         .show(ui, |ui| {
@@ -180,6 +179,16 @@ pub(crate) fn render_compact_rule_card(
             );
         })
         .response;
+
+    // Draw the outline inside the fixed card rect. `Frame::stroke` reserves
+    // layout space, so a thicker selected border would resize the whole list
+    // and make the rules panel jump when the selection moves.
+    ui.painter().rect_stroke(
+        card_resp.rect,
+        CornerRadius::same(3),
+        row_stroke,
+        StrokeKind::Inside,
+    );
 
     if changed && draft != *rule {
         let stroke = rule.id.0.wrapping_add(0x4155_5409);

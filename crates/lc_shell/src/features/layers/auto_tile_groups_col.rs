@@ -2,7 +2,7 @@
 
 use egui::{
     pos2, vec2, Align2, Button, Color32, CornerRadius, CursorIcon, FontId, Frame, Margin, Rect,
-    Response, RichText, ScrollArea, Sense, Stroke, TextureHandle, Ui,
+    Response, RichText, ScrollArea, Sense, Stroke, StrokeKind, TextureHandle, Ui,
 };
 use lc_canvas::icons::Icon;
 use lc_canvas::theme::Tokens;
@@ -89,11 +89,7 @@ pub fn render_groups_and_rules_col(
                         Icon::Grid,
                     ),
                     MenuItem::separator(),
-                    MenuItem::action(
-                        AddGroupAction::Empty,
-                        "Create Empty Group",
-                        Icon::Folder,
-                    ),
+                    MenuItem::action(AddGroupAction::Empty, "Create Empty Group", Icon::Folder),
                 ];
                 if let Some(action) =
                     show_context_menu(ui, MenuAnchor::button(&grp_resp), &add_items)
@@ -367,7 +363,6 @@ fn render_colored_group_block(
     let mut header_ctx_resp: Option<Response> = None;
     let blk_resp = Frame::new()
         .fill(t.panel)
-        .stroke(card_stroke)
         .corner_radius(CornerRadius::same(4))
         // Reserve a 22px left gutter inside the card so the drag handle sits left-center on the full card height
         .inner_margin(Margin {
@@ -675,6 +670,15 @@ fn render_colored_group_block(
         });
 
     let blk_rect = blk_resp.response.rect;
+    // Inside the card rect so the selected outline never changes the card's
+    // layout size (a `Frame::stroke` would widen the card by its width and make
+    // the whole rules column jump when a group is selected).
+    ui.painter().rect_stroke(
+        blk_rect,
+        CornerRadius::same(4),
+        card_stroke,
+        StrokeKind::Inside,
+    );
     if interactive {
         if let Some(ref hdr_resp) = header_ctx_resp {
             show_group_context_menu(
