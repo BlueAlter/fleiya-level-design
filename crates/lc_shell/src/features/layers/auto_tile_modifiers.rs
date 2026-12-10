@@ -536,6 +536,7 @@ pub fn render_right_preview_tab(
     } else {
         "Biomes: Any (Select...)".to_string()
     };
+    let biome_enum = resolve_layer_biome_enum(app, def);
     let biome_btn = Button::new(
         RichText::new(biome_btn_label)
             .size(11.0)
@@ -548,15 +549,54 @@ pub fn render_right_preview_tab(
     })
     .stroke(t.hairline())
     .corner_radius(CornerRadius::ZERO);
-    if ui
-        .add_enabled(
-            interactive,
-            biome_btn.min_size(vec2(ui.available_width().max(120.0), 24.0)),
-        )
-        .clicked()
-        && interactive
-    {
-        state.sandbox_biome_modal = true;
+    let biome_resp = ui.add_enabled(
+        interactive,
+        biome_btn.min_size(vec2(ui.available_width().max(120.0), 24.0)),
+    );
+    // The biome picker is a menu, not a modal: it opens next to the button and
+    // stays open while several values are toggled.
+    if interactive {
+        egui::Popup::menu(&biome_resp)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .show(|ui| {
+            ui.set_min_width(260.0);
+            if let Some(enum_def) = biome_enum.as_ref() {
+                ui.label(
+                    RichText::new(format!("Simulate active biomes ({}):", enum_def.name))
+                        .size(11.0)
+                        .strong()
+                        .color(t.ink_strong),
+                );
+                ui.add_space(4.0);
+                let mut active_biomes: Vec<String> = state
+                    .sandbox_biomes_text
+                    .split(',')
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .collect();
+                if render_biome_enum_picker_list(
+                    app,
+                    ui,
+                    t,
+                    &mut active_biomes,
+                    enum_def,
+                    true,
+                    true,
+                ) {
+                    state.sandbox_biomes_text = active_biomes.join(", ");
+                }
+            } else {
+                ui.label(
+                    RichText::new(
+                        "No Biome Enum assigned in LAYERS DEF. Enter simulated biome tags (comma-separated):",
+                    )
+                    .size(11.0)
+                    .color(t.muted),
+                );
+                ui.add_space(4.0);
+                ui.text_edit_singleline(&mut state.sandbox_biomes_text);
+            }
+        });
     }
     ui.add_space(6.0);
 
