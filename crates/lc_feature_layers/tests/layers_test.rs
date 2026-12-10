@@ -1,6 +1,7 @@
 //! Integration and headless UI tests for lc_feature_layers.
 
 use glam::UVec2;
+use lc_canvas::icons::Icon;
 use lc_core::command::{Command, DocKind, UndoStack};
 use lc_core::defs::{IntGridValueDef, LayerDef};
 use lc_core::grid::Grid;
@@ -234,6 +235,166 @@ fn test_layers_panel_with_active_level_and_selection() {
         );
         assert_eq!(cx.active_layer(), Some(l2_id));
     }
+}
+
+fn panel_screen() -> egui::Rect {
+    egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(320.0, 600.0))
+}
+
+fn run_panel_frame(
+    ctx: &egui::Context,
+    panel: &mut LayersPanel,
+    project: &Project,
+    session: &SessionState,
+    events: &mut Vec<EditorEvent>,
+    pending_commands: &mut Vec<Box<dyn Command>>,
+    input: Vec<egui::Event>,
+) -> Vec<egui::epaint::ClippedShape> {
+    let undo = UndoStack::new();
+    let assets = NoopAssetService;
+    let mut cx = EditorCtx::new(project, &undo, session, events, pending_commands, &assets);
+    let mut output = ctx.run_ui(
+        egui::RawInput {
+            screen_rect: Some(panel_screen()),
+            events: input,
+            ..Default::default()
+        },
+        |ui| panel.ui(ui, &mut cx),
+    );
+    output.textures_delta.clear();
+    std::mem::take(&mut output.shapes)
+}
+
+fn panel_text_center(shapes: &[egui::epaint::ClippedShape], text: &str) -> Option<egui::Pos2> {
+    shapes.iter().find_map(|clipped| match &clipped.shape {
+        egui::Shape::Text(t) if t.galley.text() == text => Some(t.pos + t.galley.size() / 2.0),
+        _ => None,
+    })
+}
+
+fn click_panel_at(
+    ctx: &egui::Context,
+    panel: &mut LayersPanel,
+    project: &Project,
+    session: &SessionState,
+    events: &mut Vec<EditorEvent>,
+    pending_commands: &mut Vec<Box<dyn Command>>,
+    pos: egui::Pos2,
+) {
+    let button = |pressed: bool| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    run_panel_frame(
+        ctx,
+        panel,
+        project,
+        session,
+        events,
+        pending_commands,
+        vec![egui::Event::PointerMoved(pos), button(true)],
+    );
+    run_panel_frame(
+        ctx,
+        panel,
+        project,
+        session,
+        events,
+        pending_commands,
+        vec![button(false)],
+    );
+}
+
+#[test]
+fn clicking_the_eye_toggles_visibility_without_selecting_the_row() {
+    let (project, l1_id, _, level_id) = setup_test_project_with_layers();
+    let mut panel = LayersPanel::new();
+    let session = SessionState {
+        active_level: Some(level_id),
+        active_layer: Some(l1_id),
+        ..Default::default()
+    };
+    let mut events = Vec::new();
+    let mut pending_commands = Vec::new();
+    let ctx = egui::Context::default();
+
+    let shapes = run_panel_frame(
+        &ctx,
+        &mut panel,
+        &project,
+        &session,
+        &mut events,
+        &mut pending_commands,
+        Vec::new(),
+    );
+
+    let eye_center = panel_text_center(&shapes, Icon::Eye.glyph())
+        .expect("visible layers must render an eye toggle");
+
+    click_panel_at(
+        &ctx,
+        &mut panel,
+        &project,
+        &session,
+        &mut events,
+        &mut pending_commands,
+        eye_center,
+    );
+
+    assert!(
+        events.is_empty(),
+        "clicking the eye must not also select the layer row"
+    );
+    assert_eq!(
+        pending_commands.len(),
+        1,
+        "eye click must toggle visibility"
+    );
+    assert_eq!(pending_commands[0].label(), "Toggle Layer Visibility");
+}
+
+#[test]
+fn clicking_a_layer_row_selects_it_without_toggling_visibility() {
+    let (project, l1_id, l2_id, level_id) = setup_test_project_with_layers();
+    let mut panel = LayersPanel::new();
+    let session = SessionState {
+        active_level: Some(level_id),
+        active_layer: Some(l1_id),
+        ..Default::default()
+    };
+    let mut events = Vec::new();
+    let mut pending_commands = Vec::new();
+    let ctx = egui::Context::default();
+
+    let shapes = run_panel_frame(
+        &ctx,
+        &mut panel,
+        &project,
+        &session,
+        &mut events,
+        &mut pending_commands,
+        Vec::new(),
+    );
+    let row_center =
+        panel_text_center(&shapes, "Tiles_Foreground").expect("layer name must be rendered");
+
+    click_panel_at(
+        &ctx,
+        &mut panel,
+        &project,
+        &session,
+        &mut events,
+        &mut pending_commands,
+        row_center,
+    );
+
+    assert_eq!(events, vec![EditorEvent::SetActiveLayer(Some(l2_id))]);
+    assert!(
+        pending_commands.is_empty(),
+        "selecting a row must not toggle visibility"
+    );
 }
 
 #[test]

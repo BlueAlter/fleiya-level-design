@@ -4,6 +4,7 @@
 //! Definition management (create, edit, reorder, delete) stays in the Layers
 //! workspace; this panel only selects layers and toggles their visibility.
 
+use egui::emath::GuiRounding;
 use egui::load::TexturePoll;
 use egui::{
     vec2, Align, CornerRadius, FontId, Frame, Layout, Margin, Pos2, Rect, RichText, ScrollArea,
@@ -169,6 +170,7 @@ impl PanelView for LayersPanel {
                         .inner_margin(Margin::symmetric(10, 6));
 
                     let mut toggle_visibility = false;
+                    let mut eye_rect = None;
                     let card_resp = card_frame
                         .show(ui, |ui| {
                             ui.horizontal(|ui| {
@@ -207,6 +209,7 @@ impl PanelView for LayersPanel {
                                             "Open a level to toggle visibility",
                                         )
                                     };
+                                    eye_rect = Some(resp.rect);
                                     if resp.clicked() {
                                         toggle_visibility = true;
                                     }
@@ -220,11 +223,25 @@ impl PanelView for LayersPanel {
                             actions.exec(ToggleLayerVisibilityCommand::new(lvl.id, def.id));
                         }
                     } else {
-                        let card_resp = card_resp.interact(Sense::click());
-                        if card_resp.clicked() {
+                        // Register the row click area *excluding* the eye button so the
+                        // toggle keeps receiving its own clicks (a full-card overlap
+                        // would sit on top of the button and swallow them).
+                        let click_max_x = eye_rect.map_or(card_resp.rect.max.x, |r| {
+                            (r.left() - 4.0).max(card_resp.rect.min.x)
+                        });
+                        let click_rect = Rect::from_min_max(
+                            card_resp.rect.min,
+                            Pos2::new(click_max_x, card_resp.rect.max.y),
+                        );
+                        let row_resp = ui.interact(
+                            click_rect,
+                            ui.id().with(("layer_row", def.id)),
+                            Sense::click(),
+                        );
+                        if row_resp.clicked() {
                             actions.emit(EditorEvent::SetActiveLayer(Some(def.id)));
                         }
-                        if card_resp.double_clicked() {
+                        if row_resp.double_clicked() {
                             actions.emit(EditorEvent::OpenDocument(DocKind::LayerDef(def.id)));
                         }
                     }
@@ -250,6 +267,13 @@ fn render_kind_icon(ui: &mut Ui, t: &Tokens, kind: LayerKind, dimmed: bool) {
         return;
     }
 
+    // Snap the painted rect to physical pixels. A selected card uses a 1.5px
+    // stroke instead of a hairline, which offsets its content by half a point;
+    // sampling the SVG texture at that fractional position with bilinear
+    // filtering is what makes the icon look blurry only when selected.
+    let ppp = ui.ctx().pixels_per_point();
+    let icon_rect = icon_rect.round_to_pixels(ppp);
+
     let mut color = layer_kind_color(kind);
     if dimmed {
         color = color.gamma_multiply(0.45);
@@ -258,7 +282,7 @@ fn render_kind_icon(ui: &mut Ui, t: &Tokens, kind: LayerKind, dimmed: bool) {
     let p = ui.painter();
     p.rect_filled(icon_rect, CornerRadius::ZERO, t.sunken);
 
-    let svg_rect = icon_rect.shrink(3.0);
+    let svg_rect = icon_rect.shrink(3.0).round_to_pixels(ppp);
     if let Ok(TexturePoll::Ready { texture }) =
         egui::Image::new(layer_kind_svg(kind)).load_for_size(ui.ctx(), svg_rect.size())
     {

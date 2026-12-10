@@ -1231,9 +1231,24 @@ impl ShellApp {
 
         let is_dirty = self.is_dirty();
 
-        if let Some((_, active_tab)) = self.dock_state.find_active_focused() {
-            self.session.active_document = Some(*active_tab);
-            self.session.active_level = if let DocKind::Level(lid) = *active_tab {
+        // Prefer the focused tab, then fall back to the main surface's active tab.
+        // Dock focus moves to side panels while the user works there; without the
+        // fallback the session lost its active level and layer panels could not
+        // target the level that is visibly open.
+        let active_tab = self
+            .dock_state
+            .find_active_focused()
+            .map(|(_, tab)| *tab)
+            .or_else(|| {
+                self.dock_state
+                    .main_surface_mut()
+                    .find_active()
+                    .map(|(_, tab)| *tab)
+            });
+
+        if let Some(active_tab) = active_tab {
+            self.session.active_document = Some(active_tab);
+            self.session.active_level = if let DocKind::Level(lid) = active_tab {
                 Some(lid)
             } else {
                 None

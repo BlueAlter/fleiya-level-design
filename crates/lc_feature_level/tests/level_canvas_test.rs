@@ -180,6 +180,55 @@ fn test_layer_render_loop_and_viewport_culling() {
 }
 
 #[test]
+fn test_invisible_layer_is_not_rendered() {
+    let (mut project, level_id, _) = create_test_project_with_level();
+    project.level_mut(level_id).expect("level exists").layers[0].visible = false;
+
+    let render_counter = Arc::new(AtomicUsize::new(0));
+    let handler = Box::new(MockLayerHandler {
+        kind: LayerKind::IntGrid,
+        render_count: render_counter.clone(),
+    });
+    let mut view = LevelDocumentView::new(level_id).with_handler(handler);
+
+    let ctx = egui::Context::default();
+    let undo_stack = UndoStack::new();
+    let session = SessionState::default();
+    let mut events = Vec::new();
+    let mut pending_commands = Vec::new();
+    let assets = NoopAssetService;
+
+    let mut render_frame = |project: &Project| {
+        let mut output = ctx.run_ui(Default::default(), |ui| {
+            let mut cx = EditorCtx::new(
+                project,
+                &undo_stack,
+                &session,
+                &mut events,
+                &mut pending_commands,
+                &assets,
+            );
+            view.ui(ui, &mut cx);
+        });
+        output.textures_delta.clear();
+    };
+
+    // Hidden layers are skipped entirely by the canvas render loop.
+    render_frame(&project);
+    assert_eq!(render_counter.load(Ordering::SeqCst), 0);
+
+    // Making the layer visible renders it on the next frame.
+    project.level_mut(level_id).expect("level exists").layers[0].visible = true;
+    render_frame(&project);
+    assert_eq!(render_counter.load(Ordering::SeqCst), 1);
+
+    // Hiding it again stops rendering.
+    project.level_mut(level_id).expect("level exists").layers[0].visible = false;
+    render_frame(&project);
+    assert_eq!(render_counter.load(Ordering::SeqCst), 1);
+}
+
+#[test]
 fn test_floating_inspector_sections_and_fallback() {
     let (project, level_id, _) = create_test_project_with_level();
     let inspector_counter = Arc::new(AtomicUsize::new(0));
