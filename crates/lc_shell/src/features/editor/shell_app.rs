@@ -1037,19 +1037,17 @@ impl ShellApp {
                 crate::features::editor::menu::render_menu_bar(self, ui);
             });
 
-        // 2. Bottom status bar (in Editor mode, spans full window width beneath the rail)
-        if self.active_mode == crate::features::editor::app_mode::AppMode::Editor {
-            Panel::bottom("status_bar")
-                .exact_size(theme::STATUS_H)
-                .frame(
-                    egui::Frame::new()
-                        .fill(tokens.bg)
-                        .inner_margin(egui::Margin::ZERO),
-                )
-                .show(ui, |ui| {
-                    crate::features::editor::status_bar::render_status_bar(self, ui);
-                });
-        }
+        // 2. Bottom status bar: app-wide chrome, shown in every workspace.
+        Panel::bottom("status_bar")
+            .exact_size(theme::STATUS_H)
+            .frame(
+                egui::Frame::new()
+                    .fill(tokens.bg)
+                    .inner_margin(egui::Margin::ZERO),
+            )
+            .show(ui, |ui| {
+                crate::features::editor::status_bar::render_status_bar(self, ui);
+            });
 
         // 2b. Vertical left workspace rail (Editor, Layers, Entities, Tilesets, Enums)
         Panel::left("workspace_rail")

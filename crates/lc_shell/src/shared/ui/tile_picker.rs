@@ -361,16 +361,16 @@ impl TilePicker {
         }
 
         let mut event = TilePickerEvent::None;
-        let padding = super::modal::DIALOG_CONTENT_PADDING;
-        let content_w = (popup_w - 2.0 * padding).max(200.0);
-        let content_h = (popup_h - 2.0 * padding).max(200.0);
-        let content_rect = Rect::from_min_size(
-            popup_min + vec2(padding, padding),
-            vec2(content_w, content_h),
-        );
+        // Full-bleed content: only the theme outline separates the atlas from the
+        // canvas behind it, so the page fills the whole dialog.
+        let border = 1.0;
+        let content_w = (popup_w - 2.0 * border).max(200.0);
+        let content_h = (popup_h - 2.0 * border).max(200.0);
+        let content_rect =
+            Rect::from_min_size(popup_min + vec2(border, border), vec2(content_w, content_h));
 
-        // 4. Headerless dialog: the atlas page is the dialog, edged by a single
-        // frame so the tileset still reads as a floating window.
+        // 4. Headerless dialog: the atlas page is the dialog, edged by the theme
+        // outline so the tileset still reads as a floating window.
         egui::Area::new(Id::new("tile_picker_window"))
             .order(Order::Foreground)
             .fade_in(false)
@@ -378,9 +378,9 @@ impl TilePicker {
             .show(ctx, |ui| {
                 Frame::new()
                     .fill(t.panel)
-                    .stroke(Stroke::new(1.0, t.line_strong))
+                    .stroke(t.outline())
                     .corner_radius(CornerRadius::ZERO)
-                    .inner_margin(Margin::same(padding as i8))
+                    .inner_margin(Margin::ZERO)
                     .show(ui, |ui| {
                         ui.set_width(content_w);
                         ui.set_height(content_h);
