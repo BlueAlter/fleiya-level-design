@@ -7,8 +7,9 @@ use lc_canvas::widgets::meta_row;
 use lc_core::defs::LayerDef;
 use lc_core::layer::LayerKind;
 use lc_feature_layers::count_layer_def_usage;
+use lc_feature_layers::kind_icons::layer_kind_color;
 
-use super::left_panel::{layer_kind_color, layer_kind_label};
+use super::left_panel::layer_kind_label;
 use crate::features::editor::shell_app::ShellApp;
 use crate::shared::ui::section_container::SectionContainer;
 

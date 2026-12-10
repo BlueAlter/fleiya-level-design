@@ -7,10 +7,10 @@ use lc_core::defs::LayerDef;
 use lc_core::fields::FieldType;
 use lc_core::layer::LayerKind;
 use lc_core::marking::known_tags;
+use lc_feature_layers::kind_icons::layer_kind_color;
 use lc_feature_layers::UpdateLayerDefCommand;
 
 use super::attributes_card::attr_row;
-use super::left_panel::layer_kind_color;
 use super::state::LayerViewState;
 use crate::features::editor::shell_app::ShellApp;
 use crate::shared::ui::checkbox::styled_checkbox;

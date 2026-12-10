@@ -216,6 +216,10 @@ fn test_layers_panel_with_active_level_and_selection() {
     }
 
     assert_eq!(events, vec![EditorEvent::SetActiveLayer(Some(l2_id))]);
+    assert!(
+        pending_commands.is_empty(),
+        "rendering the layer list must not mutate layer definitions"
+    );
 
     // Update session state as shell does and verify readability via cx.active_layer()
     session.active_layer = Some(l2_id);

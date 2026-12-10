@@ -1,15 +1,12 @@
 //! Left sidebar list of layer definitions with search, tag grouping, drag-reorder, and context actions.
 
-use std::borrow::Cow;
-use std::sync::{Arc, OnceLock};
-
-use egui::load::Bytes;
-use egui::{vec2, Color32, CornerRadius, Image, ImageSource, RichText, Stroke, StrokeKind, Ui};
+use egui::{vec2, Color32, CornerRadius, Image, RichText, Stroke, StrokeKind, Ui};
 use lc_canvas::icons::Icon;
 use lc_canvas::theme::{self, Tokens};
 use lc_core::defs::{IntGridValueDef, LayerDef};
 use lc_core::id::LayerDefId;
 use lc_core::layer::LayerKind;
+use lc_feature_layers::kind_icons::{layer_kind_color, layer_kind_svg};
 use lc_feature_layers::{
     count_layer_def_usage, generate_unique_layer_name, AddLayerDefCommand, RemoveLayerDefCommand,
     ReorderLayerDefsCommand,
@@ -91,64 +88,6 @@ pub fn create_new_layer_def(app: &mut ShellApp) -> LayerDefId {
     create_layer_def_with_kind(app, kind)
 }
 
-fn normalize_layer_svg(raw: &str) -> Arc<[u8]> {
-    let normalized = raw
-        .replace("#000000", "#ffffff")
-        .replace("#000;", "#fff;")
-        .replace("#000}", "#fff}");
-    Arc::from(normalized.into_bytes().into_boxed_slice())
-}
-
-/// Returns the SVG asset icon for a [`LayerKind`] from `assets/Icons/`.
-pub(crate) fn layer_kind_svg(kind: LayerKind) -> ImageSource<'static> {
-    match kind {
-        LayerKind::IntGrid => {
-            static BYTES: OnceLock<Arc<[u8]>> = OnceLock::new();
-            let b = BYTES.get_or_init(|| {
-                normalize_layer_svg(include_str!("../../../../../assets/Icons/IntGrid.svg"))
-            });
-            ImageSource::Bytes {
-                uri: Cow::Borrowed("bytes://layers/IntGrid.svg"),
-                bytes: Bytes::Shared(Arc::clone(b)),
-            }
-        }
-        LayerKind::Tiles => {
-            static BYTES: OnceLock<Arc<[u8]>> = OnceLock::new();
-            let b = BYTES.get_or_init(|| {
-                normalize_layer_svg(include_str!(
-                    "../../../../../assets/Icons/Tilemap-Layers.svg"
-                ))
-            });
-            ImageSource::Bytes {
-                uri: Cow::Borrowed("bytes://layers/Tilemap-Layers.svg"),
-                bytes: Bytes::Shared(Arc::clone(b)),
-            }
-        }
-        LayerKind::Entities => {
-            static BYTES: OnceLock<Arc<[u8]>> = OnceLock::new();
-            let b = BYTES.get_or_init(|| {
-                normalize_layer_svg(include_str!("../../../../../assets/Icons/Entity.svg"))
-            });
-            ImageSource::Bytes {
-                uri: Cow::Borrowed("bytes://layers/Entity.svg"),
-                bytes: Bytes::Shared(Arc::clone(b)),
-            }
-        }
-        LayerKind::Auto => {
-            static BYTES: OnceLock<Arc<[u8]>> = OnceLock::new();
-            let b = BYTES.get_or_init(|| {
-                normalize_layer_svg(include_str!(
-                    "../../../../../assets/Icons/Auto-Rules-Layer.svg"
-                ))
-            });
-            ImageSource::Bytes {
-                uri: Cow::Borrowed("bytes://layers/Auto-Rules-Layer.svg"),
-                bytes: Bytes::Shared(Arc::clone(b)),
-            }
-        }
-    }
-}
-
 /// Returns the semantic icon for a [`LayerKind`].
 pub(crate) const fn layer_kind_icon(kind: LayerKind) -> Icon {
     match kind {
@@ -156,16 +95,6 @@ pub(crate) const fn layer_kind_icon(kind: LayerKind) -> Icon {
         LayerKind::Tiles => Icon::Tiles,
         LayerKind::Entities => Icon::Entity,
         LayerKind::Auto => Icon::AutoLayer,
-    }
-}
-
-/// Returns the semantic badge color for a [`LayerKind`].
-pub(crate) fn layer_kind_color(kind: LayerKind) -> Color32 {
-    match kind {
-        LayerKind::IntGrid => Color32::from_rgb(240, 160, 60),
-        LayerKind::Tiles => Color32::from_rgb(96, 165, 250),
-        LayerKind::Entities => Color32::from_rgb(148, 200, 120),
-        LayerKind::Auto => Color32::from_rgb(192, 132, 252),
     }
 }
 

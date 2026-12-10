@@ -1,20 +1,26 @@
-//! Dockable panel for managing layers in card view, matching the World and Asset card panel styling.
+//! Dockable panel listing the level's layers with the same visual items as the
+//! Layers workspace: kind icon and name only, plus a visibility toggle.
+//!
+//! Definition management (create, edit, reorder, delete) stays in the Layers
+//! workspace; this panel only selects layers and toggles their visibility.
 
+use egui::load::TexturePoll;
 use egui::{
-    Color32, CornerRadius, FontId, Frame, Margin, RichText, ScrollArea, Stroke, TextEdit, Ui,
+    vec2, Align, CornerRadius, FontId, Frame, Layout, Margin, Pos2, Rect, RichText, ScrollArea,
+    Sense, Stroke, StrokeKind, TextEdit, Ui,
 };
 use lc_canvas::icons::Icon;
 use lc_canvas::theme::{self, Tokens};
 use lc_canvas::widgets::hline;
 use lc_core::command::{Command, DocKind};
 use lc_core::defs::LayerDef;
-use lc_core::id::LayerDefId;
 use lc_core::layer::LayerKind;
 use lc_ui_api::context::EditorCtx;
 use lc_ui_api::events::EditorEvent;
 use lc_ui_api::view::{PanelId, PanelView};
 
-use crate::commands::{ReorderLayerDefsCommand, ToggleLayerVisibilityCommand};
+use crate::commands::ToggleLayerVisibilityCommand;
+use crate::kind_icons::{layer_kind_color, layer_kind_svg};
 
 /// Deferred actions emitted during UI traversal to prevent borrow conflicts with `cx.project()`.
 #[derive(Default)]
@@ -33,7 +39,7 @@ impl ActionQueue {
     }
 }
 
-/// Dockable panel view for inspecting, ordering, and selecting layers in a modern card panel layout.
+/// Dockable panel view for inspecting and selecting the layers of a level.
 #[derive(Default)]
 pub struct LayersPanel {
     search_query: String,
@@ -61,12 +67,17 @@ impl PanelView for LayersPanel {
     fn ui(&mut self, ui: &mut Ui, cx: &mut EditorCtx) {
         let t = Tokens::get(ui.ctx());
         let project = cx.project();
-        let level_opt = cx.active_level().and_then(|lid| project.level(lid));
+        // The active document is the reliable level source right after project load;
+        // `active_level` is normally set when a level tab is opened.
+        let active_level_id = cx.active_level().or_else(|| match cx.active_document() {
+            Some(DocKind::Level(id)) => Some(id),
+            _ => None,
+        });
+        let level_opt = active_level_id.and_then(|lid| project.level(lid));
         let active_layer_id = cx.active_layer();
         let mut actions = ActionQueue::default();
 
-        let active_world = cx
-            .active_level()
+        let active_world = active_level_id
             .and_then(|lid| project.level_and_world(lid))
             .map(|(w, _)| w);
 
@@ -82,9 +93,9 @@ impl PanelView for LayersPanel {
         let total_count = all_layer_defs.len();
         let has_project_layers = !project.defs.layers.is_empty();
 
-        // 1. Top Header: Icon + Title + Count
+        // Single header: icon + title + count.
         ui.horizontal(|ui| {
-            ui.label(RichText::new(Icon::Layer.glyph()).color(t.accent_ink));
+            ui.label(Icon::Layer.rich(ui.ctx(), 14.0, t.accent_ink));
             ui.label(
                 RichText::new("LAYERS")
                     .font(FontId::new(theme::HUD_SIZE, theme::mono_bold_for(ui.ctx())))
@@ -99,9 +110,9 @@ impl PanelView for LayersPanel {
 
         hline(ui);
 
-        // 2. Search input
+        // Search input.
         ui.horizontal(|ui| {
-            ui.label(RichText::new(Icon::Search.glyph()).color(t.faint));
+            ui.label(Icon::Search.rich(ui.ctx(), 12.0, t.faint));
             ui.add(
                 TextEdit::singleline(&mut self.search_query)
                     .hint_text("Search layers...")
@@ -111,29 +122,14 @@ impl PanelView for LayersPanel {
 
         ui.add_space(4.0);
 
-        // Section header
         let query = self.search_query.trim().to_lowercase();
         let filtered_layers: Vec<LayerDef> = all_layer_defs
             .into_iter()
-            .filter(|def| {
-                if query.is_empty() {
-                    true
-                } else {
-                    def.name.to_lowercase().contains(&query)
-                }
-            })
+            .filter(|def| query.is_empty() || def.name.to_lowercase().contains(&query))
             .collect();
 
-        ui.label(
-            RichText::new(format!("LAYERS IN PROJECT ({})", filtered_layers.len()))
-                .font(FontId::new(10.0, theme::mono_for(ui.ctx())))
-                .color(t.faint),
-        );
-        ui.add_space(4.0);
-
-        // 3. Card list
         ScrollArea::vertical()
-            .max_height(ui.available_height() - 36.0)
+            .auto_shrink([false, false])
             .show(ui, |ui| {
                 if filtered_layers.is_empty() {
                     ui.vertical_centered(|ui| {
@@ -152,163 +148,92 @@ impl PanelView for LayersPanel {
                             ui.label(RichText::new("No layers match the search.").color(t.muted));
                         }
                     });
-                } else {
-                    for (idx, def) in filtered_layers.iter().enumerate() {
-                        let is_selected = active_layer_id == Some(def.id);
+                    return;
+                }
 
-                        let card_frame = Frame::new()
-                            .fill(if is_selected { t.sunken } else { t.panel })
-                            .stroke(if is_selected {
-                                Stroke::new(1.0, t.accent)
-                            } else {
-                                t.hairline()
-                            })
-                            .corner_radius(CornerRadius::same(4))
-                            .inner_margin(Margin::symmetric(8, 6));
+                for def in &filtered_layers {
+                    let is_selected = active_layer_id == Some(def.id);
+                    let is_visible = level_opt
+                        .and_then(|lvl| lvl.layers.iter().find(|l| l.def_id == def.id))
+                        .map(|l| l.visible)
+                        .unwrap_or(true);
 
-                        let card_resp = card_frame
-                            .show(ui, |ui| {
-                                ui.horizontal(|ui| {
-                                    // Visibility toggle if level active
-                                    if let Some(lvl) = level_opt {
-                                        let is_visible = lvl
-                                            .layers
-                                            .iter()
-                                            .find(|l| l.def_id == def.id)
-                                            .map(|l| l.visible)
-                                            .unwrap_or(true);
-                                        let vis_btn = ui
-                                            .small_button(if is_visible { "👁" } else { "—" })
-                                            .on_hover_text(if is_visible {
-                                                "Hide layer"
-                                            } else {
-                                                "Show layer"
-                                            });
-                                        if vis_btn.clicked() {
-                                            actions.exec(ToggleLayerVisibilityCommand::new(
-                                                lvl.id, def.id,
-                                            ));
-                                        }
-                                    }
+                    let card_frame = Frame::new()
+                        .fill(if is_selected { t.sunken } else { t.panel })
+                        .stroke(if is_selected {
+                            Stroke::new(1.5, t.accent)
+                        } else {
+                            t.hairline()
+                        })
+                        .corner_radius(CornerRadius::same(4))
+                        .inner_margin(Margin::symmetric(10, 6));
 
-                                    // Layer kind icon
-                                    let (icon_glyph, badge_text, badge_color) = match def.kind {
-                                        LayerKind::Tiles => (
-                                            Icon::Tiles.glyph(),
-                                            format!(
-                                                "Tiles {}x{}",
-                                                def.grid_size.x, def.grid_size.y
-                                            ),
-                                            t.accent,
-                                        ),
-                                        LayerKind::IntGrid => (
-                                            Icon::IntGrid.glyph(),
-                                            "IntGrid".to_string(),
-                                            Color32::from_rgb(100, 180, 240),
-                                        ),
-                                        LayerKind::Entities => (
-                                            Icon::Entity.glyph(),
-                                            "Entities".to_string(),
-                                            Color32::from_rgb(240, 160, 80),
-                                        ),
-                                        LayerKind::Auto => (
-                                            Icon::AutoLayer.glyph(),
-                                            "Auto".to_string(),
-                                            Color32::from_rgb(180, 120, 240),
-                                        ),
+                    let mut toggle_visibility = false;
+                    let card_resp = card_frame
+                        .show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                render_kind_icon(ui, &t, def.kind, !is_visible);
+
+                                let text_color = if !is_visible {
+                                    t.faint
+                                } else if is_selected {
+                                    t.ink_strong
+                                } else {
+                                    t.ink
+                                };
+                                ui.add(
+                                    egui::Label::new(
+                                        RichText::new(&def.name).strong().color(text_color),
+                                    )
+                                    .truncate()
+                                    .selectable(false),
+                                );
+
+                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                    let (icon, tooltip, color) = if is_visible {
+                                        (Icon::Eye, "Hide layer", t.muted)
+                                    } else {
+                                        (Icon::EyeOff, "Show layer", t.faint)
                                     };
-
-                                    ui.label(RichText::new(icon_glyph).color(t.accent_ink));
-
-                                    // Layer name
-                                    ui.label(
-                                        RichText::new(&def.name).strong().color(if is_selected {
-                                            t.ink_strong
-                                        } else {
-                                            t.ink
-                                        }),
-                                    );
-
-                                    // Right pill badge and more action
-                                    ui.with_layout(
-                                        egui::Layout::right_to_left(egui::Align::Center),
-                                        |ui| {
-                                            ui.label(RichText::new("⋮").color(t.muted));
-
-                                            Frame::new()
-                                                .fill(theme::tint(badge_color, 0.12))
-                                                .stroke(Stroke::new(1.0, badge_color))
-                                                .corner_radius(CornerRadius::same(3))
-                                                .inner_margin(Margin::symmetric(6, 2))
-                                                .show(ui, |ui| {
-                                                    ui.label(
-                                                        RichText::new(badge_text)
-                                                            .size(10.5)
-                                                            .color(badge_color),
-                                                    );
-                                                });
-                                        },
-                                    );
+                                    let button =
+                                        egui::Button::new(icon.rich(ui.ctx(), 14.0, color))
+                                            .frame(false);
+                                    let can_toggle = level_opt.is_some();
+                                    let resp = ui.add_enabled(can_toggle, button);
+                                    let resp = if can_toggle {
+                                        resp.on_hover_text(tooltip)
+                                    } else {
+                                        resp.on_disabled_hover_text(
+                                            "Open a level to toggle visibility",
+                                        )
+                                    };
+                                    if resp.clicked() {
+                                        toggle_visibility = true;
+                                    }
                                 });
-                            })
-                            .response
-                            .interact(egui::Sense::click());
+                            });
+                        })
+                        .response;
 
+                    if toggle_visibility {
+                        if let Some(lvl) = level_opt {
+                            actions.exec(ToggleLayerVisibilityCommand::new(lvl.id, def.id));
+                        }
+                    } else {
+                        let card_resp = card_resp.interact(Sense::click());
                         if card_resp.clicked() {
                             actions.emit(EditorEvent::SetActiveLayer(Some(def.id)));
                         }
                         if card_resp.double_clicked() {
                             actions.emit(EditorEvent::OpenDocument(DocKind::LayerDef(def.id)));
                         }
-
-                        // Context menu
-                        card_resp.context_menu(|ui| {
-                            if ui.button("Select Layer").clicked() {
-                                actions.emit(EditorEvent::SetActiveLayer(Some(def.id)));
-                                ui.close();
-                            }
-                            if ui.button("Edit Definition").clicked() {
-                                actions.emit(EditorEvent::OpenDocument(DocKind::LayerDef(def.id)));
-                                ui.close();
-                            }
-                            if let Some(lvl) = level_opt {
-                                if ui.button("Toggle Visibility").clicked() {
-                                    actions.exec(ToggleLayerVisibilityCommand::new(lvl.id, def.id));
-                                    ui.close();
-                                }
-                                if idx > 0 && ui.button("Move Layer Up").clicked() {
-                                    let mut new_order: Vec<LayerDefId> =
-                                        lvl.layers.iter().map(|l| l.def_id).collect();
-                                    if let Some(pos) = new_order.iter().position(|&id| id == def.id)
-                                    {
-                                        if pos + 1 < new_order.len() {
-                                            new_order.swap(pos, pos + 1);
-                                            actions.exec(ReorderLayerDefsCommand::new(new_order));
-                                        }
-                                    }
-                                    ui.close();
-                                }
-                                if ui.button("Move Layer Down").clicked() {
-                                    let mut new_order: Vec<LayerDefId> =
-                                        lvl.layers.iter().map(|l| l.def_id).collect();
-                                    if let Some(pos) = new_order.iter().position(|&id| id == def.id)
-                                    {
-                                        if pos > 0 {
-                                            new_order.swap(pos, pos - 1);
-                                            actions.exec(ReorderLayerDefsCommand::new(new_order));
-                                        }
-                                    }
-                                    ui.close();
-                                }
-                            }
-                        });
-
-                        ui.add_space(4.0);
                     }
+
+                    ui.add_space(5.0);
                 }
             });
 
-        // 4. Apply deferred actions
+        // Apply deferred actions.
         for event in actions.events {
             cx.emit(event);
         }
@@ -316,4 +241,39 @@ impl PanelView for LayersPanel {
             cx.exec_boxed(cmd);
         }
     }
+}
+
+/// Paints the same 22x22 SVG kind icon used by the Layers workspace list.
+fn render_kind_icon(ui: &mut Ui, t: &Tokens, kind: LayerKind, dimmed: bool) {
+    let (icon_rect, _) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::hover());
+    if !ui.is_rect_visible(icon_rect) {
+        return;
+    }
+
+    let mut color = layer_kind_color(kind);
+    if dimmed {
+        color = color.gamma_multiply(0.45);
+    }
+
+    let p = ui.painter();
+    p.rect_filled(icon_rect, CornerRadius::ZERO, t.sunken);
+
+    let svg_rect = icon_rect.shrink(3.0);
+    if let Ok(TexturePoll::Ready { texture }) =
+        egui::Image::new(layer_kind_svg(kind)).load_for_size(ui.ctx(), svg_rect.size())
+    {
+        p.image(
+            texture.id,
+            svg_rect,
+            Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+            color,
+        );
+    }
+
+    p.rect_stroke(
+        icon_rect,
+        CornerRadius::ZERO,
+        Stroke::new(1.0, color),
+        StrokeKind::Inside,
+    );
 }
