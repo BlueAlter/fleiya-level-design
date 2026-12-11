@@ -18,7 +18,7 @@ use lc_ui_api::inspector::InspectorSection;
 use lc_ui_api::registry::Registry;
 use lc_ui_api::selection::Selection;
 use lc_ui_api::session::SessionState;
-use lc_ui_api::view::DocumentView;
+use lc_ui_api::view::{CanvasViewCommand, DocumentView};
 
 struct MockLayerHandler {
     kind: LayerKind,
@@ -102,6 +102,34 @@ fn test_level_document_view_metadata_and_validity() {
     // Remove the level: view should become invalid
     project.worlds[0].levels.clear();
     assert!(!view.is_valid(&project));
+}
+
+#[test]
+fn test_top_toolbar_canvas_commands_drive_the_level_view() {
+    let (project, level_id, _) = create_test_project_with_level();
+    let mut view = LevelDocumentView::new(level_id);
+    view.state_mut().viewport.screen_rect =
+        Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 600.0));
+
+    let before = view.canvas_view().expect("level exposes canvas controls");
+    assert!(before.grid_visible);
+    assert!(before.grid_snap);
+
+    assert!(view.handle_canvas_command(CanvasViewCommand::ZoomIn, &project));
+    let zoomed = view.canvas_view().unwrap();
+    assert!(zoomed.zoom > before.zoom);
+
+    assert!(view.handle_canvas_command(CanvasViewCommand::ZoomOut, &project));
+    let restored = view.canvas_view().unwrap();
+    assert!((restored.zoom - before.zoom).abs() < 0.001);
+
+    assert!(view.handle_canvas_command(CanvasViewCommand::ToggleGrid, &project));
+    assert!(!view.canvas_view().unwrap().grid_visible);
+    assert!(view.handle_canvas_command(CanvasViewCommand::ToggleSnap, &project));
+    assert!(!view.canvas_view().unwrap().grid_snap);
+
+    assert!(view.handle_canvas_command(CanvasViewCommand::Fit, &project));
+    assert!(view.state().initialized);
 }
 
 #[test]

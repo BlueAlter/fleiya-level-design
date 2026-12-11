@@ -12,7 +12,6 @@ use lc_ui_api::session::TileSelection;
 use lc_ui_api::view::{PanelId, PanelView};
 
 use lc_canvas::grid::draw_checkerboard;
-use lc_canvas::icons::Icon;
 use lc_canvas::theme::Tokens;
 use lc_canvas::widgets::hud;
 
@@ -42,6 +41,20 @@ impl TilePalettePanel {
             drag_start: None,
             drag_current: None,
         }
+    }
+
+    /// Selects the tileset shown in the palette, e.g. when the editor layer changes.
+    pub fn set_active_tileset(&mut self, id: Option<TilesetDefId>) {
+        if self.active_tileset_id != id {
+            self.active_tileset_id = id;
+            self.drag_start = None;
+            self.drag_current = None;
+        }
+    }
+
+    /// Returns the tileset currently shown in the palette.
+    pub fn active_tileset_id(&self) -> Option<TilesetDefId> {
+        self.active_tileset_id
     }
 
     /// Resolves the currently active tileset definition, falling back to selection or first in project.
@@ -91,14 +104,23 @@ impl PanelView for TilePalettePanel {
 
         let tileset_def = self.resolve_active_tileset(cx.project(), cx).cloned();
 
-        // 1. Top toolbar
+        // 1. Tileset selector header. Keep every control inside the dock width:
+        // long tileset names are truncated by the combo box instead of forcing
+        // the whole panel to grow.
         Frame::new()
             .fill(t.sunken)
             .inner_margin(Margin::symmetric(8, 4))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
+                    let has_selection = cx.tile_selection().is_some();
+                    let clear_w = if has_selection { 42.0 } else { 0.0 };
+                    let zoom_w = 38.0;
+                    let combo_w =
+                        (ui.available_width() - clear_w - zoom_w - 12.0).clamp(64.0, 170.0);
+
                     if let Some(ref def) = tileset_def {
                         ComboBox::from_id_salt("palette_tileset_selector")
+                            .width(combo_w)
                             .selected_text(&def.name)
                             .show_ui(ui, |ui| {
                                 for t_def in &cx.project().defs.tilesets {
@@ -110,68 +132,20 @@ impl PanelView for TilePalettePanel {
                             });
                     }
 
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if cx.tile_selection().is_some() && ui.button("Clear").clicked() {
-                            cx.emit(EditorEvent::SetTileSelection(None));
-                        }
-
-                        if ui.button("4x").clicked() {
-                            self.zoom = 4.0;
-                        }
-                        if ui.button("2x").clicked() {
-                            self.zoom = 2.0;
-                        }
-                        if ui.button("1x").clicked() {
-                            self.zoom = 1.0;
-                        }
-                    });
-                });
-            });
-
-        // 1b. Canvas Tools toolbar (borderless icons)
-        Frame::new()
-            .fill(t.panel)
-            .inner_margin(Margin::symmetric(8, 3))
-            .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    let active_tool = cx.active_tool_name().to_string();
-
-                    let tools = [
-                        (Icon::Brush, "Paint", "Paint / Stamp Tiles (B)"),
-                        (Icon::Eraser, "Erase", "Erase Tiles (E)"),
-                        (Icon::Rectangle, "Rectangle", "Rectangle Fill (R)"),
-                        (Icon::Bucket, "Fill", "Flood Fill (F)"),
-                        (Icon::Picker, "Eyedropper", "Pick Tile from Canvas (I)"),
-                        (
-                            Icon::Cursor,
-                            "Select",
-                            "Select a canvas region for copy/paste",
-                        ),
-                    ];
-
-                    for (icon, tool_name, tooltip) in tools {
-                        let is_active = active_tool == tool_name;
-                        let icon_color = if is_active { t.accent_ink } else { t.muted };
-                        let bg_color = if is_active {
-                            lc_canvas::theme::tint(t.accent, 0.15)
-                        } else {
-                            Color32::TRANSPARENT
+                    if ui
+                        .button(format!("{:.0}x", self.zoom))
+                        .on_hover_text("Cycle palette zoom (1x / 2x / 4x)")
+                        .clicked()
+                    {
+                        self.zoom = match self.zoom as u32 {
+                            1 => 2.0,
+                            2 => 4.0,
+                            _ => 1.0,
                         };
+                    }
 
-                        let resp = Frame::new()
-                            .fill(bg_color)
-                            .stroke(Stroke::NONE)
-                            .corner_radius(CornerRadius::ZERO)
-                            .inner_margin(Margin::symmetric(8, 4))
-                            .show(ui, |ui| {
-                                ui.label(RichText::new(icon.glyph()).size(14.0).color(icon_color));
-                            })
-                            .response
-                            .interact(Sense::click());
-
-                        if resp.on_hover_text(tooltip).clicked() {
-                            cx.emit(EditorEvent::SetActiveTool(tool_name.to_string()));
-                        }
+                    if has_selection && ui.small_button("Clear").clicked() {
+                        cx.emit(EditorEvent::SetTileSelection(None));
                     }
                 });
             });

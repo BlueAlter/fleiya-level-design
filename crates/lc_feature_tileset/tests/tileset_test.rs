@@ -154,6 +154,37 @@ fn test_tileset_document_view_ui_rendering() {
 }
 
 #[test]
+fn test_tile_palette_follows_the_active_layer_tileset() {
+    let (project, tileset_id) = create_test_project_with_tileset();
+    let mut panel = TilePalettePanel::new();
+    panel.set_active_tileset(Some(tileset_id));
+    assert_eq!(panel.active_tileset_id(), Some(tileset_id));
+
+    // Rendering keeps the selected tileset when the project still has it.
+    let undo = UndoStack::new();
+    let session = SessionState::default();
+    let mut events = Vec::new();
+    let mut pending_commands = Vec::new();
+    let assets = MockTextureService { size: [64, 64] };
+    let ctx = egui::Context::default();
+    {
+        let mut cx = EditorCtx::new(
+            &project,
+            &undo,
+            &session,
+            &mut events,
+            &mut pending_commands,
+            &assets,
+        );
+        let mut output = ctx.run_ui(Default::default(), |ui| {
+            panel.ui(ui, &mut cx);
+        });
+        output.textures_delta.clear();
+    }
+    assert_eq!(panel.active_tileset_id(), Some(tileset_id));
+}
+
+#[test]
 fn test_tile_palette_panel_empty_state() {
     let mut panel = TilePalettePanel::new();
     assert_eq!(panel.id().as_str(), TilePalettePanel::PANEL_ID);

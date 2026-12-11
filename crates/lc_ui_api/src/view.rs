@@ -42,6 +42,32 @@ impl From<String> for PanelId {
     }
 }
 
+/// Snapshot of a document's canvas view controls, shown by the editor top toolbar.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CanvasViewInfo {
+    /// Current zoom factor (`1.0` = 100%).
+    pub zoom: f32,
+    /// Whether the visual grid is displayed.
+    pub grid_visible: bool,
+    /// Whether canvas tools snap to the grid.
+    pub grid_snap: bool,
+}
+
+/// Command emitted by the editor top toolbar and applied to a document canvas.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CanvasViewCommand {
+    /// Zoom in around the canvas centre.
+    ZoomIn,
+    /// Zoom out around the canvas centre.
+    ZoomOut,
+    /// Fit the active level inside the canvas.
+    Fit,
+    /// Toggle the visual grid.
+    ToggleGrid,
+    /// Toggle grid snapping.
+    ToggleSnap,
+}
+
 /// A document tab hosted in the central editor dock area.
 pub trait DocumentView: Send {
     /// Formatted tab title shown in the document header.
@@ -57,6 +83,16 @@ pub trait DocumentView: Send {
 
     /// Returns the corresponding target document kind.
     fn doc_kind(&self) -> DocKind;
+
+    /// Returns the canvas view controls when this document owns a level canvas.
+    fn canvas_view(&self) -> Option<CanvasViewInfo> {
+        None
+    }
+
+    /// Applies a top-toolbar canvas command. Returns `true` when handled.
+    fn handle_canvas_command(&mut self, _command: CanvasViewCommand, _p: &Project) -> bool {
+        false
+    }
 }
 
 /// Workspace scope restricting where a dockable panel may be dragged and docked.

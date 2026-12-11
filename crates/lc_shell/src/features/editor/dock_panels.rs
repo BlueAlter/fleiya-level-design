@@ -316,6 +316,11 @@ fn render_panel_body(app: &mut ShellApp, ui: &mut Ui, id: &PanelId) {
     egui::Frame::new()
         .inner_margin(egui::Margin::symmetric(theme::PANEL_PAD, 8))
         .show(ui, |ui| {
+            // Pin the body to the dock's current width. Without this a
+            // horizontally laid-out toolbar or a long label can report a
+            // larger minimum width, which makes the resizable side panel
+            // grow by itself every frame it is shown.
+            ui.set_width(ui.available_width());
             if let Some(panel) = app.registry.find_panel_mut(&target_id) {
                 let mut cx = EditorCtx::new(
                     &app.project,

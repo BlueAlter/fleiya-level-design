@@ -7,7 +7,7 @@ use lc_core::project::Project;
 use lc_ui_api::canvas::{CanvasTool, LayerHandler};
 use lc_ui_api::context::EditorCtx;
 use lc_ui_api::inspector::InspectorSection;
-use lc_ui_api::view::DocumentView;
+use lc_ui_api::view::{CanvasViewCommand, CanvasViewInfo, DocumentView};
 
 use crate::canvas::{render_level_canvas, LevelCanvasState};
 
@@ -98,6 +98,35 @@ impl DocumentView for LevelDocumentView {
 
     fn doc_kind(&self) -> DocKind {
         DocKind::Level(self.level_id)
+    }
+
+    fn canvas_view(&self) -> Option<CanvasViewInfo> {
+        Some(CanvasViewInfo {
+            zoom: self.state.viewport.zoom,
+            grid_visible: self.state.grid_visible,
+            grid_snap: self.state.grid_snap,
+        })
+    }
+
+    fn handle_canvas_command(&mut self, command: CanvasViewCommand, p: &Project) -> bool {
+        let canvas_rect = self.state.viewport.screen_rect;
+        let pivot = canvas_rect.center();
+        match command {
+            CanvasViewCommand::ZoomIn => self.state.viewport.zoom_at(1.25, pivot),
+            CanvasViewCommand::ZoomOut => self.state.viewport.zoom_at(1.0 / 1.25, pivot),
+            CanvasViewCommand::Fit => {
+                if let Some(level) = p.level(self.level_id) {
+                    self.state.fit_to_level(level, canvas_rect);
+                }
+            }
+            CanvasViewCommand::ToggleGrid => {
+                self.state.grid_visible = !self.state.grid_visible;
+            }
+            CanvasViewCommand::ToggleSnap => {
+                self.state.grid_snap = !self.state.grid_snap;
+            }
+        }
+        true
     }
 
     fn ui(&mut self, ui: &mut Ui, cx: &mut EditorCtx) {

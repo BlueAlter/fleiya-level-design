@@ -1147,6 +1147,7 @@ impl ShellApp {
                             .inner_margin(egui::Margin::ZERO),
                     )
                     .show(ui, |ui| {
+                        crate::features::editor::toolbar::render_editor_toolbar(self, ui);
                         self.render_central_documents(ui);
                     });
 
@@ -1219,6 +1220,23 @@ impl ShellApp {
         }
     }
 
+    /// Resolves the document tab that owns the central editing surface.
+    ///
+    /// Focused tabs win; when focus sits on a side dock the main surface's
+    /// active tab is used so the top toolbar and layer panels still target the
+    /// visibly open level.
+    pub fn resolve_active_document(&mut self) -> Option<DocKind> {
+        self.dock_state
+            .find_active_focused()
+            .map(|(_, tab)| *tab)
+            .or_else(|| {
+                self.dock_state
+                    .main_surface_mut()
+                    .find_active()
+                    .map(|(_, tab)| *tab)
+            })
+    }
+
     fn render_central_documents(&mut self, ui: &mut Ui) {
         self.last_central_rect = Some(ui.max_rect());
 
@@ -1230,21 +1248,7 @@ impl ShellApp {
         }
 
         let is_dirty = self.is_dirty();
-
-        // Prefer the focused tab, then fall back to the main surface's active tab.
-        // Dock focus moves to side panels while the user works there; without the
-        // fallback the session lost its active level and layer panels could not
-        // target the level that is visibly open.
-        let active_tab = self
-            .dock_state
-            .find_active_focused()
-            .map(|(_, tab)| *tab)
-            .or_else(|| {
-                self.dock_state
-                    .main_surface_mut()
-                    .find_active()
-                    .map(|(_, tab)| *tab)
-            });
+        let active_tab = self.resolve_active_document();
 
         if let Some(active_tab) = active_tab {
             self.session.active_document = Some(active_tab);

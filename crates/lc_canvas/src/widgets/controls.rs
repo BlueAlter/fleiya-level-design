@@ -1,8 +1,12 @@
 //! Interactive editor controls.
 
-use egui::{vec2, Color32, CornerRadius, FontId, Response, Sense, Stroke, StrokeKind, Ui};
+use egui::{
+    vec2, Color32, CornerRadius, CursorIcon, FontId, Rect, Response, Sense, Stroke, StrokeKind,
+    TextureId, Ui,
+};
 
 use super::primitives::{caps, paint_centred};
+use crate::grid::draw_checkerboard;
 use crate::icons::{self, Icon};
 use crate::theme::{self, Tokens};
 
@@ -282,6 +286,49 @@ pub fn toggle_chip(ui: &mut Ui, text: &str, active: bool, accent: Color32) -> Re
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
+/// A square 1:1 card showing a tile icon or a flat colour fallback.
+///
+/// Layer-aware panels use this to present IntGrid values and entity
+/// definitions as icon cards instead of vertical list rows.
+pub fn tile_icon_card(
+    ui: &mut Ui,
+    size: f32,
+    label: &str,
+    texture: Option<(TextureId, Rect)>,
+    fallback: Color32,
+    active: bool,
+) -> Response {
+    let t = Tokens::get(ui.ctx());
+    let (rect, resp) = ui.allocate_exact_size(vec2(size, size), Sense::click());
+    let hovered = resp.hovered();
+
+    if ui.is_rect_visible(rect) {
+        let painter = ui.painter().with_clip_rect(rect);
+        let inner = rect.shrink(1.0);
+        painter.rect_filled(rect, CornerRadius::ZERO, t.panel);
+
+        if let Some((texture_id, uv)) = texture {
+            draw_checkerboard(&painter, inner, 8.0, &t);
+            painter.image(texture_id, inner, uv, Color32::WHITE);
+        } else {
+            painter.rect_filled(inner, CornerRadius::ZERO, fallback);
+        }
+
+        let stroke = if active {
+            Stroke::new(2.0, t.accent)
+        } else if hovered {
+            Stroke::new(1.0, t.ink_strong)
+        } else {
+            Stroke::new(1.0, t.line)
+        };
+        painter.rect_stroke(rect, CornerRadius::ZERO, stroke, StrokeKind::Inside);
+    }
+
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
+    resp.on_hover_text(label)
+        .on_hover_cursor(CursorIcon::PointingHand)
+}
+
 /// A thin progress bar.
 pub fn progress(ui: &mut Ui, fraction: f32) {
     let t = Tokens::get(ui.ctx());
@@ -293,4 +340,43 @@ pub fn progress(ui: &mut Ui, fraction: f32) {
         vec2(rect.width() * fraction.clamp(0.0, 1.0), rect.height()),
     );
     ui.painter().rect_filled(fill, CornerRadius::ZERO, t.accent);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::{vec2, Context, Pos2, RawInput, Rect};
+
+    #[test]
+    fn tile_icon_card_is_a_square_button() {
+        let ctx = Context::default();
+        crate::theme::install_fonts(&ctx);
+        crate::theme::apply(&ctx, crate::theme::ThemeChoice::Dark);
+
+        let mut card_size = None;
+        let mut output = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(400.0, 300.0))),
+                ..Default::default()
+            },
+            |ui| {
+                let response = tile_icon_card(
+                    ui,
+                    32.0,
+                    "Solid",
+                    None,
+                    Color32::from_rgb(200, 80, 60),
+                    false,
+                );
+                card_size = Some(response.rect.size());
+            },
+        );
+        output.textures_delta.clear();
+
+        assert_eq!(card_size, Some(vec2(32.0, 32.0)));
+        assert!(
+            !output.shapes.is_empty(),
+            "the card should paint a background and border"
+        );
+    }
 }
