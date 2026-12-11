@@ -5,7 +5,8 @@
 //! and Tileset-specific Enum, Color, Point, and Tile pickers.
 
 use egui::{
-    vec2, Color32, CornerRadius, CursorIcon, Frame, Margin, RichText, Sense, Stroke, TextEdit, Ui,
+    vec2, Button, Color32, CornerRadius, CursorIcon, Frame, Margin, RichText, Sense, Stroke,
+    TextEdit, Ui,
 };
 use lc_canvas::icons::Icon;
 use lc_canvas::theme::Tokens;
@@ -162,7 +163,35 @@ pub fn render_custom_data_card(
                     let mut elems = split_array_values(&entry.value);
                     let mut remove_elem: Option<usize> = None;
 
+                    // Collapsible like the Auto-Tile rule group cards: the header
+                    // row stays visible while the element list toggles.
+                    let open_id = ui.make_persistent_id(("ts_cd_arr_open", idx, &entry.key));
+                    let mut open = ui
+                        .ctx()
+                        .data_mut(|d| d.get_temp::<bool>(open_id).unwrap_or(true));
+
                     ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 4.0;
+                        let chevron = if open {
+                            Icon::ChevronDown
+                        } else {
+                            Icon::ChevronRight
+                        };
+                        if ui
+                            .add(
+                                Button::new(chevron.rich(ui.ctx(), 11.0, t.ink_strong))
+                                    .frame(false)
+                                    .min_size(vec2(18.0, CONTROL_H)),
+                            )
+                            .on_hover_text(if open {
+                                "Collapse array"
+                            } else {
+                                "Expand array"
+                            })
+                            .clicked()
+                        {
+                            open = !open;
+                        }
                         ui.label(
                             RichText::new(format!(
                                 "Array ({}) • {} item(s)",
@@ -176,11 +205,13 @@ pub fn render_custom_data_card(
                             if button(ui, "+ Add", ButtonKind::Primary, true).clicked() {
                                 elems.push(default_value_for_type(inner));
                                 changed = true;
+                                open = true;
                             }
                         });
                     });
+                    ui.ctx().data_mut(|d| d.insert_temp(open_id, open));
 
-                    if !elems.is_empty() {
+                    if open && !elems.is_empty() {
                         let arr_drag_id = egui::Id::new(("ts_cd_arr_drag", idx, &entry.key));
                         let mut arr_drag = ui.ctx().data_mut(|d| {
                             d.get_temp::<DragListState>(arr_drag_id).unwrap_or_default()

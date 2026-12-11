@@ -4,7 +4,6 @@ use egui::{RichText, Ui};
 use egui_dock::DockState;
 use lc_canvas::icons::Icon;
 use lc_canvas::theme::{self};
-use lc_canvas::widgets::{hud, status_dot};
 use lc_core::project::Project;
 use lc_io::ShortcutAction;
 use lc_ui_api::events::EditorEvent;
@@ -13,10 +12,6 @@ use crate::features::editor::app_mode::AppMode;
 use crate::features::editor::shell_app::ShellApp;
 use crate::features::settings::shortcuts::{actions_in_dispatch_order, to_egui_shortcut};
 use crate::shared::ui::icon_button::{icon_button, IconButtonStyle};
-
-/// The clean "SAVED" chip is intentionally hidden from the top bar; the
-/// unsaved warning still appears when the project has pending edits.
-const SHOW_SAVED_CHIP: bool = false;
 
 /// Handles top-level menu bar rendering.
 pub fn render_menu_bar(app: &mut ShellApp, ui: &mut Ui) {
@@ -183,16 +178,6 @@ pub fn render_menu_bar(app: &mut ShellApp, ui: &mut Ui) {
                     if min_resp.clicked() {
                         ui.ctx()
                             .send_viewport_cmd(egui::ViewportCommand::Minimized(true));
-                    }
-
-                    ui.add_space(8.0);
-
-                    if app.is_dirty() {
-                        hud(ui, "UNSAVED", t.warn);
-                        ui.add_space(4.0);
-                        status_dot(ui, t.warn);
-                    } else if SHOW_SAVED_CHIP {
-                        hud(ui, "SAVED", t.faint);
                     }
                 });
             });

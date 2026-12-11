@@ -299,50 +299,55 @@ pub fn render_entity_live_preview(
         pos2(rect.max.x - controls_w - 4.0, rect.min.y + 4.0),
         vec2(controls_w, controls_h),
     );
-    let mut ctrl_ui = ui.new_child(egui::UiBuilder::new().max_rect(controls_rect));
-    ctrl_ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 2.0;
-        ui.spacing_mut().button_padding = vec2(4.0, 2.0);
-        if ui
-            .add_sized(
-                [20.0, controls_h],
-                egui::Button::new(egui::RichText::new("-").size(11.0).color(t.ink_strong))
-                    .corner_radius(CornerRadius::ZERO),
-            )
-            .on_hover_text("Zoom Out")
-            .clicked()
-        {
-            zoom = (zoom / 1.25).clamp(0.25, 6.0);
-        }
-        if ui
-            .add_sized(
-                [42.0, controls_h],
-                egui::Button::new(
-                    egui::RichText::new(format!("{:.0}%", zoom * 100.0))
-                        .size(10.0)
-                        .monospace()
-                        .color(t.muted),
-                )
-                .corner_radius(CornerRadius::ZERO),
-            )
-            .on_hover_text("Reset Zoom & Pan")
-            .clicked()
-        {
-            zoom = 1.0;
-            pan = egui::Vec2::ZERO;
-        }
-        if ui
-            .add_sized(
-                [20.0, controls_h],
-                egui::Button::new(egui::RichText::new("+").size(11.0).color(t.ink_strong))
-                    .corner_radius(CornerRadius::ZERO),
-            )
-            .on_hover_text("Zoom In")
-            .clicked()
-        {
-            zoom = (zoom * 1.25).clamp(0.25, 6.0);
-        }
-    });
+    // `add_sized` centers each widget in its own cell, so differing text sizes
+    // gave the three buttons slightly different heights and offsets. Give every
+    // button the same explicit `min_size` instead.
+    let zoom_btn = |label: egui::RichText, w: f32| {
+        egui::Button::new(label)
+            .corner_radius(CornerRadius::ZERO)
+            .min_size(vec2(w, controls_h))
+    };
+    let mut ctrl_ui = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(controls_rect)
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+    );
+    ctrl_ui.spacing_mut().item_spacing.x = 2.0;
+    ctrl_ui.spacing_mut().button_padding = vec2(4.0, 0.0);
+    if ctrl_ui
+        .add(zoom_btn(
+            egui::RichText::new("-").size(11.0).color(t.ink_strong),
+            20.0,
+        ))
+        .on_hover_text("Zoom Out")
+        .clicked()
+    {
+        zoom = (zoom / 1.25).clamp(0.25, 6.0);
+    }
+    if ctrl_ui
+        .add(zoom_btn(
+            egui::RichText::new(format!("{:.0}%", zoom * 100.0))
+                .size(10.0)
+                .monospace()
+                .color(t.muted),
+            42.0,
+        ))
+        .on_hover_text("Reset Zoom & Pan")
+        .clicked()
+    {
+        zoom = 1.0;
+        pan = egui::Vec2::ZERO;
+    }
+    if ctrl_ui
+        .add(zoom_btn(
+            egui::RichText::new("+").size(11.0).color(t.ink_strong),
+            20.0,
+        ))
+        .on_hover_text("Zoom In")
+        .clicked()
+    {
+        zoom = (zoom * 1.25).clamp(0.25, 6.0);
+    }
 
     ui.ctx().data_mut(|d| {
         d.insert_persisted(zoom_id, zoom);
