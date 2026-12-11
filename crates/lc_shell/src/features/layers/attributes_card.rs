@@ -353,7 +353,8 @@ fn count_tileset_usage_in_layer(
     count
 }
 
-/// Renders the 2-panel `Select Tilesets` modal dialog (with backdrop + confirmation dialog).
+/// Renders the `Select Tilesets` modal dialog: one checkbox list of every
+/// tileset, with a confirmation dialog before removing an in-use tileset.
 pub(super) fn render_multi_tileset_modal(
     app: &mut ShellApp,
     ui: &mut Ui,
@@ -397,7 +398,7 @@ pub(super) fn render_multi_tileset_modal(
             crate::shared::ui::modal::dialog_shell_with_header(
                 ui,
                 t,
-                588.0,
+                460.0,
                 &format!("SELECT TILESETS — {}", def.name),
                 |ui| {
                     close_clicked = ui
@@ -419,265 +420,148 @@ pub(super) fn render_multi_tileset_modal(
                     ui.disable();
                 }
                 let bound = draft.effective_tileset_ids();
-                let avail_w = ui.available_width();
-                let col_w = ((avail_w - 12.0) * 0.5).max(180.0);
-                let list_h = (ui.available_height() - 44.0).max(180.0);
+                let list_w = ui.available_width().max(220.0);
+                let list_h = (ui.available_height() - 58.0).max(140.0);
 
-                ui.horizontal_top(|ui| {
-                    ui.spacing_mut().item_spacing.x = 12.0;
+                ui.label(
+                    RichText::new("TILESETS (check to use on this layer)")
+                        .size(11.0)
+                        .strong()
+                        .color(t.accent_ink),
+                );
+                ui.add_space(4.0);
+                ui.add(
+                    egui::TextEdit::singleline(&mut state.multi_tileset_search)
+                        .hint_text("Search tilesets...")
+                        .desired_width(list_w),
+                );
+                ui.add_space(6.0);
 
-                    // Left Panel: Search bar + All Tilesets (left-click to add)
-                    ui.allocate_ui_with_layout(
-                        vec2(col_w, list_h),
-                        egui::Layout::top_down(egui::Align::Min),
-                        |ui| {
-                            ui.set_width(col_w);
-                            ui.label(
-                                RichText::new("ALL TILESETS (Left-click to add)")
-                                    .size(11.0)
-                                    .strong()
-                                    .color(t.accent_ink),
-                            );
-                            ui.add_space(4.0);
-                            ui.add(
-                                egui::TextEdit::singleline(&mut state.multi_tileset_search)
-                                    .hint_text("Search tilesets...")
-                                    .desired_width(col_w),
-                            );
-                            ui.add_space(6.0);
-
-                            let query = state.multi_tileset_search.trim().to_lowercase();
-                            egui::Frame::new()
-                                .fill(t.canvas)
-                                .stroke(t.hairline())
-                                .corner_radius(CornerRadius::ZERO)
-                                .inner_margin(egui::Margin::same(6))
-                                .show(ui, |ui| {
-                                    ui.set_width((col_w - 14.0).max(120.0));
-                                    ui.set_min_height((list_h - 62.0).max(120.0));
-                                    egui::ScrollArea::vertical()
-                                        .id_salt("multi_ts_all_scroll")
-                                        .max_height((list_h - 62.0).max(120.0))
-                                        .auto_shrink([false, false])
+                let query = state.multi_tileset_search.trim().to_lowercase();
+                egui::Frame::new()
+                    .fill(t.canvas)
+                    .stroke(t.hairline())
+                    .corner_radius(CornerRadius::ZERO)
+                    .inner_margin(egui::Margin::same(6))
+                    .show(ui, |ui| {
+                        ui.set_width((list_w - 14.0).max(200.0));
+                        ui.set_min_height(list_h);
+                        egui::ScrollArea::vertical()
+                            .id_salt("multi_ts_all_scroll")
+                            .max_height(list_h)
+                            .auto_shrink([false, false])
+                            .show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                let mut any = false;
+                                for ts in &app.project.defs.tilesets {
+                                    if !query.is_empty()
+                                        && !ts.name.to_lowercase().contains(&query)
+                                    {
+                                        continue;
+                                    }
+                                    any = true;
+                                    let already = bound.contains(&ts.id);
+                                    let is_default = bound.first() == Some(&ts.id);
+                                    let mut marked = already;
+                                    egui::Frame::new()
+                                        .fill(t.sunken)
+                                        .stroke(if already {
+                                            egui::Stroke::new(1.0, t.accent)
+                                        } else {
+                                            t.hairline()
+                                        })
+                                        .corner_radius(CornerRadius::ZERO)
+                                        .inner_margin(egui::Margin::symmetric(8, 6))
                                         .show(ui, |ui| {
                                             ui.set_width(ui.available_width());
-                                            let mut any = false;
-                                            for ts in &app.project.defs.tilesets {
-                                                if !query.is_empty()
-                                                    && !ts.name.to_lowercase().contains(&query)
-                                                {
-                                                    continue;
-                                                }
-                                                any = true;
-                                                let already = bound.contains(&ts.id);
-                                                let row_fill = if already {
-                                                    t.sunken.gamma_multiply(0.85)
+                                            ui.horizontal(|ui| {
+                                                let name_color = if already {
+                                                    t.ink_strong
                                                 } else {
-                                                    t.sunken
+                                                    t.muted
                                                 };
-                                                let resp = egui::Frame::new()
-                                                    .fill(row_fill)
-                                                    .stroke(t.hairline())
-                                                    .corner_radius(CornerRadius::ZERO)
-                                                    .inner_margin(egui::Margin::symmetric(8, 6))
-                                                    .show(ui, |ui| {
-                                                        ui.set_width(ui.available_width());
-                                                        ui.horizontal(|ui| {
-                                                            if already {
-                                                                let (dot_rect, _) = ui
-                                                                    .allocate_exact_size(
-                                                                        vec2(14.0, 14.0),
-                                                                        egui::Sense::hover(),
-                                                                    );
-                                                                ui.painter().circle_filled(
-                                                                    dot_rect.center(),
-                                                                    5.0,
-                                                                    t.good,
-                                                                );
-                                                            }
-                                                            ui.label(
-                                                                RichText::new(&ts.name)
-                                                                    .size(11.5)
-                                                                    .strong()
-                                                                    .color(if already {
-                                                                        t.muted
-                                                                    } else {
-                                                                        t.ink_strong
-                                                                    }),
-                                                            );
-                                                            ui.with_layout(
-                                                                egui::Layout::right_to_left(
-                                                                    egui::Align::Center,
-                                                                ),
-                                                                |ui| {
-                                                                    ui.label(
-                                                                        RichText::new(format!(
-                                                                            "{}×{}px",
-                                                                            ts.tile_size.x,
-                                                                            ts.tile_size.y
-                                                                        ))
-                                                                        .size(10.5)
-                                                                        .color(t.muted),
-                                                                    );
-                                                                },
-                                                            );
-                                                        });
-                                                    })
-                                                    .response
-                                                    .interact(egui::Sense::click())
-                                                    .on_hover_cursor(
-                                                        egui::CursorIcon::PointingHand,
-                                                    );
-                                                if resp.clicked() && !already {
-                                                    let was_empty =
-                                                        draft.primary_tileset_id().is_none();
-                                                    draft.add_tileset(ts.id);
-                                                    if draft.kind == LayerKind::Tiles && was_empty {
-                                                        let stats = count_layer_def_usage(
-                                                            &app.project,
-                                                            def.id,
-                                                        );
-                                                        if stats.placed_items == 0 {
-                                                            draft.grid_size = ts.tile_size;
-                                                        }
-                                                    }
-                                                    changed = true;
-                                                }
-                                                ui.add_space(4.0);
-                                            }
-                                            if !any {
-                                                ui.label(
-                                                    RichText::new("No matching tilesets.")
-                                                        .size(11.0)
-                                                        .color(t.muted),
-                                                );
-                                            }
-                                        });
-                                });
-                        },
-                    );
-
-                    // Right Panel: Tilesets used by this layer (right-click to remove)
-                    ui.allocate_ui_with_layout(
-                        vec2(col_w, list_h),
-                        egui::Layout::top_down(egui::Align::Min),
-                        |ui| {
-                            ui.set_width(col_w);
-                            ui.label(
-                                RichText::new("LAYER TILESETS (Right-click to remove)")
-                                    .size(11.0)
-                                    .strong()
-                                    .color(t.accent_ink),
-                            );
-                            ui.add_space(4.0);
-                            egui::Frame::new()
-                                .fill(t.canvas)
-                                .stroke(t.hairline())
-                                .corner_radius(CornerRadius::ZERO)
-                                .inner_margin(egui::Margin::same(6))
-                                .show(ui, |ui| {
-                                    ui.set_width((col_w - 14.0).max(120.0));
-                                    ui.set_min_height((list_h - 32.0).max(120.0));
-                                    egui::ScrollArea::vertical()
-                                        .id_salt("multi_ts_used_scroll")
-                                        .max_height((list_h - 32.0).max(120.0))
-                                        .auto_shrink([false, false])
-                                        .show(ui, |ui| {
-                                            ui.set_width(ui.available_width());
-                                            if bound.is_empty() {
-                                                ui.label(
-                                                    RichText::new(
-                                                        "No tilesets assigned. Left-click a tileset on the left to add.",
+                                                if ui
+                                                    .checkbox(
+                                                        &mut marked,
+                                                        RichText::new(&ts.name)
+                                                            .size(11.5)
+                                                            .strong()
+                                                            .color(name_color),
                                                     )
-                                                    .size(11.0)
-                                                    .color(t.muted),
-                                                );
-                                            } else {
-                                                for (idx, ts_id) in bound.iter().enumerate() {
-                                                    let ts_opt = app.project.defs.tileset(*ts_id);
-                                                    let ts_name = ts_opt
-                                                        .map(|ts| ts.name.as_str())
-                                                        .unwrap_or("Unknown Tileset");
-                                                    let size_lbl = ts_opt
-                                                        .map(|ts| {
-                                                            if idx == 0 {
-                                                                format!(
-                                                                    "DEFAULT • {}×{}px",
-                                                                    ts.tile_size.x, ts.tile_size.y
-                                                                )
-                                                            } else {
-                                                                format!(
-                                                                    "{}×{}px",
-                                                                    ts.tile_size.x, ts.tile_size.y
-                                                                )
+                                                    .changed()
+                                                {
+                                                    if marked {
+                                                        let was_empty = draft
+                                                            .primary_tileset_id()
+                                                            .is_none();
+                                                        draft.add_tileset(ts.id);
+                                                        if draft.kind == LayerKind::Tiles
+                                                            && was_empty
+                                                        {
+                                                            let stats = count_layer_def_usage(
+                                                                &app.project,
+                                                                def.id,
+                                                            );
+                                                            if stats.placed_items == 0 {
+                                                                draft.grid_size = ts.tile_size;
                                                             }
-                                                        })
-                                                        .unwrap_or_default();
-
-                                                    let resp = egui::Frame::new()
-                                                        .fill(t.sunken)
-                                                        .stroke(if idx == 0 {
-                                                            egui::Stroke::new(1.0, t.accent)
-                                                        } else {
-                                                            t.hairline()
-                                                        })
-                                                        .corner_radius(CornerRadius::ZERO)
-                                                        .inner_margin(egui::Margin::symmetric(8, 6))
-                                                        .show(ui, |ui| {
-                                                            ui.set_width(ui.available_width());
-                                                            ui.horizontal(|ui| {
-                                                                ui.label(
-                                                                    RichText::new(ts_name)
-                                                                        .size(11.5)
-                                                                        .strong()
-                                                                        .color(t.ink_strong),
-                                                                );
-                                                                ui.with_layout(
-                                                                    egui::Layout::right_to_left(
-                                                                        egui::Align::Center,
-                                                                    ),
-                                                                    |ui| {
-                                                                        ui.label(
-                                                                            RichText::new(size_lbl)
-                                                                                .size(10.5)
-                                                                                .color(t.muted),
-                                                                        );
-                                                                    },
-                                                                );
-                                                            });
-                                                        })
-                                                        .response
-                                                        .interact(egui::Sense::click())
-                                                        .on_hover_text(
-                                                            "Right-click to remove from layer",
-                                                        );
-
-                                                    if resp.secondary_clicked() {
+                                                        }
+                                                        changed = true;
+                                                    } else {
                                                         let usage = count_tileset_usage_in_layer(
-                                                            &app.project,
-                                                            &def,
-                                                            *ts_id,
+                                                            &app.project, &def, ts.id,
                                                         );
                                                         if usage > 0 {
                                                             state.pending_remove_tileset =
-                                                                Some((def.id, *ts_id, usage));
+                                                                Some((def.id, ts.id, usage));
                                                         } else {
-                                                            draft.remove_tileset(*ts_id);
+                                                            draft.remove_tileset(ts.id);
                                                             changed = true;
                                                         }
                                                     }
-                                                    ui.add_space(4.0);
                                                 }
-                                            }
+                                                ui.with_layout(
+                                                    egui::Layout::right_to_left(
+                                                        egui::Align::Center,
+                                                    ),
+                                                    |ui| {
+                                                        let meta = if is_default {
+                                                            format!(
+                                                                "DEFAULT • {}×{}px",
+                                                                ts.tile_size.x, ts.tile_size.y
+                                                            )
+                                                        } else {
+                                                            format!(
+                                                                "{}×{}px",
+                                                                ts.tile_size.x, ts.tile_size.y
+                                                            )
+                                                        };
+                                                        ui.label(
+                                                            RichText::new(meta)
+                                                                .size(10.5)
+                                                                .color(t.muted),
+                                                        );
+                                                    },
+                                                );
+                                            });
                                         });
-                                });
-                        },
-                    );
-                });
+                                    ui.add_space(4.0);
+                                }
+                                if !any {
+                                    ui.label(
+                                        RichText::new("No matching tilesets.")
+                                            .size(11.0)
+                                            .color(t.muted),
+                                    );
+                                }
+                            });
+                    });
 
                 ui.add_space(10.0);
                 ui.label(
-                    RichText::new("Left-click left list to add • Right-click right list to remove")
+                    RichText::new(
+                        "Check a tileset to use it on this layer. Unchecking a tileset that is still in use asks for confirmation.",
+                    )
                         .size(10.5)
                         .color(t.muted),
                 );
