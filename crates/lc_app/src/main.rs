@@ -98,6 +98,7 @@ fn main() -> eframe::Result {
     let native_options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_decorations(false)
+            .with_icon(lc_shell::app_icon())
             .with_inner_size([820.0, 500.0])
             .with_min_inner_size([640.0, 420.0]),
         ..Default::default()

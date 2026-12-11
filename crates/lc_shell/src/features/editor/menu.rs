@@ -43,14 +43,23 @@ pub fn render_menu_bar(app: &mut ShellApp, ui: &mut Ui) {
             }
             ui.spacing_mut().interact_size.y = theme::TOP_BAR_H;
             egui::MenuBar::new().ui(ui, |ui| {
-                // Wordmark: a small accent square plus Archivo display text.
-                let (mark, _) = ui.allocate_exact_size(egui::vec2(7.0, 7.0), egui::Sense::hover());
-                ui.painter()
-                    .rect_filled(mark, egui::CornerRadius::ZERO, t.accent);
+                // Wordmark: the app icon plus the Marcellus SC brand text.
+                if let Some(texture) = crate::shared::branding::icon_texture(ui.ctx()) {
+                    ui.add(
+                        egui::Image::new(&texture)
+                            .fit_to_exact_size(egui::vec2(22.0, 22.0))
+                            .corner_radius(6.0),
+                    );
+                } else {
+                    let (mark, _) =
+                        ui.allocate_exact_size(egui::vec2(7.0, 7.0), egui::Sense::hover());
+                    ui.painter()
+                        .rect_filled(mark, egui::CornerRadius::ZERO, t.accent);
+                }
                 ui.add_space(6.0);
                 ui.label(
-                    RichText::new("FLEIYA LEVEL DESIGN")
-                        .font(egui::FontId::new(16.0, theme::display_for(ui.ctx())))
+                    RichText::new("Mapveil LEVEL DESIGN")
+                        .font(egui::FontId::new(17.0, theme::brand_for(ui.ctx())))
                         .color(t.ink_strong),
                 );
                 ui.add_space(12.0);

@@ -1246,6 +1246,11 @@ pub fn mono_bold() -> FontFamily {
     FontFamily::Name("mono-bold".into())
 }
 
+/// Marcellus SC, the wordmark face.
+pub fn brand() -> FontFamily {
+    FontFamily::Name("brand".into())
+}
+
 const FONTS_INSTALLED: &str = "lc_canvas_fonts_installed";
 
 fn has_custom_fonts(ctx: &egui::Context) -> bool {
@@ -1287,6 +1292,11 @@ pub fn mono_for(ctx: &egui::Context) -> FontFamily {
     family_for(ctx, "mono", FontFamily::Monospace)
 }
 
+/// Marcellus SC, or egui's proportional font in headless contexts.
+pub fn brand_for(ctx: &egui::Context) -> FontFamily {
+    family_for(ctx, "brand", FontFamily::Proportional)
+}
+
 /// Geist Mono 700, or egui's monospace font in headless contexts.
 pub fn mono_bold_for(ctx: &egui::Context) -> FontFamily {
     family_for(ctx, "mono-bold", FontFamily::Monospace)
@@ -1299,6 +1309,7 @@ pub fn install_fonts(ctx: &egui::Context) {
     const INTER: &[u8] = include_bytes!("../../../assets/fonts/Inter-Variable.ttf");
     const ARCHIVO: &[u8] = include_bytes!("../../../assets/fonts/Archivo-Variable.ttf");
     const GEIST_MONO: &[u8] = include_bytes!("../../../assets/fonts/GeistMono-Variable.ttf");
+    const MARCELLUS_SC: &[u8] = include_bytes!("../../../assets/fonts/MarcellusSC-Regular.ttf");
 
     let mut fonts = FontDefinitions::default();
     // Keep egui's own fonts behind ours for symbols and emoji ours don't have.
@@ -1313,7 +1324,7 @@ pub fn install_fonts(ctx: &egui::Context) {
     // it to every text family so inline icons resolve in HUD/mono labels.
     egui_phosphor::add_to_fonts(&mut fonts, egui_phosphor::Variant::Regular);
 
-    let faces: [Face<'_>; 7] = [
+    let faces: [Face<'_>; 8] = [
         (
             "Inter",
             INTER,
@@ -1351,6 +1362,7 @@ pub fn install_fonts(ctx: &egui::Context) {
             &[(*b"wght", 700.0)],
             mono_bold(),
         ),
+        ("MarcellusSC", MARCELLUS_SC, &[], brand()),
     ];
 
     for (name, bytes, coords, family) in faces {
@@ -1526,6 +1538,11 @@ mod tests {
                 egui::RichText::new("HUD 100%")
                     .font(FontId::new(10.0, mono()))
                     .size(10.0),
+            );
+            ui.label(
+                egui::RichText::new("Mapveil LEVEL DESIGN")
+                    .font(FontId::new(17.0, brand()))
+                    .size(17.0),
             );
             ui.label(crate::icons::Icon::Layer.rich(&ctx, 14.0, Color32::WHITE));
         });
