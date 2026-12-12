@@ -1,13 +1,13 @@
 //! Interactive editor controls.
 
 use egui::{
-    vec2, Color32, CornerRadius, CursorIcon, FontId, Rect, Response, Sense, Stroke, StrokeKind,
-    TextureId, Ui,
+    vec2, Align, Color32, CornerRadius, CursorIcon, FontId, Frame, Id, Layout, Margin, Rect,
+    Response, RichText, Sense, Stroke, StrokeKind, TextureId, Ui,
 };
 
 use super::primitives::{caps, paint_centred};
 use crate::grid::draw_checkerboard;
-use crate::icons::{self, Icon};
+use crate::icons::{self, paint_icon, Icon};
 use crate::theme::{self, Tokens};
 
 /// Visual weight of a button.
@@ -329,6 +329,113 @@ pub fn tile_icon_card(
         .on_hover_cursor(CursorIcon::PointingHand)
 }
 
+/// A compact collapsible category group used by definition and palette panels.
+///
+/// Draws a 24 px header with a chevron, an upper-case label and an item count,
+/// then the body while the group is expanded. `accent` tints the header; `None`
+/// keeps the neutral (untagged / ungrouped) style. Collapse state is stored in
+/// egui's temporary memory under `id`, so it survives panel resizes.
+pub fn collapsible_group(
+    ui: &mut Ui,
+    t: &Tokens,
+    id: Id,
+    title: &str,
+    count: usize,
+    accent: Option<Color32>,
+    body: impl FnOnce(&mut Ui),
+) {
+    let mut collapsed = ui
+        .ctx()
+        .data_mut(|d| d.get_temp::<bool>(id).unwrap_or(false));
+
+    Frame::new()
+        .fill(Color32::TRANSPARENT)
+        .stroke(t.hairline())
+        .corner_radius(CornerRadius::ZERO)
+        .inner_margin(Margin::same(0))
+        .show(ui, |ui| {
+            let header_w = ui.available_width().max(40.0);
+            let (header_rect, resp) = ui.allocate_exact_size(vec2(header_w, 24.0), Sense::click());
+            let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
+            if resp.clicked() {
+                collapsed = !collapsed;
+                ui.ctx().data_mut(|d| d.insert_temp(id, collapsed));
+            }
+
+            if ui.is_rect_visible(header_rect) {
+                let (base_alpha, hover_alpha) = if accent.is_some() {
+                    (
+                        if t.dark { 0.18 } else { 0.15 },
+                        if t.dark { 0.28 } else { 0.24 },
+                    )
+                } else {
+                    (
+                        if t.dark { 0.09 } else { 0.07 },
+                        if t.dark { 0.16 } else { 0.13 },
+                    )
+                };
+                let accent_color = accent.unwrap_or(t.accent);
+                let bg = theme::tint(
+                    accent_color,
+                    if resp.hovered() {
+                        hover_alpha
+                    } else {
+                        base_alpha
+                    },
+                );
+                let line_col = if accent.is_some() {
+                    theme::tint(accent_color, 0.45)
+                } else {
+                    t.line
+                };
+                let painter = ui.painter();
+                painter.rect_filled(header_rect, CornerRadius::ZERO, bg);
+                painter.line_segment(
+                    [header_rect.left_bottom(), header_rect.right_bottom()],
+                    Stroke::new(1.0, line_col),
+                );
+                paint_icon(
+                    painter,
+                    egui::pos2(header_rect.min.x + 12.0, header_rect.center().y),
+                    if collapsed {
+                        Icon::ChevronRight
+                    } else {
+                        Icon::ChevronDown
+                    },
+                    10.0,
+                    t.accent_ink,
+                );
+            }
+
+            let text_rect = Rect::from_min_max(
+                egui::pos2(header_rect.min.x + 24.0, header_rect.min.y),
+                header_rect.max,
+            );
+            let mut child = ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(text_rect)
+                    .layout(Layout::left_to_right(Align::Center)),
+            );
+            child.add(
+                egui::Label::new(
+                    RichText::new(format!("{title} ({count})"))
+                        .size(10.5)
+                        .strong()
+                        .color(t.accent_ink),
+                )
+                .truncate()
+                .selectable(false),
+            );
+
+            if !collapsed {
+                Frame::new()
+                    .fill(Color32::TRANSPARENT)
+                    .inner_margin(Margin::symmetric(4, 5))
+                    .show(ui, body);
+            }
+        });
+}
+
 /// A thin progress bar.
 pub fn progress(ui: &mut Ui, fraction: f32) {
     let t = Tokens::get(ui.ctx());
@@ -377,6 +484,44 @@ mod tests {
         assert!(
             !output.shapes.is_empty(),
             "the card should paint a background and border"
+        );
+    }
+
+    #[test]
+    fn collapsible_group_renders_its_body_expanded() {
+        let ctx = Context::default();
+        crate::theme::install_fonts(&ctx);
+        crate::theme::apply(&ctx, crate::theme::ThemeChoice::Dark);
+
+        let mut height = 0.0;
+        let mut body_lines = 0;
+        let mut output = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(400.0, 300.0))),
+                ..Default::default()
+            },
+            |ui| {
+                collapsible_group(
+                    ui,
+                    &Tokens::DARK,
+                    Id::new("test_group"),
+                    "WALLS",
+                    3,
+                    Some(Color32::from_rgb(240, 160, 60)),
+                    |ui| {
+                        body_lines = 1;
+                        ui.label("child");
+                    },
+                );
+                height = ui.min_rect().height();
+            },
+        );
+        output.textures_delta.clear();
+
+        assert_eq!(body_lines, 1, "expanded groups must run their body");
+        assert!(
+            height > 24.0,
+            "header plus body should be taller than the header alone"
         );
     }
 }

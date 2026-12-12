@@ -1,9 +1,8 @@
 //! Dockable panel listing entity definitions grouped by tags and starting placement.
 
-use egui::{vec2, Color32, Frame, Margin, Pos2, Rect, RichText, ScrollArea, TextEdit, Ui};
-use lc_canvas::icons::Icon;
+use egui::{vec2, Color32, Id, Pos2, Rect, RichText, ScrollArea, TextEdit, Ui};
 use lc_canvas::theme::Tokens;
-use lc_canvas::widgets::tile_icon_card;
+use lc_canvas::widgets::{collapsible_group, tile_icon_card};
 use lc_core::command::DocKind;
 use lc_core::defs::{EntityDef, TilesetDef};
 use lc_core::entity::TilesetRect;
@@ -70,17 +69,6 @@ impl EntitiesPanel {
     ) {
         let t = Tokens::get(ui.ctx());
 
-        Frame::new()
-            .fill(t.sunken)
-            .inner_margin(Margin::symmetric(8, 4))
-            .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(Icon::Tag.glyph()).color(t.muted));
-                    ui.label(RichText::new("ENTITY TAGS").strong().color(t.ink_strong));
-                });
-            });
-        ui.add_space(4.0);
-
         if cx.project().defs.entities.is_empty() {
             ui.vertical_centered(|ui| {
                 ui.add_space(20.0);
@@ -119,91 +107,116 @@ impl EntitiesPanel {
             .cloned()
             .collect();
 
-        let mut grouped: BTreeMap<String, Vec<EntityDef>> = BTreeMap::new();
-        for def in defs {
-            if def.tags.is_empty() {
-                grouped.entry("Untagged".to_string()).or_default().push(def);
-            } else {
-                for tag in &def.tags {
-                    grouped.entry(tag.clone()).or_default().push(def.clone());
-                }
-            }
-        }
+        let mut groups = group_entities_by_tags(defs);
 
         let active_tool = cx.active_tool_name().to_string();
 
         ScrollArea::vertical()
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                for (tag_name, items) in grouped {
-                    Frame::new()
-                        .fill(t.sunken)
-                        .inner_margin(Margin::symmetric(6, 3))
-                        .show(ui, |ui| {
-                            ui.set_width(ui.available_width());
-                            ui.horizontal(|ui| {
-                                ui.label(
-                                    RichText::new(Icon::Tag.glyph())
-                                        .size(11.0)
-                                        .color(t.accent_ink),
-                                );
-                                ui.add(
-                                    egui::Label::new(
-                                        RichText::new(tag_name.to_uppercase())
-                                            .size(10.0)
-                                            .strong()
-                                            .color(t.accent_ink),
-                                    )
-                                    .truncate(),
-                                );
-                                ui.label(
-                                    RichText::new(format!("({})", items.len()))
-                                        .size(9.5)
-                                        .color(t.faint),
-                                );
+                if groups.is_empty() {
+                    ui.add_space(8.0);
+                    ui.label(RichText::new("No entities match this filter.").color(t.muted));
+                }
+                for group in &mut groups {
+                    let items = std::mem::take(&mut group.items);
+                    collapsible_group(
+                        ui,
+                        &t,
+                        Id::new(("entity_tag_group", group.label.as_str())),
+                        &group.label,
+                        items.len(),
+                        Some(t.accent),
+                        |ui| {
+                            ui.horizontal_wrapped(|ui| {
+                                ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+                                for def in &items {
+                                    let place_tool = format!("Place #{}", def.id.0);
+                                    let placing = active_tool == place_tool;
+                                    let usage = count_entity_def_instances(cx.project(), def.id);
+                                    let fallback_color = Color32::from_rgba_unmultiplied(
+                                        def.color[0],
+                                        def.color[1],
+                                        def.color[2],
+                                        def.color[3],
+                                    );
+                                    let icon = entity_icon_source(def)
+                                        .and_then(|source| entity_icon_texture(ui, cx, source));
+                                    let label = format!(
+                                        "{}\nused {usage}x\nClick to place · Double-click to edit",
+                                        def.name
+                                    );
+
+                                    let response = tile_icon_card(
+                                        ui,
+                                        CARD_SIZE,
+                                        &label,
+                                        icon,
+                                        fallback_color,
+                                        placing,
+                                    );
+
+                                    if response.double_clicked() {
+                                        cx.emit(EditorEvent::OpenDocument(DocKind::EntityDef(
+                                            def.id,
+                                        )));
+                                    } else if response.clicked() {
+                                        cx.emit(EditorEvent::SetActiveTool(place_tool.clone()));
+                                        cx.status(format!("Place '{}' on the canvas", def.name));
+                                    }
+                                }
                             });
-                        });
-                    ui.add_space(2.0);
-                    ui.horizontal_wrapped(|ui| {
-                        ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
-                        for def in items {
-                            let place_tool = format!("Place #{}", def.id.0);
-                            let placing = active_tool == place_tool;
-                            let usage = count_entity_def_instances(cx.project(), def.id);
-                            let fallback_color = Color32::from_rgba_unmultiplied(
-                                def.color[0],
-                                def.color[1],
-                                def.color[2],
-                                def.color[3],
-                            );
-                            let icon = entity_icon_source(&def)
-                                .and_then(|source| entity_icon_texture(ui, cx, source));
-                            let label = format!(
-                                "{}\nused {usage}x\nClick to place · Double-click to edit",
-                                def.name
-                            );
-
-                            let response = tile_icon_card(
-                                ui,
-                                CARD_SIZE,
-                                &label,
-                                icon,
-                                fallback_color,
-                                placing,
-                            );
-
-                            if response.double_clicked() {
-                                cx.emit(EditorEvent::OpenDocument(DocKind::EntityDef(def.id)));
-                            } else if response.clicked() {
-                                cx.emit(EditorEvent::SetActiveTool(place_tool.clone()));
-                                cx.status(format!("Place '{}' on the canvas", def.name));
-                            }
-                        }
-                    });
-                    ui.add_space(6.0);
+                        },
+                    );
+                    group.items = items;
+                    ui.add_space(4.0);
                 }
             });
     }
+}
+
+/// One tag bucket in the entities palette; untagged entities come first.
+struct EntityGroup {
+    label: String,
+    items: Vec<EntityDef>,
+}
+
+/// Groups entity definitions by tag, LDtk-style: `UNTAGGED` first, then tags A-Z.
+fn group_entities_by_tags(defs: Vec<EntityDef>) -> Vec<EntityGroup> {
+    let mut untagged = Vec::new();
+    let mut by_tag: BTreeMap<String, (String, Vec<EntityDef>)> = BTreeMap::new();
+    for def in defs {
+        let mut tagged = false;
+        for tag in &def.tags {
+            let norm = tag.trim();
+            if norm.is_empty() {
+                continue;
+            }
+            tagged = true;
+            let entry = by_tag
+                .entry(norm.to_lowercase())
+                .or_insert_with(|| (norm.to_string(), Vec::new()));
+            entry.1.push(def.clone());
+        }
+        if !tagged {
+            untagged.push(def);
+        }
+    }
+
+    let mut groups = Vec::new();
+    if !untagged.is_empty() {
+        groups.push(EntityGroup {
+            label: "UNTAGGED".to_string(),
+            items: untagged,
+        });
+    }
+    for (_key, (display, items)) in by_tag {
+        groups.push(EntityGroup {
+            label: display.to_uppercase(),
+            items,
+        });
+    }
+    groups
 }
 
 /// Picks the icon source in LDtk priority: panel icon, legacy tile, canvas tile rect.
@@ -350,5 +363,34 @@ mod tests {
         let (x, y, w, h) =
             tile_ref_pixel_rect(&tileset, 6, egui::vec2(64.0, 64.0)).expect("tile rect");
         assert_eq!((x, y, w, h), (32, 16, 16, 16));
+    }
+
+    fn named_def(name: &str, tags: &[&str]) -> EntityDef {
+        EntityDef {
+            name: name.to_string(),
+            tags: tags.iter().map(|tag| (*tag).to_string()).collect(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn entity_tags_group_untagged_first_then_sorted() {
+        let groups = group_entities_by_tags(vec![
+            named_def("Actor", &["Region", "actor"]),
+            named_def("Chest", &["Loot"]),
+            named_def("Wall", &[]),
+            named_def("Blank", &["  "]),
+        ]);
+
+        let labels: Vec<&str> = groups.iter().map(|g| g.label.as_str()).collect();
+        assert_eq!(labels, vec!["UNTAGGED", "ACTOR", "LOOT", "REGION"]);
+        assert_eq!(
+            groups[0].items.len(),
+            2,
+            "blank and missing tags are untagged"
+        );
+        assert_eq!(groups[1].items.len(), 1);
+        // Multi-tag entities appear once per tag bucket.
+        assert_eq!(groups[3].items[0].name, "Actor");
     }
 }

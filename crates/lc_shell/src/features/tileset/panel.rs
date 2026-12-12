@@ -9,15 +9,14 @@
 //! Paint tools live in the editor's central top toolbar, not here.
 
 use egui::{
-    vec2, Color32, ComboBox, CornerRadius, Frame, Margin, Pos2, Rect, RichText, ScrollArea, Sense,
-    TextureHandle, Ui,
+    vec2, Color32, ComboBox, CornerRadius, Frame, Id, Margin, Pos2, Rect, RichText, ScrollArea,
+    TextEdit, TextureHandle, Ui,
 };
 use lc_canvas::icons::Icon;
 use lc_canvas::theme::Tokens;
-use lc_canvas::widgets::hud;
-use lc_canvas::widgets::{icon_button, tile_icon_card};
+use lc_canvas::widgets::{collapsible_group, icon_button, tile_icon_card};
 use lc_core::command::DocKind;
-use lc_core::defs::{IntGridValueDef, IntGridValueGroupDef, LayerDef, TilesetDef};
+use lc_core::defs::{IntGridValueDef, LayerDef, TilesetDef};
 use lc_core::entity::TilesetRect;
 use lc_core::id::{LayerDefId, TilesetDefId};
 use lc_core::layer::LayerKind;
@@ -49,6 +48,8 @@ pub struct CombinedTilesetPanel {
     last_atlas_tileset: Option<TilesetDefId>,
     /// Session tile selection mirrored into the atlas so external clears are honoured.
     last_selection: Option<TileSelection>,
+    /// Free-text filter for IntGrid values (name, number, or group name).
+    intgrid_filter: String,
 }
 
 impl Default for CombinedTilesetPanel {
@@ -71,6 +72,7 @@ impl CombinedTilesetPanel {
             page_bg: None,
             last_atlas_tileset: None,
             last_selection: None,
+            intgrid_filter: String::new(),
         }
     }
 }
@@ -85,7 +87,6 @@ impl PanelView for CombinedTilesetPanel {
     }
 
     fn ui(&mut self, ui: &mut Ui, cx: &mut EditorCtx) {
-        let t = Tokens::get(ui.ctx());
         let active_layer_id = cx.active_layer();
         let active_layer_def = cx
             .active_level()
@@ -132,8 +133,6 @@ impl PanelView for CombinedTilesetPanel {
             None => cx.project().defs.tilesets.first().map(|ts| ts.id),
         };
 
-        self.render_header(ui, &t, &active_layer_def, open_tileset, cx);
-
         match active_layer_def.as_ref().map(|l| l.kind) {
             Some(LayerKind::Entities) => {
                 let (required, excluded) = active_layer_def
@@ -149,65 +148,13 @@ impl PanelView for CombinedTilesetPanel {
                 self.render_auto_mode(ui, cx, active_layer_def.as_ref().unwrap());
             }
             Some(LayerKind::Tiles) | None => {
-                self.render_atlas_mode(ui, cx, active_layer_def.as_ref());
+                self.render_atlas_mode(ui, cx, active_layer_def.as_ref(), open_tileset);
             }
         }
     }
 }
 
 impl CombinedTilesetPanel {
-    fn render_header(
-        &self,
-        ui: &mut Ui,
-        t: &Tokens,
-        active_layer_def: &Option<LayerDef>,
-        open_tileset: Option<TilesetDefId>,
-        cx: &mut EditorCtx,
-    ) {
-        Frame::new()
-            .fill(t.sunken)
-            .inner_margin(Margin::symmetric(8, 4))
-            .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    if let Some(layer_def) = active_layer_def {
-                        let (icon_glyph, kind_name) = match layer_def.kind {
-                            LayerKind::Tiles => (Icon::Tiles.glyph(), "Tiles"),
-                            LayerKind::Entities => (Icon::Entity.glyph(), "Entities"),
-                            LayerKind::IntGrid => (Icon::IntGrid.glyph(), "IntGrid"),
-                            LayerKind::Auto => (Icon::AutoLayer.glyph(), "AutoLayer"),
-                        };
-                        ui.label(RichText::new(icon_glyph).color(t.accent_ink));
-                        ui.add(
-                            egui::Label::new(
-                                RichText::new(format!("{kind_name}: {}", layer_def.name))
-                                    .strong()
-                                    .color(t.ink_strong),
-                            )
-                            .truncate(),
-                        );
-                    } else {
-                        ui.label(RichText::new(Icon::Tileset.glyph()).color(t.accent_ink));
-                        ui.label(RichText::new("TILESET").strong().color(t.ink_strong));
-                    }
-
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if let Some(tileset_id) = open_tileset {
-                            let button =
-                                egui::Button::new(Icon::Tileset.rich(ui.ctx(), 13.0, t.muted))
-                                    .frame(false);
-                            if ui
-                                .add(button)
-                                .on_hover_text("Edit this tileset in the Tilesets workspace")
-                                .clicked()
-                            {
-                                cx.emit(EditorEvent::OpenDocument(DocKind::TilesetDef(tileset_id)));
-                            }
-                        }
-                    });
-                });
-            });
-    }
-
     fn render_intgrid_mode(&mut self, ui: &mut Ui, cx: &mut EditorCtx, layer_def: &LayerDef) {
         let t = Tokens::get(ui.ctx());
 
@@ -224,17 +171,44 @@ impl CombinedTilesetPanel {
             return;
         }
 
+        let field_w = ui.available_width().max(64.0);
+        ui.add(
+            TextEdit::singleline(&mut self.intgrid_filter)
+                .hint_text("Filter values or #group...")
+                .desired_width(field_w),
+        );
         ui.add_space(4.0);
+
+        let query = self.intgrid_filter.trim().to_lowercase();
+        let ungrouped_label = "UNGROUPED";
+
         ScrollArea::vertical()
             .auto_shrink([false, false])
             .show(ui, |ui| {
+                let mut any_visible = false;
+
                 for group in &layer_def.int_grid_value_groups {
-                    let values = intgrid_values_in_group(layer_def, group.uid);
+                    let values: Vec<&IntGridValueDef> =
+                        intgrid_values_in_group(layer_def, group.uid)
+                            .into_iter()
+                            .filter(|value| intgrid_value_matches(value, Some(&group.name), &query))
+                            .collect();
                     if values.is_empty() {
                         continue;
                     }
-                    render_intgrid_group_header(ui, &t, group, values.len());
-                    render_intgrid_cards(ui, cx, &values);
+                    any_visible = true;
+                    let accent = group
+                        .color
+                        .map(|c| Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]));
+                    collapsible_group(
+                        ui,
+                        &t,
+                        Id::new(("intgrid_group", layer_def.id, group.uid)),
+                        &group.name.to_uppercase(),
+                        values.len(),
+                        accent,
+                        |ui| render_intgrid_cards(ui, cx, &values),
+                    );
                     ui.add_space(4.0);
                 }
 
@@ -249,12 +223,28 @@ impl CombinedTilesetPanel {
                                 .any(|group| group.uid == uid)
                         })
                     })
+                    .filter(|value| intgrid_value_matches(value, None, &query))
                     .collect();
                 if !ungrouped.is_empty() {
+                    any_visible = true;
                     if !layer_def.int_grid_value_groups.is_empty() {
-                        render_ungrouped_header(ui, &t, ungrouped.len());
+                        collapsible_group(
+                            ui,
+                            &t,
+                            Id::new(("intgrid_ungrouped", layer_def.id)),
+                            ungrouped_label,
+                            ungrouped.len(),
+                            None,
+                            |ui| render_intgrid_cards(ui, cx, &ungrouped),
+                        );
+                    } else {
+                        render_intgrid_cards(ui, cx, &ungrouped);
                     }
-                    render_intgrid_cards(ui, cx, &ungrouped);
+                }
+
+                if !any_visible {
+                    ui.add_space(8.0);
+                    ui.label(RichText::new("No IntGrid values match this filter.").color(t.muted));
                 }
             });
     }
@@ -262,36 +252,24 @@ impl CombinedTilesetPanel {
     fn render_auto_mode(&mut self, ui: &mut Ui, cx: &mut EditorCtx, layer_def: &LayerDef) {
         let t = Tokens::get(ui.ctx());
 
-        Frame::new()
-            .fill(t.panel)
-            .inner_margin(Margin::symmetric(8, 6))
-            .show(ui, |ui| {
-                hud(ui, "AUTO-LAYER CONFIGURATION", t.accent_ink);
-                ui.add(
-                    egui::Label::new(RichText::new(format!("Layer: {}", layer_def.name)).strong())
-                        .truncate(),
-                );
-                if let Some(ts_id) = layer_def.primary_tileset_id() {
-                    if let Some(ts) = cx.project().defs.tileset(ts_id) {
-                        ui.add(
-                            egui::Label::new(
-                                RichText::new(format!("Tileset: {}", ts.name)).color(t.muted),
-                            )
-                            .truncate(),
-                        );
-                    }
-                } else {
-                    ui.label(RichText::new("No tileset assigned to this auto-layer").color(t.warn));
-                }
-            });
+        if layer_def.primary_tileset_id().is_none() {
+            ui.add_space(4.0);
+            ui.label(RichText::new("No tileset assigned to this auto-layer").color(t.warn));
+        }
 
         ui.add_space(4.0);
         // Also render the tile atlas for reference and manual overrides.
-        self.render_atlas_mode(ui, cx, Some(layer_def));
+        self.render_atlas_mode(ui, cx, Some(layer_def), layer_def.primary_tileset_id());
     }
 
     /// Renders the layer-aware tile atlas with the shared pan/zoom/multi-select canvas.
-    fn render_atlas_mode(&mut self, ui: &mut Ui, cx: &mut EditorCtx, layer_def: Option<&LayerDef>) {
+    fn render_atlas_mode(
+        &mut self,
+        ui: &mut Ui,
+        cx: &mut EditorCtx,
+        layer_def: Option<&LayerDef>,
+        open_tileset: Option<TilesetDefId>,
+    ) {
         let t = Tokens::get(ui.ctx());
         let tilesets: Vec<(TilesetDefId, String)> = cx
             .project()
@@ -323,7 +301,7 @@ impl CombinedTilesetPanel {
             self.atlas.needs_initial_fit = true;
         }
 
-        self.render_atlas_toolbar(ui, cx, &t, &tilesets);
+        self.render_atlas_toolbar(ui, cx, &t, &tilesets, open_tileset);
 
         let Some(tileset_id) = self.atlas_tileset else {
             return;
@@ -399,13 +377,15 @@ impl CombinedTilesetPanel {
         cx: &mut EditorCtx,
         t: &Tokens,
         tilesets: &[(TilesetDefId, String)],
+        open_tileset: Option<TilesetDefId>,
     ) {
         Frame::new()
             .fill(t.sunken)
             .inner_margin(Margin::symmetric(6, 3))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    let controls_w = 3.0 * 28.0 + 2.0 * 4.0;
+                    let control_count = if open_tileset.is_some() { 4.0 } else { 3.0 };
+                    let controls_w = control_count * 28.0 + (control_count - 1.0) * 4.0;
                     let combo_w = (ui.available_width() - controls_w - 6.0).clamp(64.0, 200.0);
                     let selected_name = self
                         .atlas_tileset
@@ -440,6 +420,17 @@ impl CombinedTilesetPanel {
                     }
 
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if let Some(tileset_id) = open_tileset {
+                            if icon_button(
+                                ui,
+                                Icon::Tileset,
+                                "Edit this tileset in the Tilesets workspace",
+                            )
+                            .clicked()
+                            {
+                                cx.emit(EditorEvent::OpenDocument(DocKind::TilesetDef(tileset_id)));
+                            }
+                        }
                         if icon_button(ui, Icon::Clear, "Clear tile selection").clicked() {
                             self.atlas.selected_tile_rect = None;
                             self.last_selection = None;
@@ -485,56 +476,15 @@ fn intgrid_values_in_group(layer_def: &LayerDef, uid: u32) -> Vec<&IntGridValueD
         .collect()
 }
 
-fn render_intgrid_group_header(
-    ui: &mut Ui,
-    t: &Tokens,
-    group: &IntGridValueGroupDef,
-    count: usize,
-) {
-    let swatch = group
-        .color
-        .map(|c| Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]))
-        .unwrap_or(t.muted);
-    Frame::new()
-        .fill(t.sunken)
-        .inner_margin(Margin::symmetric(6, 3))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                let (dot, _) = ui.allocate_exact_size(vec2(8.0, 8.0), Sense::hover());
-                ui.painter().rect_filled(dot, CornerRadius::ZERO, swatch);
-                ui.add(
-                    egui::Label::new(
-                        RichText::new(group.name.to_uppercase())
-                            .size(10.0)
-                            .strong()
-                            .color(t.accent_ink),
-                    )
-                    .truncate(),
-                );
-                ui.label(RichText::new(format!("({count})")).size(9.5).color(t.faint));
-            });
-        });
-    ui.add_space(2.0);
-}
-
-fn render_ungrouped_header(ui: &mut Ui, t: &Tokens, count: usize) {
-    Frame::new()
-        .fill(t.sunken)
-        .inner_margin(Margin::symmetric(6, 3))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new("UNGROUPED")
-                        .size(10.0)
-                        .strong()
-                        .color(t.faint),
-                );
-                ui.label(RichText::new(format!("({count})")).size(9.5).color(t.faint));
-            });
-        });
-    ui.add_space(2.0);
+/// Matches an IntGrid value against the filter box. `#` prefixes match the number.
+fn intgrid_value_matches(value: &IntGridValueDef, group_name: Option<&str>, query: &str) -> bool {
+    if query.is_empty() {
+        return true;
+    }
+    let query = query.strip_prefix('#').unwrap_or(query);
+    value.name.to_lowercase().contains(query)
+        || value.value.to_string() == query
+        || group_name.is_some_and(|name| name.to_lowercase().contains(query))
 }
 
 fn render_intgrid_cards(ui: &mut Ui, cx: &mut EditorCtx, values: &[&IntGridValueDef]) {
@@ -646,6 +596,7 @@ fn rect_from_selection(selection: &TileSelection, grid: &TileGrid) -> Option<Til
 mod tests {
     use super::*;
     use glam::UVec2;
+    use lc_core::defs::IntGridValueGroupDef;
 
     fn layer_with_groups() -> LayerDef {
         LayerDef {
@@ -716,6 +667,20 @@ mod tests {
         assert_eq!(hazards, vec![3]);
         // Values pointing at a missing group stay reachable as ungrouped.
         assert_eq!(intgrid_values_in_group(&layer, 99).len(), 1);
+    }
+
+    #[test]
+    fn intgrid_filter_matches_name_number_and_group() {
+        let layer = layer_with_groups();
+        let solid = &layer.int_grid_values[0];
+        let spikes = &layer.int_grid_values[2];
+
+        assert!(intgrid_value_matches(solid, Some("Walls"), ""));
+        assert!(intgrid_value_matches(solid, Some("Walls"), "sol"));
+        assert!(intgrid_value_matches(solid, Some("Walls"), "#1"));
+        assert!(intgrid_value_matches(solid, Some("Walls"), "walls"));
+        assert!(!intgrid_value_matches(spikes, Some("Hazards"), "solid"));
+        assert!(intgrid_value_matches(spikes, Some("Hazards"), "haz"));
     }
 
     #[test]

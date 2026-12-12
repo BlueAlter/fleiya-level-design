@@ -1,8 +1,8 @@
 //! Panel dock rendering for side slots and collapsible bottom tray.
 
 use egui::{
-    pos2, vec2, CornerRadius, CursorIcon, FontId, Id, LayerId, Order, Panel, Pos2, Rect,
-    RichText, Sense, Stroke, StrokeKind, Ui,
+    pos2, vec2, CornerRadius, CursorIcon, FontId, Id, LayerId, Order, Panel, Pos2, Rect, RichText,
+    Sense, Stroke, StrokeKind, Ui,
 };
 use lc_canvas::icons::{paint_icon, Icon};
 use lc_canvas::theme::{self, Tokens};
@@ -298,9 +298,15 @@ fn resolve_panel_id(app: &ShellApp, id: &PanelId) -> PanelId {
 fn panel_title_and_drag(app: &ShellApp, panel_id: &PanelId) -> (String, bool) {
     let resolved = resolve_panel_id(app, panel_id);
     let panel_ref = app.registry.find_panel(&resolved);
-    let title = panel_ref
-        .map(|p| p.title().to_owned())
-        .unwrap_or_else(|| panel_id.as_str().to_owned());
+    let title = if resolved.as_str() == "tileset" {
+        // The combined palette is the dock for whichever layer is selected, so
+        // its tab follows the layer kind instead of a fixed "Tileset" label.
+        tileset_panel_title(active_layer_kind(app)).to_owned()
+    } else {
+        panel_ref
+            .map(|p| p.title().to_owned())
+            .unwrap_or_else(|| panel_id.as_str().to_owned())
+    };
     let can_drag = panel_ref.is_none_or(|p| {
         p.can_dragable()
             && matches!(
@@ -309,6 +315,23 @@ fn panel_title_and_drag(app: &ShellApp, panel_id: &PanelId) -> (String, bool) {
             )
     });
     (title, can_drag)
+}
+
+/// Tab title for the combined palette, derived from the active layer kind.
+fn tileset_panel_title(kind: Option<lc_core::layer::LayerKind>) -> &'static str {
+    use lc_core::layer::LayerKind;
+    match kind {
+        Some(LayerKind::IntGrid) => "IntGrid",
+        Some(LayerKind::Entities) => "Entities",
+        Some(LayerKind::Auto) => "Auto Layer",
+        Some(LayerKind::Tiles) | None => "Tileset",
+    }
+}
+
+/// Layer kind selected in the Layers panel, if any.
+fn active_layer_kind(app: &ShellApp) -> Option<lc_core::layer::LayerKind> {
+    let layer_id = app.session.active_layer?;
+    app.project.defs.layer(layer_id).map(|def| def.kind)
 }
 
 fn render_panel_body(app: &mut ShellApp, ui: &mut Ui, id: &PanelId) {
@@ -434,7 +457,8 @@ pub fn render_dock_slot(
                     let left_chevron_w = if group_count > 1 { 22.0 } else { 0.0 };
                     let tabs_budget =
                         (ui.available_width() - right_controls_w - left_chevron_w).max(64.0);
-                    let tab_width = (tabs_budget / grp.panels.len().max(1) as f32).clamp(56.0, 132.0);
+                    let tab_width =
+                        (tabs_budget / grp.panels.len().max(1) as f32).clamp(56.0, 132.0);
 
                     if group_count > 1 {
                         let chev = chevron(ui, !grp.collapsed, t.muted);
@@ -575,8 +599,10 @@ pub fn render_dock_slot(
                     // Grip ticks in remaining header room + right-aligned column controls
                     let rem_w = (ui.available_width() - right_controls_w).max(0.0);
                     if rem_w > 0.0 {
-                        let (grip_r, _) =
-                            ui.allocate_exact_size(vec2(rem_w, DOCK_TAB_HEADER_HEIGHT), Sense::hover());
+                        let (grip_r, _) = ui.allocate_exact_size(
+                            vec2(rem_w, DOCK_TAB_HEADER_HEIGHT),
+                            Sense::hover(),
+                        );
                         paint_craft_grip_ticks(ui, &t, grip_r);
                     }
                     if show_col_controls {
@@ -709,7 +735,8 @@ fn render_inline_column_controls(
         DockSlotLocation::Right => Icon::ChevronRight,
         DockSlotLocation::Bottom => Icon::ChevronDown,
     };
-    let (arrow_rect, arrow_resp) = ui.allocate_exact_size(vec2(24.0, DOCK_TAB_HEADER_HEIGHT), Sense::click());
+    let (arrow_rect, arrow_resp) =
+        ui.allocate_exact_size(vec2(24.0, DOCK_TAB_HEADER_HEIGHT), Sense::click());
     let arrow_resp = arrow_resp
         .on_hover_cursor(CursorIcon::PointingHand)
         .on_hover_text("Collapse to icons");
@@ -736,7 +763,8 @@ fn render_inline_column_controls(
         }
     }
 
-    let (menu_rect, menu_resp) = ui.allocate_exact_size(vec2(24.0, DOCK_TAB_HEADER_HEIGHT), Sense::click());
+    let (menu_rect, menu_resp) =
+        ui.allocate_exact_size(vec2(24.0, DOCK_TAB_HEADER_HEIGHT), Sense::click());
     let menu_resp = menu_resp
         .on_hover_cursor(CursorIcon::PointingHand)
         .on_hover_text("Column options");
@@ -981,12 +1009,7 @@ fn render_column_bar(
     }
 }
 
-fn render_iconic_rail(
-    app: &mut ShellApp,
-    ui: &mut Ui,
-    t: &Tokens,
-    location: DockSlotLocation,
-) {
+fn render_iconic_rail(app: &mut ShellApp, ui: &mut Ui, t: &Tokens, location: DockSlotLocation) {
     let (groups, active_flyout) = match location {
         DockSlotLocation::Left => (
             app.dock_layout.left.groups.clone(),
@@ -1336,10 +1359,12 @@ pub fn render_floating_panels(app: &mut ShellApp, ctx: &egui::Context) {
                         // Draggable title/tab strip
                         let (hdr_rect, hdr_resp) =
                             ui.allocate_exact_size(vec2(w, theme::TAB_H), Sense::drag());
-                        ui.painter()
-                            .rect_filled(hdr_rect, CornerRadius::ZERO, t.bg);
-                        ui.painter()
-                            .hline(hdr_rect.x_range(), hdr_rect.bottom() - 0.5, t.hairline());
+                        ui.painter().rect_filled(hdr_rect, CornerRadius::ZERO, t.bg);
+                        ui.painter().hline(
+                            hdr_rect.x_range(),
+                            hdr_rect.bottom() - 0.5,
+                            t.hairline(),
+                        );
                         if hdr_resp.hovered() || hdr_resp.dragged() {
                             ctx.set_cursor_icon(if hdr_resp.dragged() {
                                 CursorIcon::Grabbing
@@ -1354,59 +1379,51 @@ pub fn render_floating_panels(app: &mut ShellApp, ctx: &egui::Context) {
                         }
 
                         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(hdr_rect));
-                        child.with_layout(
-                            egui::Layout::left_to_right(egui::Align::Center),
-                            |ui| {
-                                ui.add_space(8.0);
-                                paint_icon(
-                                    ui.painter(),
-                                    pos2(ui.cursor().min.x + 6.0, hdr_rect.center().y),
-                                    panel_icon_for_id(&active_id),
-                                    12.0,
-                                    t.accent_ink,
-                                );
-                                ui.add_space(16.0);
-                                let (title, _) = panel_title_and_drag(app, &active_id);
-                                ui.label(
-                                    RichText::new(title.to_uppercase())
-                                        .font(FontId::new(
-                                            theme::HUD_SIZE,
-                                            theme::mono_bold_for(ctx),
-                                        ))
-                                        .color(t.ink_strong),
-                                );
-                                ui.with_layout(
-                                    egui::Layout::right_to_left(egui::Align::Center),
-                                    |ui| {
-                                        ui.add_space(6.0);
-                                        if ui
-                                            .add(
-                                                egui::Button::new(
-                                                    Icon::Close.rich(ctx, 12.0, t.muted),
-                                                )
+                        child.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                            ui.add_space(8.0);
+                            paint_icon(
+                                ui.painter(),
+                                pos2(ui.cursor().min.x + 6.0, hdr_rect.center().y),
+                                panel_icon_for_id(&active_id),
+                                12.0,
+                                t.accent_ink,
+                            );
+                            ui.add_space(16.0);
+                            let (title, _) = panel_title_and_drag(app, &active_id);
+                            ui.label(
+                                RichText::new(title.to_uppercase())
+                                    .font(FontId::new(theme::HUD_SIZE, theme::mono_bold_for(ctx)))
+                                    .color(t.ink_strong),
+                            );
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    ui.add_space(6.0);
+                                    if ui
+                                        .add(
+                                            egui::Button::new(Icon::Close.rich(ctx, 12.0, t.muted))
                                                 .frame(false),
+                                        )
+                                        .on_hover_text("Close panel")
+                                        .clicked()
+                                    {
+                                        close_pid = Some(active_id.clone());
+                                    }
+                                    if ui
+                                        .add(
+                                            egui::Button::new(
+                                                Icon::Collapse.rich(ctx, 12.0, t.muted),
                                             )
-                                            .on_hover_text("Close panel")
-                                            .clicked()
-                                        {
-                                            close_pid = Some(active_id.clone());
-                                        }
-                                        if ui
-                                            .add(
-                                                egui::Button::new(
-                                                    Icon::Collapse.rich(ctx, 12.0, t.muted),
-                                                )
-                                                .frame(false),
-                                            )
-                                            .on_hover_text("Dock back")
-                                            .clicked()
-                                        {
-                                            dock_back = Some((active_id.clone(), fg.return_slot));
-                                        }
-                                    },
-                                );
-                            },
-                        );
+                                            .frame(false),
+                                        )
+                                        .on_hover_text("Dock back")
+                                        .clicked()
+                                    {
+                                        dock_back = Some((active_id.clone(), fg.return_slot));
+                                    }
+                                },
+                            );
+                        });
 
                         // Body
                         let body_h = (h - theme::TAB_H - 12.0).max(60.0);
@@ -1630,6 +1647,16 @@ mod tests {
         assert_eq!(insertion_index(&slot, pos2(250.0, 10.0)), 3);
         assert_eq!(insertion_index(&slot, pos2(290.0, 10.0)), 3);
         assert_eq!(insertion_index(&slot, pos2(150.0, 100.0)), 3);
+    }
+
+    #[test]
+    fn tileset_tab_title_follows_the_active_layer_kind() {
+        use lc_core::layer::LayerKind;
+        assert_eq!(tileset_panel_title(Some(LayerKind::Tiles)), "Tileset");
+        assert_eq!(tileset_panel_title(Some(LayerKind::IntGrid)), "IntGrid");
+        assert_eq!(tileset_panel_title(Some(LayerKind::Entities)), "Entities");
+        assert_eq!(tileset_panel_title(Some(LayerKind::Auto)), "Auto Layer");
+        assert_eq!(tileset_panel_title(None), "Tileset");
     }
 
     #[test]
