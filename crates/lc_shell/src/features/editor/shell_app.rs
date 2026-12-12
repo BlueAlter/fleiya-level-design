@@ -654,6 +654,24 @@ impl ShellApp {
         }
     }
 
+    /// Records `path` as the most recent project in preferences.
+    ///
+    /// The display name is derived from the path so two projects sharing the
+    /// default `project.lcproj` file name stay distinguishable.
+    fn record_recent_project(&mut self, path: &std::path::Path) {
+        let name = lc_io::recent_project_name(path);
+        let opened_at = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|elapsed| elapsed.as_secs())
+            .unwrap_or(0);
+        lc_io::record_recent_project(
+            &mut self.preferences.general.recent_projects,
+            path,
+            &name,
+            opened_at,
+        );
+    }
+
     /// Saves the active project to the given directory path using `lc_io`.
     pub fn save_project_to_path(&mut self, path: &std::path::Path) -> Result<(), lc_io::IoError> {
         lc_io::save_project(&self.project, path)?;
@@ -662,6 +680,7 @@ impl ShellApp {
             .set_project_dir(path.parent().map(|p| p.to_path_buf()));
         self.is_dirty = false;
         self.preferences.general.last_project_path = Some(path.display().to_string());
+        self.record_recent_project(path);
         self.save_preferences();
         self.status_message = format!("Project saved to {}", path.display());
         tracing::info!(path = %path.display(), "Saved project");
@@ -726,6 +745,7 @@ impl ShellApp {
         self.dock_state = DockState::new(Vec::new());
         self.is_dirty = false;
         self.preferences.general.last_project_path = Some(path.display().to_string());
+        self.record_recent_project(path);
         self.save_preferences();
         self.status_message = format!("Opened project from {}", path.display());
         tracing::info!(path = %path.display(), "Opened project");
