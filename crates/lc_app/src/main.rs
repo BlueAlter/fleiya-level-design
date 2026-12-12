@@ -93,18 +93,19 @@ fn handle_edge_resize(ctx: &egui::Context) {
 
 fn main() -> eframe::Result {
     let (console_buffer, _writer) = init_shell_logging();
-    tracing::info!("Starting Fleiya Level Design Project editor...");
+    tracing::info!("Starting Mapveil Level Design editor...");
 
     let native_options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_decorations(false)
+            .with_icon(lc_shell::app_icon())
             .with_inner_size([820.0, 500.0])
             .with_min_inner_size([640.0, 420.0]),
         ..Default::default()
     };
 
     eframe::run_native(
-        "Fleiya Level Design Project",
+        "Mapveil Level Design",
         native_options,
         Box::new(move |cc| {
             theme::install_fonts(&cc.egui_ctx);

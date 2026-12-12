@@ -28,6 +28,97 @@ fn test_button_widths_split_evenly() {
 }
 
 #[test]
+fn test_modal_button_order_platform() {
+    let buttons = [
+        ModalButton::new(1, "Delete", ModalButtonKind::Danger),
+        ModalButton::new(2, "Cancel", ModalButtonKind::Normal),
+        ModalButton::new(3, "Save", ModalButtonKind::Primary),
+    ];
+
+    // Windows commits first: Accept, Destructive, Cancel last.
+    assert_eq!(modal_button_order(&buttons, true), vec![2, 0, 1]);
+    // macOS and Linux close first: Cancel, Destructive, Accept last.
+    assert_eq!(modal_button_order(&buttons, false), vec![1, 0, 2]);
+
+    // Ties keep the caller's order.
+    let cancels = [
+        ModalButton::new(1, "No", ModalButtonKind::Normal),
+        ModalButton::new(2, "Cancel", ModalButtonKind::Normal),
+    ];
+    assert_eq!(modal_button_order(&cancels, true), vec![0, 1]);
+
+    // Empty and single rows are unchanged.
+    assert!(modal_button_order::<u8>(&[], true).is_empty());
+    let one = [ModalButton::new(1, "OK", ModalButtonKind::Primary)];
+    assert_eq!(modal_button_order(&one, false), vec![0]);
+}
+
+#[test]
+fn test_modal_title_band_moves_window() {
+    let ctx = Context::default();
+    theme::install_fonts(&ctx);
+    theme::apply(&ctx, ThemeChoice::Dark);
+
+    let buttons = [
+        ModalButton::new(10, "Confirm", ModalButtonKind::Primary),
+        ModalButton::new(20, "Cancel", ModalButtonKind::Normal),
+    ];
+    let screen = Rect::from_min_size(Pos2::ZERO, vec2(1024.0, 768.0));
+    let run = |events: Vec<egui::Event>| {
+        let raw_input = RawInput {
+            screen_rect: Some(screen),
+            events,
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(raw_input, |ui| {
+            let res = modal(
+                ui.ctx(),
+                "drag_modal",
+                ModalSpec {
+                    title: "Drag Me".into(),
+                    body: |_| {},
+                    buttons: &buttons,
+                    width: 350.0,
+                    default_button: None,
+                },
+            );
+            assert_eq!(res, None);
+        });
+        output.textures_delta.clear();
+    };
+
+    // The first pass lays the dialog out and the second settles its anchored
+    // position; egui enables widgets and hit-testing from the next pass on.
+    run(Vec::new());
+    run(Vec::new());
+
+    // The dialog is centered at (512, 384); its title band sits above that point.
+    let start = Pos2::new(512.0, 345.0);
+    let end = Pos2::new(602.0, 385.0);
+    run(vec![egui::Event::PointerButton {
+        pos: start,
+        button: egui::PointerButton::Primary,
+        pressed: true,
+        modifiers: Default::default(),
+    }]);
+    run(vec![egui::Event::PointerMoved(end)]);
+    run(vec![egui::Event::PointerButton {
+        pos: end,
+        button: egui::PointerButton::Primary,
+        pressed: false,
+        modifiers: Default::default(),
+    }]);
+
+    let offset: Vec2 = ctx
+        .memory(|m| m.data.get_temp(Id::new("drag_modal").with("dialog_offset")))
+        .expect("dragging the title band stores the window offset");
+    assert!(
+        (offset.x - 90.0).abs() < 2.0 && (offset.y - 40.0).abs() < 2.0,
+        "title band drag should move the window by the pointer delta, got {offset:?}"
+    );
+}
+
+#[test]
 fn test_handle_modal_keys_pure_logic() {
     assert_eq!(handle_modal_keys(false, false), ModalKeyAction::None);
     assert_eq!(handle_modal_keys(true, false), ModalKeyAction::Cancel);

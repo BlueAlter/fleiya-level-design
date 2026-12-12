@@ -235,7 +235,7 @@ impl RowBody {
                     .max_rect(rect)
                     .layout(Layout::left_to_right(Align::Center)),
             );
-            child.set_clip_rect(rect);
+            child.set_clip_rect(rect.intersect(ui.clip_rect()));
             child.set_max_width(rect.width());
             Some(add(&mut child))
         } else {

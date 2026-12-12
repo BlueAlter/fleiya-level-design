@@ -132,13 +132,11 @@ enum DialogRequest {
 }
 
 fn run_dialog(request: DialogRequest) -> FileDialogOutcome {
-    let dialog = rfd::FileDialog::new().add_filter("Fleiya Level Design Project", &["lcproj"]);
+    let dialog = rfd::FileDialog::new().add_filter("Mapveil Level Design", &["lcproj"]);
     let picked = match request {
-        DialogRequest::OpenProject => dialog
-            .set_title("Open Fleiya Level Design Project")
-            .pick_file(),
+        DialogRequest::OpenProject => dialog.set_title("Open Mapveil Level Design").pick_file(),
         DialogRequest::SaveProjectAs => dialog
-            .set_title("Save Fleiya Level Design Project As")
+            .set_title("Save Mapveil Level Design As")
             .set_file_name("project.lcproj")
             .save_file(),
     };

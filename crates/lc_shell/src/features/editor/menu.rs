@@ -4,7 +4,6 @@ use egui::{RichText, Ui};
 use egui_dock::DockState;
 use lc_canvas::icons::Icon;
 use lc_canvas::theme::{self};
-use lc_canvas::widgets::{hud, status_dot};
 use lc_core::project::Project;
 use lc_io::ShortcutAction;
 use lc_ui_api::events::EditorEvent;
@@ -13,10 +12,6 @@ use crate::features::editor::app_mode::AppMode;
 use crate::features::editor::shell_app::ShellApp;
 use crate::features::settings::shortcuts::{actions_in_dispatch_order, to_egui_shortcut};
 use crate::shared::ui::icon_button::{icon_button, IconButtonStyle};
-
-/// The clean "SAVED" chip is intentionally hidden from the top bar; the
-/// unsaved warning still appears when the project has pending edits.
-const SHOW_SAVED_CHIP: bool = false;
 
 /// Handles top-level menu bar rendering.
 pub fn render_menu_bar(app: &mut ShellApp, ui: &mut Ui) {
@@ -48,14 +43,23 @@ pub fn render_menu_bar(app: &mut ShellApp, ui: &mut Ui) {
             }
             ui.spacing_mut().interact_size.y = theme::TOP_BAR_H;
             egui::MenuBar::new().ui(ui, |ui| {
-                // Wordmark: a small accent square plus Archivo display text.
-                let (mark, _) = ui.allocate_exact_size(egui::vec2(7.0, 7.0), egui::Sense::hover());
-                ui.painter()
-                    .rect_filled(mark, egui::CornerRadius::ZERO, t.accent);
+                // Wordmark: the app icon plus the Marcellus SC brand text.
+                if let Some(texture) = crate::shared::branding::icon_texture(ui.ctx()) {
+                    ui.add(
+                        egui::Image::new(&texture)
+                            .fit_to_exact_size(egui::vec2(22.0, 22.0))
+                            .corner_radius(6.0),
+                    );
+                } else {
+                    let (mark, _) =
+                        ui.allocate_exact_size(egui::vec2(7.0, 7.0), egui::Sense::hover());
+                    ui.painter()
+                        .rect_filled(mark, egui::CornerRadius::ZERO, t.accent);
+                }
                 ui.add_space(6.0);
                 ui.label(
-                    RichText::new("FLEIYA LEVEL DESIGN")
-                        .font(egui::FontId::new(16.0, theme::display_for(ui.ctx())))
+                    RichText::new("Mapveil Level Design")
+                        .font(egui::FontId::new(17.0, theme::brand_for(ui.ctx())))
                         .color(t.ink_strong),
                 );
                 ui.add_space(12.0);
@@ -83,83 +87,6 @@ pub fn render_menu_bar(app: &mut ShellApp, ui: &mut Ui) {
                         app.request_save_project_as_dialog();
                         ui.close();
                     }
-                });
-
-                menu_button(ui, "WINDOWS", |ui| {
-                    if ui.button("Layers Workspace  Ctrl+2").clicked() {
-                        app.active_mode = crate::features::editor::app_mode::AppMode::Layers;
-                        if app.selected_layer_def.is_none() {
-                            app.selected_layer_def = app.project.defs.layers.first().map(|l| l.id);
-                        }
-                        if let Some(id) = app.selected_layer_def {
-                            app.layer_view_state.select_layer(id);
-                        }
-                        ui.close();
-                    }
-                    if ui.button("Entities Workspace  Ctrl+3").clicked() {
-                        app.active_mode = crate::features::editor::app_mode::AppMode::Entities;
-                        if app.selected_entity_def.is_none() {
-                            app.selected_entity_def =
-                                app.project.defs.entities.first().map(|e| e.id);
-                        }
-                        if let Some(id) = app.selected_entity_def {
-                            app.entity_view_state.select_entity(id);
-                        }
-                        ui.close();
-                    }
-                    if ui.button("Tilesets Workspace  Ctrl+4").clicked() {
-                        app.active_mode = crate::features::editor::app_mode::AppMode::Tilesets;
-                        if app.selected_tileset_def.is_none() {
-                            app.selected_tileset_def =
-                                app.project.defs.tilesets.first().map(|t| t.id);
-                        }
-                        if let Some(id) = app.selected_tileset_def {
-                            app.tileset_view_state.select_tileset(id);
-                        }
-                        ui.close();
-                    }
-                    if ui.button("Enums Workspace  Ctrl+5").clicked() {
-                        app.active_mode = AppMode::Enums;
-                        ui.close();
-                    }
-                    if ui.button("Settings Workspace  Ctrl+6").clicked() {
-                        app.active_mode = AppMode::Settings;
-                        ui.close();
-                    }
-                    let in_editor = app.active_mode == AppMode::Editor;
-                    ui.add_enabled_ui(in_editor, |ui| {
-                        if ui
-                            .checkbox(&mut app.show_entities_window, "Entities Window")
-                            .clicked()
-                        {
-                            ui.close();
-                        }
-                        if ui
-                            .checkbox(&mut app.show_layer_window, "Layers Window")
-                            .clicked()
-                        {
-                            ui.close();
-                        }
-                        if !app.dock_layout.closed_panels.is_empty() {
-                            ui.separator();
-                            let closed = app.dock_layout.closed_panels.clone();
-                            for pid in closed {
-                                let label = format!("Restore {}", pid.as_str());
-                                if ui.button(label).clicked() {
-                                    app.dock_layout.restore_panel(
-                                        &pid,
-                                        crate::features::editor::dock_layout::DockSlotLocation::Right,
-                                    );
-                                    ui.close();
-                                }
-                            }
-                        }
-                        ui.separator();
-                        if ui.button("Reset Dock Layout").clicked() {
-                            app.dock_layout.reset_default();
-                            ui.close();
-                        }
-                    });
                 });
 
                 // Centered workspace title in the top bar (elided if narrow)
@@ -260,16 +187,6 @@ pub fn render_menu_bar(app: &mut ShellApp, ui: &mut Ui) {
                     if min_resp.clicked() {
                         ui.ctx()
                             .send_viewport_cmd(egui::ViewportCommand::Minimized(true));
-                    }
-
-                    ui.add_space(8.0);
-
-                    if app.is_dirty() {
-                        hud(ui, "UNSAVED", t.warn);
-                        ui.add_space(4.0);
-                        status_dot(ui, t.warn);
-                    } else if SHOW_SAVED_CHIP {
-                        hud(ui, "SAVED", t.faint);
                     }
                 });
             });

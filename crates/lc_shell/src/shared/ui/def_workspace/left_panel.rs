@@ -281,9 +281,12 @@ pub fn def_left_panel<ID: Copy + PartialEq + std::fmt::Debug>(
                                 render_def_group_list(
                                     ui,
                                     t,
-                                    items,
-                                    &groups[0].item_indices,
-                                    selected_id,
+                                    GroupListSpec {
+                                        items,
+                                        indices: &groups[0].item_indices,
+                                        selected_id,
+                                        scope: "flat",
+                                    },
                                     drag_state,
                                     &mut actions,
                                 );
@@ -305,9 +308,12 @@ pub fn def_left_panel<ID: Copy + PartialEq + std::fmt::Debug>(
                                             render_def_group_list(
                                                 ui,
                                                 t,
-                                                items,
-                                                &group.item_indices,
-                                                selected_id,
+                                                GroupListSpec {
+                                                    items,
+                                                    indices: &group.item_indices,
+                                                    selected_id,
+                                                    scope: &group.label,
+                                                },
                                                 &mut grp_drag,
                                                 &mut actions,
                                             );
@@ -332,22 +338,40 @@ pub fn def_left_panel<ID: Copy + PartialEq + std::fmt::Debug>(
     actions
 }
 
+/// Read-only inputs for one tag group's reorderable list.
+struct GroupListSpec<'a, ID> {
+    /// All definitions of the panel.
+    items: &'a [DefItem<ID>],
+    /// Indices into `items` that belong to this group.
+    indices: &'a [usize],
+    /// Currently selected definition.
+    selected_id: Option<ID>,
+    /// Group label, used to keep egui ids unique across groups.
+    scope: &'a str,
+}
+
 fn render_def_group_list<ID: Copy + PartialEq + std::fmt::Debug>(
     ui: &mut Ui,
     t: &Tokens,
-    items: &[DefItem<ID>],
-    indices: &[usize],
-    selected_id: Option<ID>,
+    spec: GroupListSpec<'_, ID>,
     drag_state: &mut DragListState,
     actions: &mut Vec<DefLeftPanelAction<ID>>,
 ) {
+    let GroupListSpec {
+        items,
+        indices,
+        selected_id,
+        scope,
+    } = spec;
     let has_icons = indices.iter().any(|&idx| items[idx].icon.is_some());
     let list_items: Vec<ListItem> = indices
         .iter()
         .map(|&idx| {
             let it = &items[idx];
             let is_selected = selected_id == Some(it.id);
-            let mut li = ListItem::new(("def_item", idx), GhostPreview::new(&it.name))
+            // The same item can appear under several tag groups, so the group
+            // scope keeps the egui ids unique across groups.
+            let mut li = ListItem::new(("def_item", scope, idx), GhostPreview::new(&it.name))
                 .selected(is_selected)
                 .clickable(true)
                 .trailing(Trailing::Kebab);

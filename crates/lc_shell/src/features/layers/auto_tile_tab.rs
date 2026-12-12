@@ -1,9 +1,7 @@
 //! `AUTO TILE` tab coordinator with strict uninteractable guard + 3-zone LDtk workbench
 //! (`Left RULES` + `Center [Rule Editor | Auto-Layer Rules Assistant]` + `Right LIVE SANDBOX PREVIEW`).
 
-use egui::{
-    vec2, Color32, CornerRadius, Frame, Id, Margin, RichText, Sense, Stroke, TextureHandle, Ui,
-};
+use egui::{vec2, Color32, CornerRadius, Id, RichText, Sense, Stroke, TextureHandle, Ui};
 use lc_canvas::icons::Icon;
 use lc_canvas::theme::Tokens;
 use lc_core::auto_rules::IntGridValueGroupDef;
@@ -18,9 +16,7 @@ use super::rule_wizard::render_center_rules_assistant;
 use super::state::{CenterAutoMode, LayerViewState};
 use crate::features::editor::shell_app::ShellApp;
 use crate::shared::ui::info_banner::info_banner;
-use crate::shared::ui::modal::{
-    button_widths, dialog_shell, dialog_shell_with_header, DIALOG_BUTTON_GAP,
-};
+use crate::shared::ui::modal::{button_widths, dialog_shell_with_header, DIALOG_BUTTON_GAP};
 use crate::shared::ui::tile_picker::{TilePickerEvent, TilesetData};
 use lc_feature_layers::{AddAutoRuleGroupCommand, UpdateAutoRuleGroupCommand};
 
@@ -156,8 +152,7 @@ pub fn render_auto_tile_tab(
     let wizard_open = ctx.interactive && state.center_auto_mode == CenterAutoMode::RulesAssistant;
     let any_group_modal = state.group_color_modal.is_some()
         || state.group_oob_modal.is_some()
-        || state.group_remap_modal.is_some()
-        || state.sandbox_biome_modal;
+        || state.group_remap_modal.is_some();
     let modal_open = ctx.interactive && any_group_modal;
     let center_enabled = ctx.interactive && !wizard_open && !modal_open;
     ui.add_enabled_ui(center_enabled, |ui| {
@@ -494,68 +489,8 @@ fn render_group_context_modals(
         return;
     }
 
-    // 3. Preview Sandbox Biome Simulator Modal
-    if state.sandbox_biome_modal {
-        let biome_enum = super::auto_tile_modifiers::resolve_layer_biome_enum(app, def);
-        let buttons = [crate::shared::ui::modal::ModalButton::new(
-            1u8,
-            "Done",
-            crate::shared::ui::modal::ModalButtonKind::Primary,
-        )];
-        let closed = crate::shared::ui::modal::modal(
-            ui.ctx(),
-            "sandbox_biome_modal",
-            crate::shared::ui::modal::ModalSpec {
-                title: "PREVIEW BIOMES".to_string(),
-                body: |ui| {
-                    if let Some(enum_def) = biome_enum.as_ref() {
-                        ui.label(
-                            RichText::new(format!("Simulate active biomes ({}):", enum_def.name))
-                                .size(11.0)
-                                .strong()
-                                .color(t.ink_strong),
-                        );
-                        ui.add_space(6.0);
-                        let mut active_biomes: Vec<String> = state
-                            .sandbox_biomes_text
-                            .split(',')
-                            .map(|s| s.trim().to_string())
-                            .filter(|s| !s.is_empty())
-                            .collect();
-                        if super::auto_tile_modifiers::render_biome_enum_picker_list(
-                            app,
-                            ui,
-                            t,
-                            &mut active_biomes,
-                            enum_def,
-                            true,
-                            true,
-                        ) {
-                            state.sandbox_biomes_text = active_biomes.join(", ");
-                        }
-                    } else {
-                        ui.label(
-                            RichText::new(
-                                "No Biome Enum assigned in LAYERS DEF. Enter simulated biome tags (comma-separated):",
-                            )
-                            .size(11.0)
-                            .color(t.muted),
-                        );
-                        ui.add_space(6.0);
-                        ui.text_edit_singleline(&mut state.sandbox_biomes_text);
-                    }
-                },
-                buttons: &buttons,
-                width: 340.0,
-                default_button: Some(1),
-            },
-        )
-        .is_some();
-        if closed {
-            state.sandbox_biome_modal = false;
-        }
-        return;
-    }
+    // 3. Preview Sandbox Biome picker now lives in an inline menu next to the
+    // preview button, so there is no modal to poll here.
 
     // 4. Duplicate and Remap Modal
     if let Some((gid, mut from_val, mut to_val)) = state.group_remap_modal {

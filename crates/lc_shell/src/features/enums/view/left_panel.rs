@@ -47,6 +47,9 @@ pub fn render_left_panel(
         )
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
+            // Pin the list to the panel content width so the cards line up with the
+            // search box instead of re-reading a widget-dependent width per row.
+            let list_w = ui.available_width();
 
             // 1. Top action row: "+ New Enum" (stretches) + square 1:1 "..." button
             let btn_h = CONTROL_HEIGHT_COMPACT;
@@ -173,16 +176,16 @@ pub fn render_left_panel(
             let mut pending_list_action: Option<EnumListAction> = None;
             let selected_changed = state.previous_selected_enum != app.selected_enum_def;
 
-            let mut scroll = egui::style::ScrollStyle::thin();
-            scroll.floating_allocated_width = 0.0;
-            ui.style_mut().spacing.scroll = scroll;
-
+            // Use the app scroll style (invisible until hovered) like the other
+            // definition panels; `ScrollStyle::thin` paints its background over the
+            // right edge of every card.
             ScrollArea::vertical()
                 .id_salt("enum_cards_scroll")
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
                     ui.spacing_mut().item_spacing.y = 0.0;
-                    ui.set_max_width(ui.available_width());
+                    ui.set_min_width(list_w);
+                    ui.set_max_width(list_w);
                     if filtered_indices.is_empty() {
                         ui.vertical_centered(|ui| {
                             ui.add_space(20.0);
@@ -197,10 +200,8 @@ pub fn render_left_panel(
                                         .enum_drag
                                         .row_size()
                                         .map_or(ENUM_CARD_HEIGHT, |size| size.y);
-                                    let (ph_rect, _) = ui.allocate_exact_size(
-                                        vec2(ui.available_width(), ph_h),
-                                        Sense::hover(),
-                                    );
+                                    let (ph_rect, _) =
+                                        ui.allocate_exact_size(vec2(list_w, ph_h), Sense::hover());
                                     paint_placeholder(ui.painter(), ph_rect, &drag_theme);
                                     if let Some(drag_idx) = state.enum_drag.dragging_index() {
                                         if let Some(&real_idx) = filtered_indices.get(drag_idx) {
@@ -243,7 +244,7 @@ pub fn render_left_panel(
                                 None => continue,
                             };
                             let is_selected = app.selected_enum_def == Some(e.id);
-                            let card_w = ui.available_width();
+                            let card_w = list_w;
                             let content_h = ENUM_CARD_HEIGHT - 2.0 * ENUM_CARD_PADDING_Y - 2.0;
 
                             let (row_rect, row_resp) = ui.allocate_exact_size(

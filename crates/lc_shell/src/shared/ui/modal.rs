@@ -2,7 +2,10 @@
 //!
 //! Provides a standardized modal dialog supporting custom body closures,
 //! keyboard focus management (Esc cancels, Enter triggers primary/danger),
-//! background scrim overlay, and structured buttons.
+//! background scrim overlay, and structured buttons. The chrome follows the
+//! craft-libs dialog: a title band the user drags to move the window, an
+//! optional close action, and buttons ordered the way the platform orders
+//! dialog answers.
 //!
 //! # Usage Example
 //! ```ignore
@@ -31,13 +34,13 @@
 
 use egui::{
     vec2, Align, Align2, Button, Color32, Context, CornerRadius, FontId, Frame, Id, Key, Layout,
-    Margin, Order, RichText, Sense, Stroke, Ui,
+    Margin, Order, Rect, Response, RichText, Sense, Stroke, Ui, Vec2,
 };
 use lc_canvas::theme::Tokens;
 
 use super::workspace_metrics::CONTROL_HEIGHT_COMPACT;
 
-/// Height of the dialog header card in pixels.
+/// Height of the dialog title band in pixels.
 pub const DIALOG_HEADER_HEIGHT: f32 = 40.0;
 
 /// Inner padding of the dialog content card in pixels.
@@ -100,11 +103,12 @@ where
     pub default_button: Option<ButtonId>,
 }
 
-/// Renders the shared two-card dialog chrome (header card + content card, zero gap).
+/// Renders the shared dialog chrome (title band + content card, zero gap).
 ///
 /// The dialog is a single sharp outer frame divided into two full-width cards:
-/// a themed header strip and a content card with [`DIALOG_CONTENT_PADDING`] inner margin.
-/// `width` is the content width; the outer frame adds the content padding on both sides.
+/// a themed title band and a content card with [`DIALOG_CONTENT_PADDING`] inner
+/// margin. `width` is the content width; the outer frame adds the content
+/// padding on both sides.
 pub fn dialog_shell<R>(
     ui: &mut Ui,
     t: &Tokens,
@@ -116,7 +120,7 @@ pub fn dialog_shell<R>(
 }
 
 /// Same as [`dialog_shell`], but lets callers add trailing header controls (for example a
-/// close button). `header_right` is rendered right-aligned inside the header card.
+/// close button). `header_right` is rendered right-aligned inside the title band.
 pub fn dialog_shell_with_header<R>(
     ui: &mut Ui,
     t: &Tokens,
@@ -125,6 +129,40 @@ pub fn dialog_shell_with_header<R>(
     header_right: impl FnOnce(&mut Ui),
     body: impl FnOnce(&mut Ui) -> R,
 ) -> R {
+    dialog_shell_impl(ui, t, width, title, false, header_right, body).inner
+}
+
+/// What [`dialog_shell_with_header_ex`] returns: the body output and the title
+/// band response, whose drag delta the host applies to its window.
+pub struct DialogShellOutput<R> {
+    /// Output of the content card's body closure.
+    pub inner: R,
+    /// Response of the draggable title band.
+    pub header: Response,
+}
+
+/// [`dialog_shell_with_header`] with a draggable title band, reporting it so a
+/// host that owns the surrounding [`egui::Area`] can move the window.
+pub fn dialog_shell_with_header_ex<R>(
+    ui: &mut Ui,
+    t: &Tokens,
+    width: f32,
+    title: &str,
+    header_right: impl FnOnce(&mut Ui),
+    body: impl FnOnce(&mut Ui) -> R,
+) -> DialogShellOutput<R> {
+    dialog_shell_impl(ui, t, width, title, true, header_right, body)
+}
+
+fn dialog_shell_impl<R>(
+    ui: &mut Ui,
+    t: &Tokens,
+    width: f32,
+    title: &str,
+    draggable: bool,
+    header_right: impl FnOnce(&mut Ui),
+    body: impl FnOnce(&mut Ui) -> R,
+) -> DialogShellOutput<R> {
     let padding = DIALOG_CONTENT_PADDING;
     let outer = Frame::new()
         .fill(t.panel)
@@ -137,7 +175,7 @@ pub fn dialog_shell_with_header<R>(
             ui.set_width(width + 2.0 * padding);
             ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
 
-            // Card 1: header, flush against the content card (no gap).
+            // Card 1: title band, flush against the content card (no gap).
             let header = Frame::new()
                 .fill(t.sunken)
                 .inner_margin(Margin {
@@ -147,19 +185,36 @@ pub fn dialog_shell_with_header<R>(
                     bottom: 0,
                 })
                 .show(ui, |ui| {
+                    // Registered before the header controls so those keep their
+                    // clicks; the whole band drags the dialog window when the
+                    // host owns the area.
+                    let band =
+                        Rect::from_min_size(ui.max_rect().min, vec2(width, DIALOG_HEADER_HEIGHT));
+                    let sense = if draggable {
+                        Sense::DRAG
+                    } else {
+                        Sense::hover()
+                    };
+                    let drag = ui.interact(band, ui.id().with("dialog_title_band"), sense);
+                    let drag = if draggable {
+                        drag.on_hover_cursor(egui::CursorIcon::Move)
+                    } else {
+                        drag
+                    };
                     ui.allocate_ui_with_layout(
                         vec2(width, DIALOG_HEADER_HEIGHT),
                         Layout::left_to_right(Align::Center),
                         |ui| {
                             ui.label(
-                                RichText::new(title.to_uppercase())
-                                    .font(FontId::proportional(12.5))
+                                RichText::new(title)
+                                    .font(FontId::proportional(13.5))
                                     .strong()
                                     .color(t.ink_strong),
                             );
                             ui.with_layout(Layout::right_to_left(Align::Center), header_right);
                         },
                     );
+                    drag
                 });
             ui.painter().hline(
                 header.response.rect.x_range(),
@@ -168,14 +223,19 @@ pub fn dialog_shell_with_header<R>(
             );
 
             // Card 2: content, full width, with inner padding for its items.
-            Frame::new()
+            let inner = Frame::new()
                 .fill(t.panel)
                 .inner_margin(Margin::same(padding as i8))
                 .show(ui, |ui| {
                     ui.set_width(width);
                     body(ui)
                 })
-                .inner
+                .inner;
+
+            DialogShellOutput {
+                inner,
+                header: header.inner,
+            }
         })
         .inner
 }
@@ -193,7 +253,35 @@ pub fn button_widths(total: f32, count: usize, gap: f32) -> Vec<f32> {
     vec![each; count]
 }
 
-/// Renders the standard modal button row using [`button_widths`].
+/// Display order of the modal buttons, following the platform's dialog convention.
+///
+/// Windows puts the committing answers first (Accept, then a destructive proceed)
+/// and Cancel last; macOS and Linux put Cancel first and the accepting answer last.
+/// Ties keep the order the caller gave.
+pub fn modal_button_order<ButtonId>(
+    buttons: &[ModalButton<ButtonId>],
+    windows: bool,
+) -> Vec<usize> {
+    let rank = |kind: ModalButtonKind| -> u8 {
+        match (windows, kind) {
+            (true, ModalButtonKind::Primary) => 0,
+            (true, ModalButtonKind::Danger) => 1,
+            (true, ModalButtonKind::Normal) => 2,
+            (false, ModalButtonKind::Normal) => 0,
+            (false, ModalButtonKind::Danger) => 1,
+            (false, ModalButtonKind::Primary) => 2,
+        }
+    };
+    let mut order: Vec<usize> = (0..buttons.len()).collect();
+    order.sort_by_key(|&at| rank(buttons[at].kind));
+    order
+}
+
+/// Renders the standard modal button row using [`button_widths`], with the
+/// buttons placed in the platform's order for their roles.
+///
+/// The buttons are created in the caller's order and only their rectangles are
+/// ordered, so keyboard traversal keeps the order the caller gave them.
 fn modal_button_row<ButtonId: Clone + PartialEq>(
     ui: &mut Ui,
     t: &Tokens,
@@ -204,38 +292,52 @@ fn modal_button_row<ButtonId: Clone + PartialEq>(
         return None;
     }
     let widths = button_widths(ui.available_width(), buttons.len(), DIALOG_BUTTON_GAP);
+    let order = modal_button_order(buttons, cfg!(target_os = "windows"));
+    let mut slot_of = vec![0usize; buttons.len()];
+    for (slot, &at) in order.iter().enumerate() {
+        slot_of[at] = slot;
+    }
+
+    let row_height = CONTROL_HEIGHT_COMPACT;
+    let (row_rect, _) =
+        ui.allocate_exact_size(vec2(ui.available_width(), row_height), Sense::hover());
+
     let mut clicked = None;
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = DIALOG_BUTTON_GAP;
-        for (btn, width) in buttons.iter().zip(widths) {
-            let mut button_widget = Button::new(match btn.kind {
-                ModalButtonKind::Danger => RichText::new(&btn.label).color(Color32::WHITE),
-                ModalButtonKind::Primary => RichText::new(&btn.label).color(t.invert_fg),
-                ModalButtonKind::Normal => RichText::new(&btn.label).color(t.ink),
-            })
-            .corner_radius(CornerRadius::ZERO);
+    for (at, btn) in buttons.iter().enumerate() {
+        let slot = slot_of[at];
+        let x = row_rect.left() + slot as f32 * (widths[slot] + DIALOG_BUTTON_GAP);
+        let button_rect = Rect::from_min_size(
+            egui::pos2(x, row_rect.top()),
+            vec2(widths[slot], row_height),
+        );
 
-            match btn.kind {
-                ModalButtonKind::Danger => {
-                    button_widget = button_widget.fill(Color32::from_rgb(220, 38, 38));
-                }
-                ModalButtonKind::Primary => {
-                    button_widget = button_widget.fill(t.accent);
-                }
-                ModalButtonKind::Normal => {
-                    button_widget = button_widget.fill(t.sunken).stroke(t.hairline());
-                }
-            }
+        let mut button_widget = Button::new(match btn.kind {
+            ModalButtonKind::Danger => RichText::new(&btn.label).color(Color32::WHITE),
+            ModalButtonKind::Primary => RichText::new(&btn.label).color(t.invert_fg),
+            ModalButtonKind::Normal => RichText::new(&btn.label).color(t.ink),
+        })
+        .corner_radius(CornerRadius::ZERO);
 
-            let resp = ui.add_sized([width, CONTROL_HEIGHT_COMPACT], button_widget);
-            if Some(&btn.id) == initial_focus && ui.memory(|m| m.focused().is_none()) {
-                resp.request_focus();
+        match btn.kind {
+            ModalButtonKind::Danger => {
+                button_widget = button_widget.fill(Color32::from_rgb(220, 38, 38));
             }
-            if resp.clicked() {
-                clicked = Some(btn.id.clone());
+            ModalButtonKind::Primary => {
+                button_widget = button_widget.fill(t.accent);
+            }
+            ModalButtonKind::Normal => {
+                button_widget = button_widget.fill(t.sunken).stroke(t.hairline());
             }
         }
-    });
+
+        let resp = ui.put(button_rect, button_widget);
+        if Some(&btn.id) == initial_focus && ui.memory(|m| m.focused().is_none()) {
+            resp.request_focus();
+        }
+        if resp.clicked() {
+            clicked = Some(btn.id.clone());
+        }
+    }
     clicked
 }
 
@@ -348,25 +450,84 @@ where
         default_button,
     } = spec;
     let initial_focus_id = determine_initial_focus_button(default_button.as_ref(), buttons);
+    // The close action stands in for Cancel, so it only shows when the dialog
+    // has a safe answer to fall back on.
+    let has_cancel = buttons.iter().any(|b| b.kind == ModalButtonKind::Normal);
+    let mut header_close = false;
 
-    // 2. Dialog window centered in foreground, split into header + content cards.
+    // The title band moves the window; the offset is kept between frames and
+    // clamped so the dialog cannot be dragged out of the viewport.
+    let offset_id = base_id.with("dialog_offset");
+    let offset: Vec2 = ctx
+        .memory(|m| m.data.get_temp(offset_id))
+        .unwrap_or(Vec2::ZERO);
+    let mut next_offset = offset;
+    let mut dialog_size = Vec2::ZERO;
+
+    // 2. Dialog window centered in foreground, split into title band + content cards.
     egui::Area::new(base_id.with("dialog_area"))
         .order(Order::Foreground)
         .fade_in(false)
-        .anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0))
+        .anchor(Align2::CENTER_CENTER, offset)
         .show(ctx, |ui| {
             let t = Tokens::get(ctx);
-            clicked_button = dialog_shell(ui, &t, width, &title, |ui| {
-                body(ui);
-                if buttons.is_empty() {
-                    return None;
-                }
-                ui.add_space(16.0);
-                modal_button_row(ui, &t, buttons, initial_focus_id.as_ref())
-            });
+            let shell = dialog_shell_with_header_ex(
+                ui,
+                &t,
+                width,
+                &title,
+                |ui| {
+                    if has_cancel {
+                        let resp = ui
+                            .add(
+                                Button::new(lc_canvas::icons::Icon::Close.rich(
+                                    ui.ctx(),
+                                    12.0,
+                                    t.ink,
+                                ))
+                                .sense(Sense::CLICK)
+                                .fill(Color32::TRANSPARENT)
+                                .stroke(Stroke::NONE),
+                            )
+                            .on_hover_text("Close (ESC)");
+                        if resp.clicked() {
+                            header_close = true;
+                        }
+                    }
+                },
+                |ui| {
+                    body(ui);
+                    if buttons.is_empty() {
+                        return None;
+                    }
+                    ui.add_space(16.0);
+                    modal_button_row(ui, &t, buttons, initial_focus_id.as_ref())
+                },
+            );
+            clicked_button = shell.inner;
+            dialog_size = ui.min_rect().size();
+            if shell.header.dragged() && !header_close {
+                next_offset = offset + shell.header.drag_delta();
+            }
         });
 
-    // 3. Keyboard shortcut processing (Enter triggers Primary only; never Danger without focus)
+    if dialog_size != Vec2::ZERO {
+        let screen = ctx.viewport_rect();
+        let limit = ((screen.size() - dialog_size) * 0.5).max(Vec2::ZERO);
+        let clamped = vec2(
+            next_offset.x.clamp(-limit.x, limit.x),
+            next_offset.y.clamp(-limit.y, limit.y),
+        );
+        if clamped != offset {
+            ctx.memory_mut(|m| m.data.insert_temp(offset_id, clamped));
+        }
+    }
+
+    // 3. Header close acts like Cancel; otherwise keyboard shortcuts apply
+    // (Enter triggers Primary only, never Danger without focus).
+    if clicked_button.is_none() && header_close {
+        clicked_button = resolve_modal_action(ModalKeyAction::Cancel, buttons);
+    }
     if clicked_button.is_none() {
         let esc = ctx.input(|i| i.key_pressed(Key::Escape));
         let enter = ctx.input(|i| i.key_pressed(Key::Enter));

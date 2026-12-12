@@ -190,7 +190,7 @@ pub struct TagDef {
 
 impl Default for ShellApp {
     fn default() -> Self {
-        Self::new(Project::new("Fleiya Level Design Project"))
+        Self::new(Project::new("Mapveil Level Design"))
     }
 }
 
@@ -203,7 +203,7 @@ impl ShellApp {
 
     /// Creates a shell instance with default project and specified console buffer.
     pub fn from_console(console_buffer: SharedRingBuffer) -> Self {
-        Self::new_with_console(Project::new("Fleiya Level Design Project"), console_buffer)
+        Self::new_with_console(Project::new("Mapveil Level Design"), console_buffer)
     }
 
     /// Creates a new shell instance using an existing console ring buffer.
@@ -1037,19 +1037,17 @@ impl ShellApp {
                 crate::features::editor::menu::render_menu_bar(self, ui);
             });
 
-        // 2. Bottom status bar (in Editor mode, spans full window width beneath the rail)
-        if self.active_mode == crate::features::editor::app_mode::AppMode::Editor {
-            Panel::bottom("status_bar")
-                .exact_size(theme::STATUS_H)
-                .frame(
-                    egui::Frame::new()
-                        .fill(tokens.bg)
-                        .inner_margin(egui::Margin::ZERO),
-                )
-                .show(ui, |ui| {
-                    crate::features::editor::status_bar::render_status_bar(self, ui);
-                });
-        }
+        // 2. Bottom status bar: app-wide chrome, shown in every workspace.
+        Panel::bottom("status_bar")
+            .exact_size(theme::STATUS_H)
+            .frame(
+                egui::Frame::new()
+                    .fill(tokens.bg)
+                    .inner_margin(egui::Margin::ZERO),
+            )
+            .show(ui, |ui| {
+                crate::features::editor::status_bar::render_status_bar(self, ui);
+            });
 
         // 2b. Vertical left workspace rail (Editor, Layers, Entities, Tilesets, Enums)
         Panel::left("workspace_rail")

@@ -31,6 +31,7 @@ pub use features::world::doc_tab_viewer::{DocTabViewer, PlaceholderDocumentView}
 pub use lc_canvas::theme;
 pub use lc_core::command::DocKind;
 pub use shared::assets::ShellAssetService;
+pub use shared::branding::app_icon;
 pub use shared::file_dialog::{
     FileDialogHandle, FileDialogOutcome, FileDialogService, NativeFileDialogService,
 };
