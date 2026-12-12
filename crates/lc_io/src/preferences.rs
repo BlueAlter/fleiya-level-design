@@ -14,6 +14,63 @@ use std::path::{Path, PathBuf};
 /// Current preferences schema version.
 pub const PREFERENCES_VERSION: u32 = 1;
 
+/// Maximum number of recently opened projects kept in preferences.
+pub const RECENT_PROJECT_LIMIT: usize = 10;
+
+/// A project the user opened or saved, shown by the launcher.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecentProject {
+    /// Absolute path of the project file.
+    pub path: String,
+    /// Display name derived from the project folder or file stem.
+    pub name: String,
+    /// Unix timestamp (seconds) of the last time the project was opened.
+    pub opened_at: u64,
+}
+
+/// Records `path` as the newest recent project.
+///
+/// Existing entries for the same path are replaced so the list never holds
+/// duplicates, and the oldest entries are dropped beyond [`RECENT_PROJECT_LIMIT`].
+pub fn record_recent_project(
+    entries: &mut Vec<RecentProject>,
+    path: &Path,
+    name: &str,
+    opened_at: u64,
+) {
+    let path_string = path.to_string_lossy().into_owned();
+    entries.retain(|entry| entry.path != path_string);
+    entries.insert(
+        0,
+        RecentProject {
+            path: path_string,
+            name: name.to_string(),
+            opened_at,
+        },
+    );
+    entries.truncate(RECENT_PROJECT_LIMIT);
+}
+
+/// Derives a display name for a project file without reading the project.
+///
+/// A canonical `project.lcproj` uses its parent folder so two projects with the
+/// default file name stay distinguishable; otherwise the file stem wins.
+pub fn recent_project_name(path: &Path) -> String {
+    let stem = path
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned());
+    let parent = path
+        .parent()
+        .and_then(|parent| parent.file_name())
+        .map(|name| name.to_string_lossy().into_owned());
+
+    match stem.as_deref() {
+        Some("project") => parent.unwrap_or_else(|| "Untitled".to_string()),
+        Some(stem) if !stem.is_empty() => stem.to_string(),
+        _ => "Untitled".to_string(),
+    }
+}
+
 /// Subdirectory inside the user config root for Level Craft settings.
 const CONFIG_DIR_NAME: &str = "FleiyaLevelDesign";
 /// File name of the persisted preferences JSON.
@@ -108,6 +165,10 @@ pub struct GeneralPreferences {
     pub enable_editor_workspace: bool,
     /// Workspace mode selected when launching the editor.
     pub default_workspace: WorkspaceStartupMode,
+    /// Show the project launcher at startup when no project is opened explicitly.
+    pub show_launcher_on_startup: bool,
+    /// Recently opened or saved projects, newest first.
+    pub recent_projects: Vec<RecentProject>,
 }
 
 impl Default for GeneralPreferences {
@@ -119,6 +180,8 @@ impl Default for GeneralPreferences {
             confirm_before_exit_unsaved: true,
             enable_editor_workspace: true,
             default_workspace: WorkspaceStartupMode::Enums,
+            show_launcher_on_startup: true,
+            recent_projects: Vec::new(),
         }
     }
 }
@@ -360,4 +423,72 @@ pub fn save_preferences(prefs: &AppPreferences, path: &Path) -> Result<(), IoErr
     write_file_atomic(path, json)?;
     tracing::info!(path = %path.display(), "Saved user preferences");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn record_recent_project_moves_existing_entry_to_the_front_and_caps_the_list() {
+        let mut entries = Vec::new();
+        for i in 0..12 {
+            record_recent_project(
+                &mut entries,
+                Path::new(&format!("/tmp/p{i}.lcproj")),
+                "P",
+                i as u64,
+            );
+        }
+        assert_eq!(entries.len(), RECENT_PROJECT_LIMIT);
+        assert_eq!(
+            entries.first().map(|entry| entry.path.as_str()),
+            Some("/tmp/p11.lcproj")
+        );
+
+        record_recent_project(&mut entries, Path::new("/tmp/p5.lcproj"), "Renamed", 99);
+        assert_eq!(entries.len(), RECENT_PROJECT_LIMIT);
+        assert_eq!(
+            entries.first().map(|entry| entry.path.as_str()),
+            Some("/tmp/p5.lcproj")
+        );
+        assert_eq!(
+            entries.first().map(|entry| entry.name.as_str()),
+            Some("Renamed")
+        );
+        assert_eq!(
+            entries
+                .iter()
+                .filter(|entry| entry.path == "/tmp/p5.lcproj")
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn recent_project_name_prefers_the_folder_for_project_files() {
+        assert_eq!(
+            recent_project_name(Path::new("/games/MyGame/project.lcproj")),
+            "MyGame"
+        );
+        assert_eq!(
+            recent_project_name(Path::new("/games/MyGame/MyGame.lcproj")),
+            "MyGame"
+        );
+        assert_eq!(
+            recent_project_name(Path::new("/games/MyGame/other.lcproj")),
+            "other"
+        );
+    }
+
+    #[test]
+    fn old_preferences_json_loads_with_launcher_defaults() {
+        let json = r#"{"version":1,"general":{"language":"en-US"}}"#;
+        let parsed: Result<AppPreferences, _> = serde_json::from_str(json);
+        assert!(parsed.is_ok(), "old preferences must load");
+        if let Ok(prefs) = parsed {
+            assert!(prefs.general.show_launcher_on_startup);
+            assert!(prefs.general.recent_projects.is_empty());
+        }
+    }
 }

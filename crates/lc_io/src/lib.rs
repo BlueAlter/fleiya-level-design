@@ -24,9 +24,10 @@ pub use format::{LevelFile, LevelManifestEntry, ProjectFile, WorldFile, WorldMan
 pub use io::{load_project, read_bytes, save_project, SUPPORTED_VERSION};
 pub use log::{RotatingLogConfig, RotatingLogWriter};
 pub use preferences::{
-    default_preferences_path, load_preferences, load_preferences_or_default, save_preferences,
-    AppPreferences, AppearancePreferences, CanvasPreferences, DocumentationDisplayMode,
-    GeneralPreferences, SystemPreferences, ThemeFamilyPreference, ThemePreference,
-    WorkspaceStartupMode, PREFERENCES_VERSION,
+    default_preferences_path, load_preferences, load_preferences_or_default, recent_project_name,
+    record_recent_project, save_preferences, AppPreferences, AppearancePreferences,
+    CanvasPreferences, DocumentationDisplayMode, GeneralPreferences, RecentProject,
+    SystemPreferences, ThemeFamilyPreference, ThemePreference, WorkspaceStartupMode,
+    PREFERENCES_VERSION, RECENT_PROJECT_LIMIT,
 };
 pub use shortcuts::{ShortcutAction, ShortcutBinding, ShortcutKey, ShortcutMap};
