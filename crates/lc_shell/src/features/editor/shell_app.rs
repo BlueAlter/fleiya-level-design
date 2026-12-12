@@ -190,7 +190,7 @@ pub struct TagDef {
 
 impl Default for ShellApp {
     fn default() -> Self {
-        Self::new(Project::new("Fleiya Level Design Project"))
+        Self::new(Project::new("Mapveil Level Design"))
     }
 }
 
@@ -203,7 +203,7 @@ impl ShellApp {
 
     /// Creates a shell instance with default project and specified console buffer.
     pub fn from_console(console_buffer: SharedRingBuffer) -> Self {
-        Self::new_with_console(Project::new("Fleiya Level Design Project"), console_buffer)
+        Self::new_with_console(Project::new("Mapveil Level Design"), console_buffer)
     }
 
     /// Creates a new shell instance using an existing console ring buffer.

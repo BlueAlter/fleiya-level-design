@@ -47,6 +47,10 @@ pub fn render_left_panel(
         )
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
+            // Pin the list to the width the scroll area clips to. Without this the
+            // content rect is pixel-rounded wider than the clip, which cuts the
+            // right border off every enum card.
+            let list_w = ui.available_width();
 
             // 1. Top action row: "+ New Enum" (stretches) + square 1:1 "..." button
             let btn_h = CONTROL_HEIGHT_COMPACT;
@@ -182,7 +186,8 @@ pub fn render_left_panel(
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
                     ui.spacing_mut().item_spacing.y = 0.0;
-                    ui.set_max_width(ui.available_width());
+                    ui.set_min_width(list_w);
+                    ui.set_max_width(list_w);
                     if filtered_indices.is_empty() {
                         ui.vertical_centered(|ui| {
                             ui.add_space(20.0);
@@ -197,10 +202,8 @@ pub fn render_left_panel(
                                         .enum_drag
                                         .row_size()
                                         .map_or(ENUM_CARD_HEIGHT, |size| size.y);
-                                    let (ph_rect, _) = ui.allocate_exact_size(
-                                        vec2(ui.available_width(), ph_h),
-                                        Sense::hover(),
-                                    );
+                                    let (ph_rect, _) =
+                                        ui.allocate_exact_size(vec2(list_w, ph_h), Sense::hover());
                                     paint_placeholder(ui.painter(), ph_rect, &drag_theme);
                                     if let Some(drag_idx) = state.enum_drag.dragging_index() {
                                         if let Some(&real_idx) = filtered_indices.get(drag_idx) {
@@ -243,7 +246,7 @@ pub fn render_left_panel(
                                 None => continue,
                             };
                             let is_selected = app.selected_enum_def == Some(e.id);
-                            let card_w = ui.available_width();
+                            let card_w = list_w;
                             let content_h = ENUM_CARD_HEIGHT - 2.0 * ENUM_CARD_PADDING_Y - 2.0;
 
                             let (row_rect, row_resp) = ui.allocate_exact_size(

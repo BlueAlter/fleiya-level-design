@@ -58,7 +58,7 @@ pub fn render_menu_bar(app: &mut ShellApp, ui: &mut Ui) {
                 }
                 ui.add_space(6.0);
                 ui.label(
-                    RichText::new("Mapveil LEVEL DESIGN")
+                    RichText::new("Mapveil Level Design")
                         .font(egui::FontId::new(17.0, theme::brand_for(ui.ctx())))
                         .color(t.ink_strong),
                 );
