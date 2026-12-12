@@ -47,9 +47,8 @@ pub fn render_left_panel(
         )
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            // Pin the list to the width the scroll area clips to. Without this the
-            // content rect is pixel-rounded wider than the clip, which cuts the
-            // right border off every enum card.
+            // Pin the list to the panel content width so the cards line up with the
+            // search box instead of re-reading a widget-dependent width per row.
             let list_w = ui.available_width();
 
             // 1. Top action row: "+ New Enum" (stretches) + square 1:1 "..." button
@@ -177,10 +176,9 @@ pub fn render_left_panel(
             let mut pending_list_action: Option<EnumListAction> = None;
             let selected_changed = state.previous_selected_enum != app.selected_enum_def;
 
-            let mut scroll = egui::style::ScrollStyle::thin();
-            scroll.floating_allocated_width = 0.0;
-            ui.style_mut().spacing.scroll = scroll;
-
+            // Use the app scroll style (invisible until hovered) like the other
+            // definition panels; `ScrollStyle::thin` paints its background over the
+            // right edge of every card.
             ScrollArea::vertical()
                 .id_salt("enum_cards_scroll")
                 .auto_shrink([false, false])
