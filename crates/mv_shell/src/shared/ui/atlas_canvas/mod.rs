@@ -280,6 +280,17 @@ pub fn render_atlas_canvas(
                     state.selected_tile_rect = Some(sel);
                     events.push(AtlasEvent::DragRectEnd(sel));
                 }
+            } else if !space_down && state.last_drag_button == Some(PointerButton::Primary) {
+                if let Some(cell) = state.drag_start_cell {
+                    let single = TileRect::single(cell.0, cell.1);
+                    state.selected_tile_rect = Some(single);
+                    events.push(AtlasEvent::Clicked {
+                        cell,
+                        tile_id: grid.tile_id(cell.0, cell.1),
+                        button: PointerButton::Primary,
+                        modifiers: ui.ctx().input(|i| i.modifiers),
+                    });
+                }
             }
             state.drag_start_cell = None;
             state.live_drag_rect = None;

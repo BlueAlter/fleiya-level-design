@@ -96,15 +96,6 @@ pub fn render_enum_view(app: &mut ShellApp, ui: &mut Ui) {
             ui.set_max_width(ui.available_width());
 
             let Some(enum_idx) = selected_idx else {
-                ui.vertical_centered(|ui| {
-                    ui.add_space(40.0);
-                    ui.label(
-                        egui::RichText::new(
-                            "Select an enum definition from the left panel to edit.",
-                        )
-                        .color(t.muted),
-                    );
-                });
                 return;
             };
 

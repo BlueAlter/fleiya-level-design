@@ -458,23 +458,6 @@ fn render_type_grid_selector_for_enums(
     (chosen, should_close)
 }
 
-/// Shared searchable Enum picker matching Tileset's `tileset_select` / `search_picker` component.
-pub(crate) fn render_enum_search_picker(
-    ui: &mut Ui,
-    app: &ShellApp,
-    picker_id: egui::Id,
-    current_enum: Option<EnumDefId>,
-    just_opened: bool,
-) -> Option<EnumDefId> {
-    render_enum_search_picker_for_enums(
-        ui,
-        &app.project.defs.enums,
-        picker_id,
-        current_enum,
-        just_opened,
-    )
-}
-
 fn render_enum_search_picker_for_enums(
     ui: &mut Ui,
     enums: &[EnumDef],

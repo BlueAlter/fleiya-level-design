@@ -3,7 +3,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use egui::{vec2, Button, CornerRadius, Frame, Id, Margin, Rect, RichText, Ui};
+use egui::{vec2, CornerRadius, Frame, Id, Margin, Rect, RichText, Ui};
 use mv_canvas::theme::{self, Tokens};
 use mv_core::defs::TilesetDef;
 use mv_core::id::TilesetDefId;
@@ -338,27 +338,6 @@ fn render_detail_area(
     }
 
     let Some(tileset) = tileset else {
-        // Empty State: No tilesets
-        ui.centered_and_justified(|ui| {
-            ui.vertical_centered(|ui| {
-                ui.label(
-                    RichText::new(tr(keys::EMPTY_MESSAGE))
-                        .font(egui::FontId::proportional(16.0))
-                        .color(t.ink_strong),
-                );
-                ui.add_space(10.0);
-                let btn = Button::new(
-                    RichText::new(tr(keys::EMPTY_CREATE_BUTTON))
-                        .font(egui::FontId::proportional(13.0))
-                        .color(t.invert_fg),
-                )
-                .fill(t.accent)
-                .corner_radius(CornerRadius::ZERO);
-                if ui.add(btn).clicked() {
-                    dialogs.request_new_tileset();
-                }
-            });
-        });
         return;
     };
 

@@ -1,6 +1,6 @@
 //! Primary full-window Layer Definitions Workspace (`AppMode::Layers`, Ctrl+2).
 
-use egui::{Button, CornerRadius, Frame, Id, RichText, ScrollArea, Stroke, Ui};
+use egui::{CornerRadius, Frame, Id, RichText, ScrollArea, Stroke, Ui};
 use mv_canvas::theme::Tokens;
 use mv_core::defs::LayerDef;
 use mv_core::layer::LayerKind;
@@ -167,26 +167,6 @@ fn render_detail_area(
     }
 
     let Some(def) = def else {
-        ui.centered_and_justified(|ui| {
-            ui.vertical_centered(|ui| {
-                ui.label(
-                    RichText::new(tr(keys::EMPTY_MESSAGE))
-                        .size(16.0)
-                        .color(t.ink_strong),
-                );
-                ui.add_space(10.0);
-                let btn = Button::new(
-                    RichText::new(tr(keys::EMPTY_CREATE))
-                        .size(13.0)
-                        .color(t.invert_fg),
-                )
-                .fill(t.accent)
-                .corner_radius(CornerRadius::ZERO);
-                if ui.add(btn).clicked() {
-                    state.show_new_layer_modal = true;
-                }
-            });
-        });
         return;
     };
 

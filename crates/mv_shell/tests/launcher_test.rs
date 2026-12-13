@@ -110,7 +110,7 @@ fn banner_cover_uv_crops_instead_of_stretching() {
 fn opening_a_recent_project_closes_the_launcher_and_enters_the_editor() {
     let mut app = ShellApp::default();
     let sample = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../examples/sample_project/project.lcproj");
+        .join("../../examples/sample_project/project.mvproj");
     let sample = sample.as_path();
     app.launcher.open();
 

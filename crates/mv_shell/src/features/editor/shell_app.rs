@@ -1352,15 +1352,13 @@ impl ShellApp {
     /// active tab is used so the top toolbar and layer panels still target the
     /// visibly open level.
     pub fn resolve_active_document(&mut self) -> Option<DocKind> {
-        self.dock_state
-            .find_active_focused()
-            .map(|(_, tab)| *tab)
-            .or_else(|| {
-                self.dock_state
-                    .main_surface_mut()
-                    .find_active()
-                    .map(|(_, tab)| *tab)
-            })
+        match self
+            .dock_state
+            .get_surface_mut(egui_dock::SurfaceIndex::main())
+        {
+            Some(egui_dock::Surface::Main(tree)) => tree.find_active().map(|(_, tab)| *tab),
+            _ => None,
+        }
     }
 
     fn render_central_documents(&mut self, ui: &mut Ui) {

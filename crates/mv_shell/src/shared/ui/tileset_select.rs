@@ -136,7 +136,7 @@ fn tileset_select_inner<Id: Clone + PartialEq + 'static>(
         );
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(text_rect));
         child.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-            ui.label(RichText::new(current_label).color(text_color));
+            ui.add(egui::Label::new(RichText::new(current_label).color(text_color)).truncate());
         });
     }
 

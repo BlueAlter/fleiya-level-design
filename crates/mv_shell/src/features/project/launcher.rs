@@ -123,7 +123,9 @@ pub fn render_launcher(app: &mut ShellApp, ui: &mut Ui) {
                         if button(ui, "Continue", ButtonKind::Primary, can_switch).clicked() {
                             open_path = Some(PathBuf::from(first_path));
                         }
-                    } else if button(ui, "Continue", ButtonKind::Ghost, true).clicked() {
+                    } else if app.project_path.is_some()
+                        && button(ui, "Continue", ButtonKind::Ghost, true).clicked()
+                    {
                         app.launcher.close();
                     }
                 });
@@ -141,11 +143,21 @@ pub fn render_launcher(app: &mut ShellApp, ui: &mut Ui) {
 
             ui.add_space(16.0);
             ui.horizontal(|ui| {
-                ui.add_enabled(
-                    can_switch,
-                    egui::TextEdit::singleline(&mut app.launcher.new_project_name)
-                        .hint_text("New project name…")
-                        .desired_width(200.0),
+                ui.allocate_ui_with_layout(
+                    vec2(200.0, mv_canvas::theme::CONTROL_H),
+                    Layout::left_to_right(Align::Center),
+                    |ui| {
+                        ui.add_enabled_ui(can_switch, |ui| {
+                            let _ = crate::shared::ui::text_field::text_field(
+                                ui,
+                                &mut app.launcher.new_project_name,
+                                crate::shared::ui::text_field::FieldStyle::default()
+                                    .with_hint("New project name…")
+                                    .with_height(mv_canvas::theme::CONTROL_H)
+                                    .with_outline(true),
+                            );
+                        });
+                    },
                 );
                 if button(ui, "Create project…", ButtonKind::Primary, can_switch).clicked() {
                     create_new = true;
@@ -153,7 +165,7 @@ pub fn render_launcher(app: &mut ShellApp, ui: &mut Ui) {
                 if button(ui, "Open project…", ButtonKind::Secondary, can_switch).clicked() {
                     open_dialog = true;
                 }
-                let sample_path = PathBuf::from("examples/sample_project/project.lcproj");
+                let sample_path = PathBuf::from("examples/sample_project/project.mvproj");
                 if sample_path.is_file()
                     && button(ui, "Sample project", ButtonKind::Ghost, can_switch).clicked()
                 {

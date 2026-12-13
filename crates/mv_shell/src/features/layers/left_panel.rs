@@ -88,16 +88,6 @@ pub fn create_new_layer_def(app: &mut ShellApp) -> LayerDefId {
     create_layer_def_with_kind(app, kind)
 }
 
-/// Returns the semantic icon for a [`LayerKind`].
-pub(crate) const fn layer_kind_icon(kind: LayerKind) -> Icon {
-    match kind {
-        LayerKind::IntGrid => Icon::IntGrid,
-        LayerKind::Tiles => Icon::Tiles,
-        LayerKind::Entities => Icon::Entity,
-        LayerKind::Auto => Icon::AutoLayer,
-    }
-}
-
 /// Returns the short label for a [`LayerKind`].
 pub(crate) const fn layer_kind_label(kind: LayerKind) -> &'static str {
     match kind {

@@ -4,11 +4,7 @@
 //! [`DragListState`] + [`paint_placeholder`] for variable-height card reordering,
 //! and [`super::custom_data_item`] for Tileset-specific Value / Array editing.
 
-use std::borrow::Cow;
-use std::sync::{Arc, OnceLock};
-
-use egui::load::Bytes;
-use egui::{vec2, CornerRadius, ImageSource, Pos2, RichText, ScrollArea, Sense, Ui};
+use egui::{vec2, CornerRadius, Pos2, RichText, ScrollArea, Sense, Ui};
 use mv_canvas::theme::Tokens;
 use mv_core::defs::TilesetDef;
 use mv_core::fields::FieldType;
@@ -28,47 +24,6 @@ use super::state::TilesetViewState;
 use crate::shared::ui::drag_list::{paint_placeholder, DragOutcome, DragTheme};
 use crate::shared::ui::reorder::{reorder_item, Slot as DragSlot};
 use crate::shared::ui::split_panel::{PanelSide, SidePanelShell};
-
-fn normalize_svg_for_tint(raw_svg: &str) -> Arc<[u8]> {
-    let normalized = raw_svg
-        .replace("#000000", "#ffffff")
-        .replace("#000;", "#fff;")
-        .replace("#000}", "#fff}");
-    Arc::from(normalized.into_bytes().into_boxed_slice())
-}
-
-fn custom_data_svg_icon() -> ImageSource<'static> {
-    static BYTES: OnceLock<Arc<[u8]>> = OnceLock::new();
-    let bytes = BYTES.get_or_init(|| {
-        normalize_svg_for_tint(include_str!("../../../../../assets/Icons/Custom-Data.svg"))
-    });
-    ImageSource::Bytes {
-        uri: Cow::Borrowed("bytes://tileset/Custom-Data.svg"),
-        bytes: Bytes::Shared(Arc::clone(bytes)),
-    }
-}
-
-fn single_value_icon() -> ImageSource<'static> {
-    static BYTES: OnceLock<Arc<[u8]>> = OnceLock::new();
-    let bytes = BYTES.get_or_init(|| {
-        normalize_svg_for_tint(include_str!("../../../../../assets/Icons/Single-Value.svg"))
-    });
-    ImageSource::Bytes {
-        uri: Cow::Borrowed("bytes://tileset/Single-Value.svg"),
-        bytes: Bytes::Shared(Arc::clone(bytes)),
-    }
-}
-
-fn array_value_icon() -> ImageSource<'static> {
-    static BYTES: OnceLock<Arc<[u8]>> = OnceLock::new();
-    let bytes = BYTES.get_or_init(|| {
-        normalize_svg_for_tint(include_str!("../../../../../assets/Icons/Array-Value.svg"))
-    });
-    ImageSource::Bytes {
-        uri: Cow::Borrowed("bytes://tileset/Array-Value.svg"),
-        bytes: Bytes::Shared(Arc::clone(bytes)),
-    }
-}
 
 fn type_tag(ft: &FieldType) -> String {
     match ft {

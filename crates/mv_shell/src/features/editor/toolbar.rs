@@ -13,15 +13,15 @@
 
 use egui::{vec2, Color32, CornerRadius, CursorIcon, Layout, Rect, RichText, Sense, Ui};
 use mv_canvas::icons::{paint_icon, Icon};
-use mv_canvas::theme::{Tokens, CONTROL_H};
+use mv_canvas::theme::Tokens;
 use mv_core::layer::LayerKind;
 use mv_ui_api::view::CanvasViewCommand;
 
 use crate::features::editor::shell_app::ShellApp;
 use crate::shared::ui::context_menu::{show_context_menu, MenuAnchor, MenuItem};
 
-/// Height of the central top toolbar.
-pub const TOOLBAR_HEIGHT: f32 = 36.0;
+/// Height of the central top toolbar (matches [`crate::shared::ui::dock_tabs::DOCK_TAB_HEADER_HEIGHT`]).
+pub const TOOLBAR_HEIGHT: f32 = crate::shared::ui::dock_tabs::DOCK_TAB_HEADER_HEIGHT;
 /// Width reserved per tool button (button plus spacing).
 const TOOL_SLOT_WIDTH: f32 = 30.0;
 /// Width of the overflow button.
@@ -157,8 +157,7 @@ pub fn render_editor_toolbar(app: &mut ShellApp, ui: &mut Ui) {
         Layout::left_to_right(egui::Align::Center),
         |ui| {
             ui.add_space(8.0);
-            let (kind_rect, kind_resp) =
-                ui.allocate_exact_size(vec2(22.0, CONTROL_H), Sense::hover());
+            let (kind_rect, kind_resp) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::hover());
             let (kind_icon, kind_color) = layer_kind_icon(layer_kind, &t);
             paint_icon(
                 ui.painter(),
@@ -313,7 +312,7 @@ fn layer_kind_icon(kind: Option<LayerKind>, t: &Tokens) -> (Icon, Color32) {
 }
 
 fn separator(ui: &mut Ui, t: &Tokens) {
-    let (rect, _) = ui.allocate_exact_size(vec2(9.0, CONTROL_H), Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(vec2(9.0, 20.0), Sense::hover());
     ui.painter()
         .vline(rect.center().x, rect.y_range(), t.hairline());
 }
@@ -347,7 +346,7 @@ fn icon_button(
 ) -> egui::Response {
     let t = Tokens::get(ui.ctx());
     let size = if tool { 26.0 } else { 24.0 };
-    let (rect, resp) = ui.allocate_exact_size(vec2(size, CONTROL_H), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(vec2(size, 24.0), Sense::click());
     let hovered = enabled && resp.hovered();
     let fill = if active {
         mv_canvas::theme::tint(t.accent, 0.16)

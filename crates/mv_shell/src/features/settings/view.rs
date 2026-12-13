@@ -261,6 +261,11 @@ fn render_footer(app: &mut ShellApp, ui: &mut Ui, t: &Tokens, state: &mut Settin
         if button(ui, tr(keys::RESET_SECTION), ButtonKind::Secondary, true).clicked() {
             reset_active_category(app, ui.ctx(), state);
         }
+        if app.project_path.is_none()
+            && button(ui, "Back to Launcher", ButtonKind::Ghost, true).clicked()
+        {
+            app.open_launcher();
+        }
     });
 }
 

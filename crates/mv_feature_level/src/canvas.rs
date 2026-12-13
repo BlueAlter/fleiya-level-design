@@ -2,7 +2,7 @@
 
 use egui::{vec2, CursorIcon, Key, PointerButton, Rect, Sense, StrokeKind, Ui};
 use glam::IVec2;
-use mv_canvas::grid::{draw_checkerboard, draw_grid};
+use mv_canvas::grid::draw_grid;
 use mv_canvas::theme::Tokens;
 use mv_canvas::widgets::floating_window::{floating_window, FloatingWindowState};
 use mv_canvas::widgets::primitives::hud;
@@ -139,28 +139,22 @@ pub fn render_level_canvas(
         }
     }
 
-    // 2. Draw Level Bounds & Checkerboard
+    // 2. Draw Level Bounds (no checkerboard/background inside level canvas)
     let level_min_world = level.world_pos;
     let level_max_world =
         level.world_pos + IVec2::new(level.size_px.x as i32, level.size_px.y as i32);
     let level_screen_min = state.viewport.world_to_screen(level_min_world);
     let level_screen_max = state.viewport.world_to_screen(level_max_world);
     let level_screen_rect = Rect::from_two_pos(level_screen_min, level_screen_max);
-
-    // Checkerboard backdrop inside level boundary
     let clipped_level_rect = level_screen_rect.intersect(available_rect);
-    if clipped_level_rect.is_positive() {
-        let check_size = (16.0 * state.viewport.zoom).clamp(4.0, 64.0);
-        draw_checkerboard(&painter, clipped_level_rect, check_size, &t);
-    }
 
     // Level border hairline
     painter.rect_stroke(level_screen_rect, 0.0, t.hairline(), StrokeKind::Outside);
 
-    // 3. Grid Drawing
-    if state.grid_visible {
+    // 3. Grid Drawing (strictly inside level bounds, never outside)
+    if state.grid_visible && clipped_level_rect.is_positive() {
         let grid_size = 16;
-        draw_grid(&painter, available_rect, &state.viewport, grid_size, &t);
+        draw_grid(&painter, clipped_level_rect, &state.viewport, grid_size, &t);
     }
 
     // 4. Layer Render Loop with Viewport Culling

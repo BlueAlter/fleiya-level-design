@@ -9,13 +9,11 @@
 //! Paint tools live in the editor's central top toolbar, not here.
 
 use egui::{
-    vec2, Color32, ComboBox, CornerRadius, Frame, Id, Margin, Pos2, Rect, RichText, ScrollArea,
-    TextEdit, TextureHandle, Ui,
+    vec2, Color32, CornerRadius, Frame, Id, Margin, Pos2, Rect, RichText, ScrollArea, TextEdit,
+    TextureHandle, Ui,
 };
-use mv_canvas::icons::Icon;
 use mv_canvas::theme::Tokens;
-use mv_canvas::widgets::{collapsible_group, icon_button, tile_icon_card};
-use mv_core::command::DocKind;
+use mv_canvas::widgets::{collapsible_group, tile_icon_card};
 use mv_core::defs::{IntGridValueDef, LayerDef, TilesetDef};
 use mv_core::entity::TilesetRect;
 use mv_core::id::{LayerDefId, TilesetDefId};
@@ -364,53 +362,42 @@ impl CombinedTilesetPanel {
             };
             if let Some(rect) = selection_rect {
                 let selection = selection_from_rect(def.id, &grid, rect);
+                self.atlas.selected_tile_rect = Some(rect);
                 self.last_selection = Some(selection.clone());
                 cx.emit(EditorEvent::SetTileSelection(Some(selection)));
             }
         }
     }
 
-    /// Renders the tileset combo plus atlas fit, grid and clear controls.
+    /// Renders the full-width tileset selector above the atlas.
     fn render_atlas_toolbar(
         &mut self,
         ui: &mut Ui,
-        cx: &mut EditorCtx,
+        _cx: &mut EditorCtx,
         t: &Tokens,
         tilesets: &[(TilesetDefId, String)],
-        open_tileset: Option<TilesetDefId>,
+        _open_tileset: Option<TilesetDefId>,
     ) {
+        let items: Vec<crate::shared::ui::tileset_select::TilesetSelectItem<TilesetDefId>> =
+            tilesets
+                .iter()
+                .map(|(id, name)| {
+                    crate::shared::ui::tileset_select::TilesetSelectItem::new(*id, name.clone())
+                })
+                .collect();
+        let mut selected = self.atlas_tileset;
         Frame::new()
             .fill(t.sunken)
-            .inner_margin(Margin::symmetric(6, 3))
+            .inner_margin(Margin::symmetric(4, 3))
             .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    let control_count = if open_tileset.is_some() { 4.0 } else { 3.0 };
-                    let controls_w = control_count * 28.0 + (control_count - 1.0) * 4.0;
-                    let combo_w = (ui.available_width() - controls_w - 6.0).clamp(64.0, 200.0);
-                    let selected_name = self
-                        .atlas_tileset
-                        .and_then(|id| {
-                            tilesets
-                                .iter()
-                                .find(|(tid, _)| *tid == id)
-                                .map(|(_, name)| name.as_str())
-                        })
-                        .unwrap_or("Select tileset");
-
-                    let mut picked = None;
-                    ComboBox::from_id_salt("combined_atlas_tileset")
-                        .width(combo_w)
-                        .truncate()
-                        .selected_text(selected_name)
-                        .show_ui(ui, |ui| {
-                            for (id, name) in tilesets {
-                                let selected = self.atlas_tileset == Some(*id);
-                                if ui.selectable_label(selected, name).clicked() {
-                                    picked = Some(*id);
-                                }
-                            }
-                        });
-                    if let Some(id) = picked {
+                ui.set_max_width(ui.available_width());
+                if crate::shared::ui::tileset_select::tileset_select_full_width(
+                    ui,
+                    &items,
+                    &mut selected,
+                    false,
+                ) {
+                    if let Some(id) = selected {
                         if self.atlas_tileset != Some(id) {
                             self.atlas_tileset = Some(id);
                             self.atlas.needs_initial_fit = true;
@@ -418,37 +405,7 @@ impl CombinedTilesetPanel {
                             self.last_selection = None;
                         }
                     }
-
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if let Some(tileset_id) = open_tileset {
-                            if icon_button(
-                                ui,
-                                Icon::Tileset,
-                                "Edit this tileset in the Tilesets workspace",
-                            )
-                            .clicked()
-                            {
-                                cx.emit(EditorEvent::OpenDocument(DocKind::TilesetDef(tileset_id)));
-                            }
-                        }
-                        if icon_button(ui, Icon::Clear, "Clear tile selection").clicked() {
-                            self.atlas.selected_tile_rect = None;
-                            self.last_selection = None;
-                            cx.emit(EditorEvent::SetTileSelection(None));
-                        }
-                        let grid_tip = if self.atlas.show_grid {
-                            "Hide tile grid"
-                        } else {
-                            "Show tile grid"
-                        };
-                        if icon_button(ui, Icon::Grid, grid_tip).clicked() {
-                            self.atlas.show_grid = !self.atlas.show_grid;
-                        }
-                        if icon_button(ui, Icon::Fit, "Fit atlas in view").clicked() {
-                            self.atlas.needs_initial_fit = true;
-                        }
-                    });
-                });
+                }
             });
     }
 

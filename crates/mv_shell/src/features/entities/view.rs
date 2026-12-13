@@ -1,6 +1,6 @@
 //! Primary full-window Entity Definitions Workspace (`AppMode::Entities`, Ctrl+3).
 
-use egui::{Button, CornerRadius, Frame, Id, Rect, RichText, ScrollArea, Stroke, Ui};
+use egui::{CornerRadius, Frame, Id, Rect, RichText, ScrollArea, Stroke, Ui};
 use mv_canvas::theme::{self, Tokens};
 use mv_core::defs::{EntityRenderMode, TilesetRect};
 use mv_core::fields::FieldValue;
@@ -11,7 +11,7 @@ use mv_ui_api::AssetService;
 use super::attributes_card::{render_entity_attributes, render_entity_identifier_bar};
 use super::fields_editor::render_entity_fields_section;
 use super::i18n::{self, keys};
-use super::left_panel::{create_new_entity_def, render_left_panel};
+use super::left_panel::render_left_panel;
 use super::preview_panel::render_right_preview_panel;
 use super::state::{EntityTileSlot, EntityViewState};
 use crate::features::editor::shell_app::ShellApp;
@@ -140,27 +140,6 @@ fn render_detail_area(
     }
 
     let Some(def) = def else {
-        ui.centered_and_justified(|ui| {
-            ui.vertical_centered(|ui| {
-                ui.label(
-                    RichText::new(tr(keys::EMPTY_MESSAGE))
-                        .size(16.0)
-                        .color(t.ink_strong),
-                );
-                ui.add_space(10.0);
-                let btn = Button::new(
-                    RichText::new(tr(keys::EMPTY_CREATE))
-                        .size(13.0)
-                        .color(t.invert_fg),
-                )
-                .fill(t.accent)
-                .corner_radius(CornerRadius::ZERO);
-                if ui.add(btn).clicked() {
-                    let id = create_new_entity_def(app);
-                    state.select_entity(id);
-                }
-            });
-        });
         return;
     };
 
