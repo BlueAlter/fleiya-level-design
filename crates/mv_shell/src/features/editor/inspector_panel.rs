@@ -2,7 +2,7 @@
 //!
 //! Replaces the old floating canvas Properties window with a dedicated docked inspector.
 
-use egui::{DragValue, Id, RichText, ScrollArea, Ui};
+use egui::{vec2, DragValue, Id, RichText, ScrollArea, TextEdit, Ui};
 use mv_canvas::theme::Tokens;
 use mv_canvas::widgets::collapsible_group;
 use mv_feature_entities::EntityInspectorSection;
@@ -81,47 +81,27 @@ impl PanelView for InspectorPanel {
                             Some(t.accent),
                             |ui| {
                                 ui.horizontal(|ui| {
-                                    ui.add_sized(
-                                        [LABEL_W, 20.0],
-                                        egui::Label::new(
-                                            RichText::new("NAME").size(10.5).color(t.faint),
-                                        ),
-                                    );
+                                    left_label(ui, LABEL_W, "NAME", t.faint);
                                     ui.label(
                                         RichText::new(&level.name).strong().color(t.ink_strong),
                                     );
                                 });
                                 ui.horizontal(|ui| {
-                                    ui.add_sized(
-                                        [LABEL_W, 20.0],
-                                        egui::Label::new(
-                                            RichText::new("POSITION").size(10.5).color(t.faint),
-                                        ),
-                                    );
+                                    left_label(ui, LABEL_W, "POSITION", t.faint);
                                     ui.label(format!(
                                         "{}, {}",
                                         level.world_pos.x, level.world_pos.y
                                     ));
                                 });
                                 ui.horizontal(|ui| {
-                                    ui.add_sized(
-                                        [LABEL_W, 20.0],
-                                        egui::Label::new(
-                                            RichText::new("SIZE").size(10.5).color(t.faint),
-                                        ),
-                                    );
+                                    left_label(ui, LABEL_W, "SIZE", t.faint);
                                     ui.label(format!(
                                         "{} × {} px",
                                         level.size_px.x, level.size_px.y
                                     ));
                                 });
                                 ui.horizontal(|ui| {
-                                    ui.add_sized(
-                                        [LABEL_W, 20.0],
-                                        egui::Label::new(
-                                            RichText::new("DEPTH").size(10.5).color(t.faint),
-                                        ),
-                                    );
+                                    left_label(ui, LABEL_W, "DEPTH", t.faint);
                                     ui.label(format!("{}", level.world_depth));
                                 });
                             },
@@ -142,14 +122,7 @@ impl PanelView for InspectorPanel {
                                     Some(t.accent),
                                     |ui| {
                                         ui.horizontal(|ui| {
-                                            ui.add_sized(
-                                                [LABEL_W, 20.0],
-                                                egui::Label::new(
-                                                    RichText::new("NAME")
-                                                        .size(10.5)
-                                                        .color(t.faint),
-                                                ),
-                                            );
+                                            left_label(ui, LABEL_W, "NAME", t.faint);
                                             ui.label(
                                                 RichText::new(&layer_def.name)
                                                     .strong()
@@ -157,79 +130,39 @@ impl PanelView for InspectorPanel {
                                             );
                                         });
                                         ui.horizontal(|ui| {
-                                            ui.add_sized(
-                                                [LABEL_W, 20.0],
-                                                egui::Label::new(
-                                                    RichText::new("KIND")
-                                                        .size(10.5)
-                                                        .color(t.faint),
-                                                ),
-                                            );
+                                            left_label(ui, LABEL_W, "KIND", t.faint);
                                             ui.label(format!("{:?}", layer_def.kind));
                                         });
                                         ui.horizontal(|ui| {
-                                            ui.add_sized(
-                                                [LABEL_W, 20.0],
-                                                egui::Label::new(
-                                                    RichText::new("GRID SIZE")
-                                                        .size(10.5)
-                                                        .color(t.faint),
-                                                ),
-                                            );
+                                            left_label(ui, LABEL_W, "GRID SIZE", t.faint);
                                             ui.label(format!(
                                                 "{} × {} px",
                                                 layer_def.grid_size.x, layer_def.grid_size.y
                                             ));
                                         });
-                                        if let Some(doc) = layer_def
-                                            .doc
-                                            .as_deref()
-                                            .filter(|s| !s.trim().is_empty())
-                                        {
-                                            ui.horizontal(|ui| {
-                                                ui.add_sized(
-                                                    [LABEL_W, 20.0],
-                                                    egui::Label::new(
-                                                        RichText::new("DOC")
-                                                            .size(10.5)
-                                                            .color(t.faint),
-                                                    ),
-                                                );
-                                                ui.label(
-                                                    RichText::new(doc).size(11.0).color(t.muted),
-                                                );
-                                            });
-                                        }
 
                                         ui.add_space(4.0);
                                         let mut visible = layer_inst.visible;
                                         let mut opacity_pct =
                                             (layer_inst.opacity * 100.0).round() as u32;
                                         let mut offset = layer_inst.px_offset;
+                                        let mut doc_buf =
+                                            layer_inst.doc.clone().unwrap_or_default();
+                                        let doc_hint = layer_def
+                                            .doc
+                                            .as_deref()
+                                            .filter(|s| !s.trim().is_empty())
+                                            .unwrap_or("Per-level layer note...");
                                         let mut changed = false;
 
                                         ui.horizontal(|ui| {
-                                            ui.add_sized(
-                                                [LABEL_W, 22.0],
-                                                egui::Label::new(
-                                                    RichText::new("VISIBLE")
-                                                        .size(10.5)
-                                                        .color(t.faint),
-                                                ),
-                                            );
+                                            left_label(ui, LABEL_W, "VISIBLE", t.faint);
                                             if ui.checkbox(&mut visible, "").changed() {
                                                 changed = true;
                                             }
                                         });
                                         ui.horizontal(|ui| {
-                                            ui.add_sized(
-                                                [LABEL_W, 22.0],
-                                                egui::Label::new(
-                                                    RichText::new("OPACITY")
-                                                        .size(10.5)
-                                                        .color(t.faint),
-                                                ),
-                                            );
+                                            left_label(ui, LABEL_W, "OPACITY", t.faint);
                                             if ui
                                                 .add(
                                                     DragValue::new(&mut opacity_pct)
@@ -242,14 +175,7 @@ impl PanelView for InspectorPanel {
                                             }
                                         });
                                         ui.horizontal(|ui| {
-                                            ui.add_sized(
-                                                [LABEL_W, 22.0],
-                                                egui::Label::new(
-                                                    RichText::new("OFFSET")
-                                                        .size(10.5)
-                                                        .color(t.faint),
-                                                ),
-                                            );
+                                            left_label(ui, LABEL_W, "OFFSET", t.faint);
                                             let ox = ui.add(
                                                 DragValue::new(&mut offset.x)
                                                     .speed(1.0)
@@ -264,14 +190,34 @@ impl PanelView for InspectorPanel {
                                                 changed = true;
                                             }
                                         });
+                                        ui.horizontal(|ui| {
+                                            left_label(ui, LABEL_W, "DOC", t.faint);
+                                            let w = ui.available_width().max(80.0);
+                                            if ui
+                                                .add(
+                                                    TextEdit::singleline(&mut doc_buf)
+                                                        .hint_text(doc_hint)
+                                                        .desired_width(w),
+                                                )
+                                                .changed()
+                                            {
+                                                changed = true;
+                                            }
+                                        });
 
                                         if changed {
+                                            let next_doc = if doc_buf.trim().is_empty() {
+                                                None
+                                            } else {
+                                                Some(doc_buf)
+                                            };
                                             cx.exec(UpdateLayerInstanceCommand::with_stroke(
                                                 level.id,
                                                 lay_id,
                                                 visible,
                                                 (opacity_pct.min(100) as f32) / 100.0,
                                                 offset,
+                                                next_doc,
                                                 (level.id.0 << 16) ^ lay_id.0 ^ 0x4C41_5952,
                                             ));
                                         }
@@ -295,4 +241,14 @@ impl PanelView for InspectorPanel {
                 }
             });
     }
+}
+
+fn left_label(ui: &mut Ui, width: f32, text: &str, color: egui::Color32) {
+    ui.allocate_ui_with_layout(
+        vec2(width, 20.0),
+        egui::Layout::left_to_right(egui::Align::Center),
+        |ui| {
+            ui.label(RichText::new(text).size(10.5).color(color));
+        },
+    );
 }

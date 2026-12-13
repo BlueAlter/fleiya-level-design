@@ -258,7 +258,7 @@ impl Command for MoveEntitiesToLayerCommand {
     }
 }
 
-/// Updates per-level `LayerInstance` properties (`visible`, `opacity`, `px_offset`)
+/// Updates per-level `LayerInstance` properties (`visible`, `opacity`, `px_offset`, `doc`)
 /// without modifying the global `LayerDef` in the Layers workspace.
 #[derive(Debug, Clone)]
 pub struct UpdateLayerInstanceCommand {
@@ -267,7 +267,8 @@ pub struct UpdateLayerInstanceCommand {
     visible: bool,
     opacity: f32,
     px_offset: glam::IVec2,
-    previous: Option<(bool, f32, glam::IVec2)>,
+    doc: Option<String>,
+    previous: Option<(bool, f32, glam::IVec2, Option<String>)>,
     stroke_id: Option<u64>,
 }
 
@@ -279,6 +280,7 @@ impl UpdateLayerInstanceCommand {
         visible: bool,
         opacity: f32,
         px_offset: glam::IVec2,
+        doc: Option<String>,
     ) -> Self {
         Self {
             level_id,
@@ -286,6 +288,7 @@ impl UpdateLayerInstanceCommand {
             visible,
             opacity: opacity.clamp(0.0, 1.0),
             px_offset,
+            doc,
             previous: None,
             stroke_id: None,
         }
@@ -298,11 +301,12 @@ impl UpdateLayerInstanceCommand {
         visible: bool,
         opacity: f32,
         px_offset: glam::IVec2,
+        doc: Option<String>,
         stroke_id: u64,
     ) -> Self {
         Self {
             stroke_id: Some(stroke_id),
-            ..Self::new(level_id, layer_def_id, visible, opacity, px_offset)
+            ..Self::new(level_id, layer_def_id, visible, opacity, px_offset, doc)
         }
     }
 }
@@ -316,16 +320,22 @@ impl Command for UpdateLayerInstanceCommand {
             .layer_mut(self.layer_def_id)
             .ok_or(CoreError::LayerNotFound(self.layer_def_id))?;
         if self.previous.is_none() {
-            self.previous = Some((layer.visible, layer.opacity, layer.px_offset));
+            self.previous = Some((
+                layer.visible,
+                layer.opacity,
+                layer.px_offset,
+                layer.doc.clone(),
+            ));
         }
         layer.visible = self.visible;
         layer.opacity = self.opacity.clamp(0.0, 1.0);
         layer.px_offset = self.px_offset;
+        layer.doc = self.doc.clone();
         Ok(())
     }
 
     fn revert(&mut self, p: &mut Project) {
-        if let Some((vis, op, off)) = self.previous {
+        if let Some((vis, op, off, ref doc)) = self.previous {
             if let Some(layer) = p
                 .level_mut(self.level_id)
                 .and_then(|l| l.layer_mut(self.layer_def_id))
@@ -333,6 +343,7 @@ impl Command for UpdateLayerInstanceCommand {
                 layer.visible = vis;
                 layer.opacity = op;
                 layer.px_offset = off;
+                layer.doc = doc.clone();
             }
         }
     }
@@ -349,6 +360,7 @@ impl Command for UpdateLayerInstanceCommand {
             self.visible = other.visible;
             self.opacity = other.opacity;
             self.px_offset = other.px_offset;
+            self.doc = other.doc.clone();
             return true;
         }
         false

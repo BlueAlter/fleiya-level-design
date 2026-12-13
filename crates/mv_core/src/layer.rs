@@ -109,6 +109,9 @@ pub struct LayerInstance {
     /// Per-level pixel rendering offset.
     #[serde(default, skip_serializing_if = "is_zero_ivec2")]
     pub px_offset: IVec2,
+    /// Per-level documentation note (does not modify `LayerDef::doc`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub doc: Option<String>,
     /// Layer cell or entity data.
     pub data: LayerData,
 }
@@ -121,6 +124,7 @@ impl LayerInstance {
             visible: true,
             opacity: 1.0,
             px_offset: IVec2::ZERO,
+            doc: None,
             data,
         }
     }

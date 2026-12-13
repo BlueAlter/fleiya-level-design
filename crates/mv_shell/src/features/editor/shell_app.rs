@@ -1502,6 +1502,9 @@ impl ShellApp {
                     self.session.active_level = id;
                 }
                 EditorEvent::SetActiveLayer(id) => {
+                    if self.session.active_layer != id {
+                        self.session.selection = mv_ui_api::selection::Selection::None;
+                    }
                     self.session.active_layer = id;
                 }
                 EditorEvent::SetActiveTool(name) => {

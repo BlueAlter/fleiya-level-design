@@ -117,17 +117,11 @@ impl InspectorSection for EntityInspectorSection {
             |ui| {
                 const LABEL_W: f32 = 68.0;
                 ui.horizontal(|ui| {
-                    ui.add_sized(
-                        [LABEL_W, 20.0],
-                        egui::Label::new(RichText::new("ENTITY").size(10.5).color(t.faint)),
-                    );
+                    left_label(ui, LABEL_W, "ENTITY", t.faint);
                     ui.label(RichText::new(&entity_title).color(t.ink_strong).strong());
                 });
                 ui.horizontal(|ui| {
-                    ui.add_sized(
-                        [LABEL_W, 20.0],
-                        egui::Label::new(RichText::new("LEVEL").size(10.5).color(t.faint)),
-                    );
+                    left_label(ui, LABEL_W, "LEVEL", t.faint);
                     ui.label(RichText::new(format!("Level #{}", level_id.0)).color(t.muted));
                 });
 
@@ -162,27 +156,11 @@ impl InspectorSection for EntityInspectorSection {
                     {
                         ui.add_space(2.0);
                         ui.horizontal(|ui| {
-                            ui.add_sized(
-                                [LABEL_W, 20.0],
-                                egui::Label::new(RichText::new("DOC").size(10.5).color(t.faint)),
-                            );
+                            left_label(ui, LABEL_W, "DOC", t.faint);
                             ui.label(RichText::new(doc).size(11.0).color(t.muted));
                         });
                     }
                 }
-
-                ui.add_space(4.0);
-                ui.horizontal(|ui| {
-                    if crate::field_editors::uniform_button(ui, "Delete", 64.0, true).clicked() {
-                        let targets: Vec<EntityId> =
-                            entities.iter().map(|entity| entity.id).collect();
-                        commands.push(Box::new(RemoveEntityInstancesCommand::new(
-                            level_id, targets,
-                        )));
-                        events.push(EditorEvent::SelectionChanged(Selection::None));
-                        events.push(EditorEvent::Status("Deleted entity".to_string()));
-                    }
-                });
             },
         );
 
@@ -465,6 +443,16 @@ impl InspectorSection for EntityInspectorSection {
     }
 }
 
+fn left_label(ui: &mut Ui, width: f32, text: &str, color: egui::Color32) {
+    ui.allocate_ui_with_layout(
+        vec2(width, 20.0),
+        egui::Layout::left_to_right(egui::Align::Center),
+        |ui| {
+            ui.label(RichText::new(text).size(10.5).color(color));
+        },
+    );
+}
+
 struct LevelTransform<'a> {
     level_id: LevelId,
     entity: &'a EntityInstance,
@@ -489,10 +477,7 @@ fn render_transform(
     const LABEL_W: f32 = 68.0;
     ui.add_space(4.0);
     ui.horizontal(|ui| {
-        ui.add_sized(
-            [LABEL_W, 22.0],
-            egui::Label::new(RichText::new("POSITION").size(10.5).color(t.faint)),
-        );
+        left_label(ui, LABEL_W, "POSITION", t.faint);
         let x = ui.add(DragValue::new(&mut position.x).speed(1.0));
         let y = ui.add(DragValue::new(&mut position.y).speed(1.0));
         let changed = x.changed() || y.changed();
@@ -522,10 +507,7 @@ fn render_transform(
     if transform.resizable_x || transform.resizable_y {
         let mut size = IVec2::new(entity.size_px.x as i32, entity.size_px.y as i32);
         ui.horizontal(|ui| {
-            ui.add_sized(
-                [LABEL_W, 22.0],
-                egui::Label::new(RichText::new("SIZE").size(10.5).color(t.faint)),
-            );
+            left_label(ui, LABEL_W, "SIZE", t.faint);
             let w = ui.add_enabled(
                 transform.resizable_x,
                 DragValue::new(&mut size.x).speed(1.0),
@@ -576,10 +558,7 @@ fn render_transform(
     }
 
     ui.horizontal(|ui| {
-        ui.add_sized(
-            [LABEL_W, 20.0],
-            egui::Label::new(RichText::new("PIVOT").size(10.5).color(t.faint)),
-        );
+        left_label(ui, LABEL_W, "PIVOT", t.faint);
         ui.label(
             RichText::new(format!(
                 "{:.2}, {:.2}",
