@@ -55,6 +55,8 @@ pub struct LayerRenderCtx<'a> {
     pub is_active: bool,
     /// Visual opacity multiplier in `0.0..=1.0`.
     pub opacity: f32,
+    /// Asset service for resolving tileset and entity icon textures.
+    pub assets: &'a dyn crate::assets::AssetService,
 }
 
 /// Handler responsible for rendering a specific `LayerKind` and supplying its available canvas tools.

@@ -1501,6 +1501,9 @@ impl ShellApp {
                 EditorEvent::SetTileSelection(ts) => {
                     self.session.tile_selection = ts;
                 }
+                EditorEvent::SetActiveIntGridValue(val) => {
+                    self.session.active_intgrid_value = val;
+                }
                 EditorEvent::SetCanvasPickMode(mode) => {
                     self.session.pick_mode = mode;
                 }

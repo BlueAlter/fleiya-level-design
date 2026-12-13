@@ -1402,6 +1402,7 @@ fn hidden_entity_layer_renders_no_shapes() {
                 selection: &selection,
                 is_active: true,
                 opacity: 1.0,
+                assets: &mv_ui_api::assets::NoopAssetService,
             };
             handler.render(&mut render_ctx);
         });

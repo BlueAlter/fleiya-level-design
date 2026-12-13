@@ -92,6 +92,11 @@ impl<'a> EditorCtx<'a> {
         self.session.tile_selection.as_ref()
     }
 
+    /// Returns the currently selected IntGrid value, if any.
+    pub fn active_intgrid_value(&self) -> Option<i32> {
+        self.session.active_intgrid_value
+    }
+
     /// Convenience getter for active interactive canvas picking mode, if any.
     pub fn pick_mode(&self) -> Option<&CanvasPickMode> {
         self.session.pick_mode.as_ref()

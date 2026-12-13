@@ -77,6 +77,8 @@ pub struct SessionState {
     pub active_tool_name: String,
     /// Current tile palette selection (tileset + selected tile IDs).
     pub tile_selection: Option<TileSelection>,
+    /// Currently selected IntGrid value for painting/filling.
+    pub active_intgrid_value: Option<i32>,
     /// Active canvas picking mode initiated by the inspector, if any.
     pub pick_mode: Option<CanvasPickMode>,
 }
@@ -90,6 +92,7 @@ impl Default for SessionState {
             selection: Selection::None,
             active_tool_name: "Select".to_string(),
             tile_selection: None,
+            active_intgrid_value: None,
             pick_mode: None,
         }
     }

@@ -43,16 +43,11 @@ pub fn paint_canvas_layers(
         .as_shape(screen_page_rect, CornerRadius::ZERO),
     );
 
-    // 3. Page background
+    // 3. Page background (theme-driven checkerboard)
     painter.rect_filled(screen_page_rect, CornerRadius::ZERO, t.panel);
-    if let Some(bg) = page_bg {
-        painter.image(
-            bg.id(),
-            screen_page_rect,
-            page_bg_uv(page_rect),
-            Color32::WHITE,
-        );
-    }
+    let _ = page_bg;
+    let check_cell = (16.0 * state.view.zoom).clamp(4.0, 64.0);
+    mv_canvas::grid::draw_checkerboard(painter, screen_page_rect, check_cell, t);
 
     // 4. Tileset texture
     painter.image(
@@ -66,7 +61,7 @@ pub fn paint_canvas_layers(
     painter.rect_stroke(
         screen_page_rect,
         CornerRadius::ZERO,
-        Stroke::new(2.0, Color32::BLACK),
+        Stroke::new(1.5, t.line_strong),
         StrokeKind::Outside,
     );
 
@@ -80,7 +75,7 @@ pub fn paint_canvas_layers(
         let step_y = (stride_y as f32 * state.view.zoom).round();
 
         if step_x >= 4.0 && step_y >= 4.0 {
-            let grid_stroke = Stroke::new(1.0, Color32::from_white_alpha(35));
+            let grid_stroke = Stroke::new(1.0, t.grid_major);
             let mut shapes = Vec::new();
 
             for c in 0..=grid.cols {
@@ -174,7 +169,7 @@ pub fn paint_canvas_layers(
                 painter.rect_filled(
                     screen_box,
                     CornerRadius::ZERO,
-                    Color32::from_rgba_unmultiplied(61, 214, 184, 45),
+                    mv_canvas::theme::tint(t.accent, 0.2),
                 );
                 painter.rect_stroke(
                     screen_box,
@@ -183,15 +178,11 @@ pub fn paint_canvas_layers(
                     StrokeKind::Inside,
                 );
             } else {
-                painter.rect_filled(
-                    screen_box,
-                    CornerRadius::ZERO,
-                    Color32::from_rgba_unmultiplied(255, 193, 77, 60),
-                );
+                painter.rect_filled(screen_box, CornerRadius::ZERO, t.selection_fill);
                 painter.rect_stroke(
                     screen_box,
                     CornerRadius::ZERO,
-                    Stroke::new(2.5, Color32::from_rgb(255, 193, 77)),
+                    Stroke::new(2.0, t.selection_stroke),
                     StrokeKind::Inside,
                 );
             }
@@ -206,7 +197,7 @@ pub fn paint_canvas_layers(
             painter.rect_filled(
                 cell_screen,
                 CornerRadius::ZERO,
-                Color32::from_rgba_unmultiplied(61, 214, 184, 45),
+                mv_canvas::theme::tint(t.accent, 0.16),
             );
             painter.rect_stroke(
                 cell_screen,
@@ -250,11 +241,7 @@ pub fn paint_canvas_layers(
         let badge_rect = Rect::from_min_size(badge_pos, badge_size);
 
         let bp = ui.painter().with_clip_rect(viewport_rect);
-        bp.rect_filled(
-            badge_rect,
-            CornerRadius::ZERO,
-            Color32::from_black_alpha(220),
-        );
+        bp.rect_filled(badge_rect, CornerRadius::ZERO, t.panel.gamma_multiply(0.92));
         bp.rect_stroke(
             badge_rect,
             CornerRadius::ZERO,
@@ -281,7 +268,7 @@ pub fn paint_canvas_layers(
     zp.rect_filled(
         zoom_rect,
         CornerRadius::same(3),
-        Color32::from_black_alpha(180),
+        t.panel.gamma_multiply(0.92),
     );
     zp.rect_stroke(
         zoom_rect,

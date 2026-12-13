@@ -132,6 +132,25 @@ impl PanelView for CombinedTilesetPanel {
         };
 
         match active_layer_def.as_ref().map(|l| l.kind) {
+            None => {
+                let t = Tokens::get(ui.ctx());
+                ui.vertical_centered(|ui| {
+                    ui.add_space(24.0);
+                    if cx.project().defs.layers.is_empty() {
+                        ui.label(RichText::new("No layers in project.").color(t.muted));
+                        ui.label(
+                            RichText::new("Create a layer in the Layers workspace first.")
+                                .color(t.faint),
+                        );
+                    } else {
+                        ui.label(RichText::new("No layer selected.").color(t.muted));
+                        ui.label(
+                            RichText::new("Select a layer in the Layers panel first.")
+                                .color(t.faint),
+                        );
+                    }
+                });
+            }
             Some(LayerKind::Entities) => {
                 let (required, excluded) = active_layer_def
                     .as_ref()
@@ -145,7 +164,7 @@ impl PanelView for CombinedTilesetPanel {
             Some(LayerKind::Auto) => {
                 self.render_auto_mode(ui, cx, active_layer_def.as_ref().unwrap());
             }
-            Some(LayerKind::Tiles) | None => {
+            Some(LayerKind::Tiles) => {
                 self.render_atlas_mode(ui, cx, active_layer_def.as_ref(), open_tileset);
             }
         }
@@ -468,6 +487,7 @@ fn render_intgrid_cards(ui: &mut Ui, cx: &mut EditorCtx, values: &[&IntGridValue
             paint_intgrid_value_badge(ui, response.rect, value.value);
 
             if response.clicked() {
+                cx.emit(EditorEvent::SetActiveIntGridValue(Some(value.value)));
                 cx.emit(EditorEvent::SetActiveTool(tool_name));
             }
         }

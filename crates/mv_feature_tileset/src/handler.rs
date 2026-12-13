@@ -1,6 +1,6 @@
 //! Layer handlers for Tiles and IntGrid layers, responsible for canvas rendering and tool provision.
 
-use egui::{Color32, CornerRadius, FontId, Stroke, StrokeKind};
+use egui::{pos2, Color32, CornerRadius, Rect, Stroke, StrokeKind};
 use glam::IVec2;
 use mv_canvas::theme::Tokens;
 use mv_core::layer::{LayerData, LayerKind};
@@ -71,26 +71,50 @@ impl LayerHandler for TilesLayerHandler {
                         grid_size,
                     );
 
-                    // Render placed tile cell
-                    ctx.painter
-                        .rect_filled(screen_rect, CornerRadius::ZERO, tile_fill_color);
-                    ctx.painter.rect_stroke(
-                        screen_rect,
-                        CornerRadius::ZERO,
-                        tile_stroke,
-                        StrokeKind::Inside,
-                    );
+                    let mut drew_texture = false;
+                    if let Some(ts) = ctx.project.defs.tileset(tile_ref.tileset_id) {
+                        if let Ok(tex) = ctx.assets.load_texture(ctx.painter.ctx(), &ts.path) {
+                            let tex_size = tex.size_vec2();
+                            if tex_size.x > 0.0 && tex_size.y > 0.0 {
+                                let tw = ts.tile_size.x.max(1);
+                                let th = ts.tile_size.y.max(1);
+                                let stride_x = tw + ts.spacing;
+                                let stride_y = th + ts.spacing;
+                                let eff_w = (tex_size.x as u32).saturating_sub(ts.padding * 2);
+                                let cols = (eff_w + ts.spacing)
+                                    .checked_div(stride_x)
+                                    .unwrap_or(1)
+                                    .max(1);
+                                let col = tile_ref.tile_id % cols;
+                                let row = tile_ref.tile_id / cols;
+                                let px = (ts.padding + col * stride_x) as f32;
+                                let py = (ts.padding + row * stride_y) as f32;
+                                let mut u0 = px / tex_size.x;
+                                let mut u1 = (px + tw as f32) / tex_size.x;
+                                let mut v0 = py / tex_size.y;
+                                let mut v1 = (py + th as f32) / tex_size.y;
+                                if tile_ref.flip_x {
+                                    std::mem::swap(&mut u0, &mut u1);
+                                }
+                                if tile_ref.flip_y {
+                                    std::mem::swap(&mut v0, &mut v1);
+                                }
+                                let uv = Rect::from_min_max(pos2(u0, v0), pos2(u1, v1));
+                                let tint = Color32::WHITE.gamma_multiply(ctx.opacity);
+                                ctx.painter.image(tex.id(), screen_rect, uv, tint);
+                                drew_texture = true;
+                            }
+                        }
+                    }
 
-                    // If zoom is high enough, show tile ID label
-                    if ctx.viewport.zoom >= 0.8 && screen_rect.width() >= 16.0 {
-                        let label = format!("#{}", tile_ref.tile_id);
-                        let font = FontId::monospace((10.0 * ctx.viewport.zoom).clamp(8.0, 14.0));
-                        ctx.painter.text(
-                            screen_rect.center(),
-                            egui::Align2::CENTER_CENTER,
-                            label,
-                            font,
-                            Color32::WHITE.gamma_multiply(ctx.opacity),
+                    if !drew_texture {
+                        ctx.painter
+                            .rect_filled(screen_rect, CornerRadius::ZERO, tile_fill_color);
+                        ctx.painter.rect_stroke(
+                            screen_rect,
+                            CornerRadius::ZERO,
+                            tile_stroke,
+                            StrokeKind::Inside,
                         );
                     }
                 }
@@ -199,18 +223,6 @@ impl LayerHandler for IntGridLayerHandler {
                         cell_stroke,
                         StrokeKind::Inside,
                     );
-
-                    if ctx.viewport.zoom >= 0.75 && screen_rect.width() >= 14.0 {
-                        let label = format!("{val}");
-                        let font = FontId::monospace((11.0 * ctx.viewport.zoom).clamp(9.0, 15.0));
-                        ctx.painter.text(
-                            screen_rect.center(),
-                            egui::Align2::CENTER_CENTER,
-                            label,
-                            font,
-                            Color32::WHITE.gamma_multiply(ctx.opacity),
-                        );
-                    }
                 }
             }
         }

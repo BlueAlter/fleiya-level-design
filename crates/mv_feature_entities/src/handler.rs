@@ -65,7 +65,7 @@ impl LayerHandler for EntitiesLayerHandler {
             let base_color = Color32::from_rgba_unmultiplied(rgba[0], rgba[1], rgba[2], rgba[3]);
 
             if !offscreen {
-                render_entity_shape(ctx, &t, def, screen_rect, base_color, is_selected);
+                render_entity_shape(ctx, &t, def, entity, screen_rect, base_color, is_selected);
                 render_pivot_and_label(ctx, &t, def, entity, entity_world_min, screen_rect);
                 if is_selected {
                     render_selection_gizmos(ctx, &t, def, screen_rect);
@@ -87,6 +87,7 @@ fn render_entity_shape(
     ctx: &LayerRenderCtx,
     t: &Tokens,
     def: Option<&EntityDef>,
+    entity: &EntityInstance,
     screen_rect: Rect,
     base_color: Color32,
     is_selected: bool,
@@ -122,6 +123,9 @@ fn render_entity_shape(
         EntityRenderMode::Rectangle | EntityRenderMode::Tile => {
             ctx.painter
                 .rect_filled(screen_rect, CornerRadius::ZERO, fill);
+            if let Some(def) = def {
+                render_entity_tile_icon(ctx, def, entity, screen_rect);
+            }
             ctx.painter
                 .rect_stroke(screen_rect, CornerRadius::ZERO, stroke, StrokeKind::Inside);
         }
@@ -155,6 +159,74 @@ fn render_entity_shape(
                 .line_segment([screen_rect.right_top(), screen_rect.left_bottom()], stroke);
         }
     }
+}
+
+fn render_entity_tile_icon(
+    ctx: &LayerRenderCtx,
+    def: &EntityDef,
+    entity: &EntityInstance,
+    screen_rect: Rect,
+) {
+    let Some(tile_src) = def.smart_tile(&entity.fields, &ctx.project.defs.enums) else {
+        return;
+    };
+    let (tileset_id, pixel_rect_opt, tile_id_opt) = match tile_src {
+        mv_core::entity::SmartTileSource::Rect(r) => (r.tileset_id, Some(r), None),
+        mv_core::entity::SmartTileSource::Ref(tr) => (tr.tileset_id, None, Some(tr)),
+    };
+    let Some(ts) = ctx.project.defs.tileset(tileset_id) else {
+        return;
+    };
+    let Ok(tex) = ctx.assets.load_texture(ctx.painter.ctx(), &ts.path) else {
+        return;
+    };
+    let tex_size = tex.size_vec2();
+    if tex_size.x <= 0.0 || tex_size.y <= 0.0 {
+        return;
+    }
+
+    let (px, py, pw, ph) = if let Some(r) = pixel_rect_opt {
+        (r.x as f32, r.y as f32, r.w.max(1) as f32, r.h.max(1) as f32)
+    } else if let Some(tr) = tile_id_opt {
+        let tw = ts.tile_size.x.max(1);
+        let th = ts.tile_size.y.max(1);
+        let stride_x = tw + ts.spacing;
+        let stride_y = th + ts.spacing;
+        let eff_w = (tex_size.x as u32).saturating_sub(ts.padding * 2);
+        let cols = (eff_w + ts.spacing)
+            .checked_div(stride_x)
+            .unwrap_or(1)
+            .max(1);
+        let col = tr.tile_id % cols;
+        let row = tr.tile_id / cols;
+        (
+            (ts.padding + col * stride_x) as f32,
+            (ts.padding + row * stride_y) as f32,
+            tw as f32,
+            th as f32,
+        )
+    } else {
+        return;
+    };
+
+    let uv = Rect::from_min_max(
+        pos2(px / tex_size.x, py / tex_size.y),
+        pos2((px + pw) / tex_size.x, (py + ph) / tex_size.y),
+    );
+    let target_rect = match def.tile_render_mode {
+        mv_core::entity::TileRenderMode::FitInside => {
+            let scale = (screen_rect.width() / pw).min(screen_rect.height() / ph);
+            Rect::from_center_size(screen_rect.center(), vec2(pw * scale, ph * scale))
+        }
+        _ => screen_rect,
+    };
+    let alpha = (ctx.opacity * def.tile_opacity).clamp(0.0, 1.0);
+    ctx.painter.image(
+        tex.id(),
+        target_rect,
+        uv,
+        Color32::WHITE.gamma_multiply(alpha),
+    );
 }
 
 fn render_pivot_and_label(

@@ -24,6 +24,8 @@ pub enum EditorEvent {
     SetActiveTool(String),
     /// Updates the tile palette selection.
     SetTileSelection(Option<TileSelection>),
+    /// Updates the active IntGrid value from the IntGrid palette.
+    SetActiveIntGridValue(Option<i32>),
     /// Starts or cancels an interactive canvas pick mode (e.g. Point or EntityRef).
     SetCanvasPickMode(Option<CanvasPickMode>),
     /// Status bar notification message.

@@ -569,6 +569,7 @@ fn test_tiles_layer_handler_render_and_viewport_culling() {
             selection: &mv_ui_api::selection::Selection::None,
             is_active: true,
             opacity: 1.0,
+            assets: &mv_ui_api::assets::NoopAssetService,
         };
 
         // Render with culling operates safely without panics
@@ -632,6 +633,7 @@ fn test_intgrid_layer_handler_render() {
             selection: &mv_ui_api::selection::Selection::None,
             is_active: true,
             opacity: 1.0,
+            assets: &mv_ui_api::assets::NoopAssetService,
         };
 
         handler.render(&mut layer_ctx);

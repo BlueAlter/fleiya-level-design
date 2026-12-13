@@ -76,11 +76,12 @@ impl CanvasTool for FillTool {
                             cx.exec(cmd);
                         }
                         LayerKind::IntGrid => {
+                            let val = crate::tools::resolve_intgrid_value(cx, active_layer_id);
                             let cmd = FillCommand::int_grid(
                                 cv.active_level_id,
                                 active_layer_id,
                                 start,
-                                1,
+                                val,
                             );
                             cx.exec(cmd);
                         }

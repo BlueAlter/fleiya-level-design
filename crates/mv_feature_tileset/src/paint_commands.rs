@@ -3,9 +3,37 @@
 use glam::UVec2;
 use mv_core::command::{Command, DocKind};
 use mv_core::error::CoreError;
+use mv_core::grid::Grid;
 use mv_core::id::{LayerDefId, LevelId};
-use mv_core::layer::{LayerData, TileRef};
+use mv_core::layer::{LayerData, LayerInstance, LayerKind, TileRef};
 use mv_core::project::Project;
+
+fn ensure_layer_mut(
+    p: &mut Project,
+    level_id: LevelId,
+    layer_def_id: LayerDefId,
+) -> Result<&mut LayerInstance, CoreError> {
+    let def_info = p.defs.layer(layer_def_id).map(|d| (d.kind, d.grid_size));
+    let level = p
+        .level_mut(level_id)
+        .ok_or(CoreError::LevelNotFound(level_id))?;
+    if level.layer(layer_def_id).is_none() {
+        if let Some((kind, grid_size)) = def_info {
+            let cell_w = (level.size_px.x / grid_size.x.max(1)).max(1);
+            let cell_h = (level.size_px.y / grid_size.y.max(1)).max(1);
+            let data = match kind {
+                LayerKind::IntGrid => LayerData::IntGrid(Grid::new(cell_w, cell_h, 0)),
+                LayerKind::Tiles => LayerData::Tiles(Grid::new(cell_w, cell_h, None)),
+                LayerKind::Entities => LayerData::Entities(Vec::new()),
+                LayerKind::Auto => LayerData::Auto,
+            };
+            level.layers.push(LayerInstance::new(layer_def_id, data));
+        }
+    }
+    level
+        .layer_mut(layer_def_id)
+        .ok_or(CoreError::LayerNotFound(layer_def_id))
+}
 
 /// Value applied during flood fill or rectangle drawing operations.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -83,12 +111,7 @@ impl PaintTilesCommand {
 
 impl Command for PaintTilesCommand {
     fn apply(&mut self, p: &mut Project) -> Result<(), CoreError> {
-        let level = p
-            .level_mut(self.level_id)
-            .ok_or(CoreError::LevelNotFound(self.level_id))?;
-        let layer = level
-            .layer_mut(self.layer_def_id)
-            .ok_or(CoreError::LayerNotFound(self.layer_def_id))?;
+        let layer = ensure_layer_mut(p, self.level_id, self.layer_def_id)?;
 
         if let LayerData::Tiles(ref mut grid) = layer.data {
             let record_previous = self.previous_cells.is_empty();
@@ -209,12 +232,7 @@ impl PaintIntGridCommand {
 
 impl Command for PaintIntGridCommand {
     fn apply(&mut self, p: &mut Project) -> Result<(), CoreError> {
-        let level = p
-            .level_mut(self.level_id)
-            .ok_or(CoreError::LevelNotFound(self.level_id))?;
-        let layer = level
-            .layer_mut(self.layer_def_id)
-            .ok_or(CoreError::LayerNotFound(self.layer_def_id))?;
+        let layer = ensure_layer_mut(p, self.level_id, self.layer_def_id)?;
 
         if let LayerData::IntGrid(ref mut grid) = layer.data {
             let record_previous = self.previous_cells.is_empty();
@@ -352,12 +370,7 @@ impl FillCommand {
 
 impl Command for FillCommand {
     fn apply(&mut self, p: &mut Project) -> Result<(), CoreError> {
-        let level = p
-            .level_mut(self.level_id)
-            .ok_or(CoreError::LevelNotFound(self.level_id))?;
-        let layer = level
-            .layer_mut(self.layer_def_id)
-            .ok_or(CoreError::LayerNotFound(self.layer_def_id))?;
+        let layer = ensure_layer_mut(p, self.level_id, self.layer_def_id)?;
 
         let record_previous = self.previous_cells.is_empty();
 
@@ -688,12 +701,7 @@ impl RectCommand {
 
 impl Command for RectCommand {
     fn apply(&mut self, p: &mut Project) -> Result<(), CoreError> {
-        let level = p
-            .level_mut(self.level_id)
-            .ok_or(CoreError::LevelNotFound(self.level_id))?;
-        let layer = level
-            .layer_mut(self.layer_def_id)
-            .ok_or(CoreError::LayerNotFound(self.layer_def_id))?;
+        let layer = ensure_layer_mut(p, self.level_id, self.layer_def_id)?;
 
         let min_x = self.from.x.min(self.to.x);
         let max_x = self.from.x.max(self.to.x);

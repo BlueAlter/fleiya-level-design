@@ -2,8 +2,8 @@
 
 use egui::{vec2, CursorIcon, Key, PointerButton, Rect, Sense, StrokeKind, Ui};
 use glam::IVec2;
-use mv_canvas::grid::draw_grid;
-use mv_canvas::theme::Tokens;
+use mv_canvas::grid::{draw_grid, selection_rect};
+use mv_canvas::theme::{self, Tokens};
 use mv_canvas::widgets::floating_window::{floating_window, FloatingWindowState};
 use mv_canvas::widgets::primitives::hud;
 use mv_core::level::Level;
@@ -139,7 +139,7 @@ pub fn render_level_canvas(
         }
     }
 
-    // 2. Draw Level Bounds (no checkerboard/background inside level canvas)
+    // 2. Draw Level Bounds with theme-matched surface & shadow
     let level_min_world = level.world_pos;
     let level_max_world =
         level.world_pos + IVec2::new(level.size_px.x as i32, level.size_px.y as i32);
@@ -148,13 +148,37 @@ pub fn render_level_canvas(
     let level_screen_rect = Rect::from_two_pos(level_screen_min, level_screen_max);
     let clipped_level_rect = level_screen_rect.intersect(available_rect);
 
-    // Level border hairline
-    painter.rect_stroke(level_screen_rect, 0.0, t.hairline(), StrokeKind::Outside);
+    let active_layer_def = cx.active_layer().and_then(|id| cx.project().defs.layer(id));
+    let active_grid_size = active_layer_def
+        .map(|d| IVec2::new(d.grid_size.x.max(1) as i32, d.grid_size.y.max(1) as i32))
+        .unwrap_or_else(|| {
+            let dg = cx.project().settings.default_grid_size;
+            IVec2::new(dg.x.max(1) as i32, dg.y.max(1) as i32)
+        });
+
+    if clipped_level_rect.is_positive() {
+        painter.add(theme::shadow(&t).as_shape(level_screen_rect, 0.0));
+        let level_surface = theme::mix(t.sunken, t.ink_strong, if t.dark { 0.055 } else { 0.035 });
+        painter.rect_filled(clipped_level_rect, 0.0, level_surface);
+    }
+
+    // Level border outline
+    painter.rect_stroke(
+        level_screen_rect,
+        0.0,
+        egui::Stroke::new(1.5, t.line_strong),
+        StrokeKind::Outside,
+    );
 
     // 3. Grid Drawing (strictly inside level bounds, never outside)
     if state.grid_visible && clipped_level_rect.is_positive() {
-        let grid_size = 16;
-        draw_grid(&painter, clipped_level_rect, &state.viewport, grid_size, &t);
+        draw_grid(
+            &painter,
+            clipped_level_rect,
+            &state.viewport,
+            active_grid_size.x.max(1),
+            &t,
+        );
     }
 
     // 4. Layer Render Loop with Viewport Culling
@@ -182,23 +206,91 @@ pub fn render_level_canvas(
                     selection: cx.selection(),
                     is_active,
                     opacity: 1.0,
+                    assets: cx.assets(),
                 };
                 handler.render(&mut layer_ctx);
             }
         }
     }
 
+    // 4b. Canvas Tile Selection & Hover Indicator
+    if let mv_ui_api::selection::Selection::Tiles { layer_id, cells } = cx.selection() {
+        if cx.active_layer() == Some(*layer_id) {
+            for cell in cells {
+                let cell_rect =
+                    state
+                        .viewport
+                        .grid_to_screen(*cell, level.world_pos, active_grid_size);
+                selection_rect(&painter, cell_rect, &t);
+            }
+        }
+    }
+
     // 5. Tool Input Dispatch
     if !is_panning && response.hovered() {
-        if let Some(tool) = active_tool {
-            let pointer_pos = response.hover_pos();
-            let world_pos = pointer_pos.map(|p| state.viewport.screen_to_world(p));
-            let grid_pos = pointer_pos.map(|p| {
-                state
-                    .viewport
-                    .screen_to_grid(p, level.world_pos, IVec2::splat(16))
-            });
+        let pointer_pos = response.hover_pos();
+        let world_pos = pointer_pos.map(|p| state.viewport.screen_to_world(p));
+        let grid_pos = pointer_pos.map(|p| {
+            state
+                .viewport
+                .screen_to_grid(p, level.world_pos, active_grid_size)
+        });
 
+        // Hover tile / brush footprint indicator for tile-based layers
+        if let (Some(gpos), Some(layer_def)) = (grid_pos, active_layer_def) {
+            if matches!(
+                layer_def.kind,
+                mv_core::layer::LayerKind::Tiles
+                    | mv_core::layer::LayerKind::Auto
+                    | mv_core::layer::LayerKind::IntGrid
+            ) && gpos.x >= 0
+                && gpos.y >= 0
+            {
+                let (brush_w, brush_h) = if layer_def.kind == mv_core::layer::LayerKind::Tiles
+                    && !matches!(
+                        cx.active_tool_name(),
+                        "Erase" | "Select" | "Eyedropper" | "Picker"
+                    ) {
+                    if let Some(ts) = cx.tile_selection() {
+                        let w = ts.width.max(1) as i32;
+                        let h = ((ts.tiles.len() as u32).div_ceil(ts.width.max(1))).max(1) as i32;
+                        (w, h)
+                    } else {
+                        (1, 1)
+                    }
+                } else {
+                    (1, 1)
+                };
+                let tl = state
+                    .viewport
+                    .grid_to_screen(gpos, level.world_pos, active_grid_size)
+                    .min;
+                let br = state
+                    .viewport
+                    .grid_to_screen(
+                        gpos + IVec2::new(brush_w, brush_h),
+                        level.world_pos,
+                        active_grid_size,
+                    )
+                    .min;
+                let hover_rect = Rect::from_two_pos(tl, br).intersect(clipped_level_rect);
+                if hover_rect.is_positive() {
+                    if cx.active_tool_name() == "Erase" {
+                        painter.rect_filled(hover_rect, 0.0, theme::tint(t.bad, 0.18));
+                        painter.rect_stroke(
+                            hover_rect,
+                            0.0,
+                            egui::Stroke::new(1.5, t.bad),
+                            StrokeKind::Inside,
+                        );
+                    } else {
+                        selection_rect(&painter, hover_rect, &t);
+                    }
+                }
+            }
+        }
+
+        if let Some(tool) = active_tool {
             let mut cv = CanvasCtx {
                 viewport: &state.viewport,
                 pointer_pos,

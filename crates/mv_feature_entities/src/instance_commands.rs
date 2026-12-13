@@ -9,8 +9,37 @@ use glam::{IVec2, UVec2};
 use mv_core::command::{Command, DocKind};
 use mv_core::error::CoreError;
 use mv_core::id::{EntityId, LayerDefId, LevelId};
-use mv_core::layer::{EntityInstance, LayerData};
+use mv_core::layer::{EntityInstance, LayerData, LayerInstance, LayerKind};
 use mv_core::project::Project;
+
+pub(crate) fn ensure_entities_layer_mut(
+    p: &mut Project,
+    level_id: LevelId,
+    layer_def_id: LayerDefId,
+) -> Result<&mut Vec<EntityInstance>, CoreError> {
+    let is_entities_def = p
+        .defs
+        .layer(layer_def_id)
+        .is_some_and(|d| d.kind == LayerKind::Entities);
+    let level = p
+        .level_mut(level_id)
+        .ok_or(CoreError::LevelNotFound(level_id))?;
+    if level.layer(layer_def_id).is_none() && is_entities_def {
+        level.layers.push(LayerInstance::new(
+            layer_def_id,
+            LayerData::Entities(Vec::new()),
+        ));
+    }
+    let layer = level
+        .layer_mut(layer_def_id)
+        .ok_or(CoreError::LayerNotFound(layer_def_id))?;
+    match &mut layer.data {
+        LayerData::Entities(entities) => Ok(entities),
+        _ => Err(CoreError::DefNotFound(
+            "Target layer is not an Entities layer".to_string(),
+        )),
+    }
+}
 
 use crate::helpers::find_entity_location;
 use crate::refs::{restore_cleared_refs, scrub_dangling_refs, ClearedRef};
@@ -60,17 +89,7 @@ impl Command for AddEntityInstancesCommand {
             }
         }
 
-        let level = p
-            .level_mut(self.level_id)
-            .ok_or(CoreError::LevelNotFound(self.level_id))?;
-        let layer = level
-            .layer_mut(self.layer_def_id)
-            .ok_or(CoreError::LayerNotFound(self.layer_def_id))?;
-        let LayerData::Entities(entities) = &mut layer.data else {
-            return Err(CoreError::DefNotFound(
-                "Target layer is not an Entities layer".to_string(),
-            ));
-        };
+        let entities = ensure_entities_layer_mut(p, self.level_id, self.layer_def_id)?;
 
         for instance in &self.instances {
             entities.push(instance.clone());

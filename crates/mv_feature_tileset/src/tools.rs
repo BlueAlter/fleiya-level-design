@@ -14,6 +14,27 @@ pub use crate::select::SelectTool;
 
 use crate::paint_commands::{FillValue, PaintIntGridCommand, PaintTilesCommand, RectCommand};
 
+pub(crate) fn resolve_intgrid_value(
+    cx: &EditorCtx,
+    active_layer_id: mv_core::id::LayerDefId,
+) -> i32 {
+    if let Some(v) = cx
+        .active_tool_name()
+        .strip_prefix("IntGrid:")
+        .and_then(|s| s.parse::<i32>().ok())
+    {
+        return v;
+    }
+    if let Some(v) = cx.active_intgrid_value() {
+        return v;
+    }
+    cx.project()
+        .defs
+        .layer(active_layer_id)
+        .and_then(|l| l.int_grid_values.first().map(|v| v.value))
+        .unwrap_or(1)
+}
+
 /// Canvas tool for painting tiles or integer values.
 #[derive(Debug)]
 pub struct PaintTool {
@@ -112,10 +133,11 @@ impl CanvasTool for PaintTool {
                     }
                 }
                 LayerKind::IntGrid => {
+                    let val = resolve_intgrid_value(cx, active_layer_id);
                     let cmd = PaintIntGridCommand::with_stroke(
                         cv.active_level_id,
                         active_layer_id,
-                        vec![(grid_pos.x as u32, grid_pos.y as u32, 1)],
+                        vec![(grid_pos.x as u32, grid_pos.y as u32, val)],
                         stroke_id,
                     );
                     cx.exec(cmd);
@@ -291,7 +313,9 @@ impl CanvasTool for RectTool {
                             }
                             None => FillValue::Tile(None),
                         },
-                        LayerKind::IntGrid => FillValue::Int(1),
+                        LayerKind::IntGrid => {
+                            FillValue::Int(resolve_intgrid_value(cx, active_layer_id))
+                        }
                         _ => return,
                     };
 
