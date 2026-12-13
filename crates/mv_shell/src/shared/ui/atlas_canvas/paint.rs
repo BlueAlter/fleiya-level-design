@@ -43,11 +43,14 @@ pub fn paint_canvas_layers(
         .as_shape(screen_page_rect, CornerRadius::ZERO),
     );
 
-    // 3. Page background (theme-driven checkerboard)
-    painter.rect_filled(screen_page_rect, CornerRadius::ZERO, t.panel);
+    // 3. Page background (matches level canvas interior surface)
+    let page_surface = mv_canvas::theme::mix(
+        t.sunken,
+        t.ink_strong,
+        if t.dark { 0.055 } else { 0.035 },
+    );
+    painter.rect_filled(screen_page_rect, CornerRadius::ZERO, page_surface);
     let _ = page_bg;
-    let check_cell = (16.0 * state.view.zoom).clamp(4.0, 64.0);
-    mv_canvas::grid::draw_checkerboard(painter, screen_page_rect, check_cell, t);
 
     // 4. Tileset texture
     painter.image(
