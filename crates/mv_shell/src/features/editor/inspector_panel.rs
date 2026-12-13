@@ -248,6 +248,8 @@ fn left_label(ui: &mut Ui, width: f32, text: &str, color: egui::Color32) {
         vec2(width, 20.0),
         egui::Layout::left_to_right(egui::Align::Center),
         |ui| {
+            ui.set_min_width(width);
+            ui.set_max_width(width);
             ui.label(RichText::new(text).size(10.5).color(color));
         },
     );
