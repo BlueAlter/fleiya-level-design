@@ -301,10 +301,12 @@ pub fn render_atlas_view(
                         .canvas_state_mut(tileset.id)
                         .selected_tile_rect = Some(TileRect::single(cell.0, cell.1));
 
-                    let is_cd_target = app.tileset_view_state.active_mode == "None"
-                        || (app.tileset_view_state.active_mode == "Marking"
-                            && app.tileset_view_state.selected_marking_value.as_deref()
-                                == Some(CUSTOM_DATA_VALUE_ID));
+                    let is_cd_target = app.tileset_view_state.active_sub_tab
+                        != super::view::TILESET_DEF_SUB_TAB
+                        && (app.tileset_view_state.active_mode == "None"
+                            || (app.tileset_view_state.active_mode == "Marking"
+                                && app.tileset_view_state.selected_marking_value.as_deref()
+                                    == Some(CUSTOM_DATA_VALUE_ID)));
 
                     if is_cd_target {
                         if button == PointerButton::Primary {
