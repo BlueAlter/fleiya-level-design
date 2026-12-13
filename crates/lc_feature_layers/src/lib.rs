@@ -6,6 +6,7 @@ pub mod auto_rule_commands;
 pub mod auto_rule_group_commands;
 pub mod commands;
 pub mod helpers;
+pub mod kind_icons;
 pub mod layer_ops_commands;
 pub mod panel;
 pub mod view;

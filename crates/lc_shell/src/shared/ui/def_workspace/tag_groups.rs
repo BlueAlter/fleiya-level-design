@@ -2,12 +2,8 @@
 
 use std::collections::BTreeMap;
 
-use egui::{
-    vec2, Align, Color32, CornerRadius, CursorIcon, Frame, Id, Layout, Margin, RichText, Sense,
-    Stroke, Ui,
-};
-use lc_canvas::icons::{paint_icon, Icon};
-use lc_canvas::theme::{self, Tokens};
+use egui::{Id, Ui};
+use lc_canvas::theme::Tokens;
 
 use super::DefItem;
 
@@ -82,7 +78,7 @@ pub fn group_items_by_tag<ID>(items: &[DefItem<ID>], filtered: &[usize]) -> Vec<
     groups
 }
 
-/// Renders a shared collapsible tag-group container around child items (`CornerRadius::ZERO`).
+/// Renders a shared collapsible tag-group container around child items.
 ///
 /// Clicking the header toggles visibility of the group's child items cleanly via egui temp memory.
 pub fn tag_group_container(
@@ -94,97 +90,15 @@ pub fn tag_group_container(
     is_tagged: bool,
     body: impl FnOnce(&mut Ui),
 ) {
-    let id = Id::new(group_id);
-    let mut collapsed = ui
-        .ctx()
-        .data_mut(|d| d.get_temp::<bool>(id).unwrap_or(false));
-
-    Frame::new()
-        .fill(Color32::TRANSPARENT)
-        .stroke(t.hairline())
-        .corner_radius(CornerRadius::ZERO)
-        .inner_margin(Margin::same(0))
-        .show(ui, |ui| {
-            let header_w = ui.available_width().max(40.0);
-            let (header_rect, mut header_resp) =
-                ui.allocate_exact_size(vec2(header_w, 24.0), Sense::click());
-            header_resp = header_resp.on_hover_cursor(CursorIcon::PointingHand);
-            if header_resp.clicked() {
-                collapsed = !collapsed;
-                ui.ctx().data_mut(|d| d.insert_temp(id, collapsed));
-            }
-
-            if ui.is_rect_visible(header_rect) {
-                let p = ui.painter();
-                let (base_alpha, hover_alpha) = if is_tagged {
-                    (
-                        if t.dark { 0.18 } else { 0.15 },
-                        if t.dark { 0.28 } else { 0.24 },
-                    )
-                } else {
-                    (
-                        if t.dark { 0.09 } else { 0.07 },
-                        if t.dark { 0.16 } else { 0.13 },
-                    )
-                };
-                let bg = theme::tint(
-                    t.accent,
-                    if header_resp.hovered() {
-                        hover_alpha
-                    } else {
-                        base_alpha
-                    },
-                );
-                let line_col = if is_tagged {
-                    theme::tint(t.accent, 0.45)
-                } else {
-                    t.line
-                };
-                p.rect_filled(header_rect, CornerRadius::ZERO, bg);
-                p.line_segment(
-                    [header_rect.left_bottom(), header_rect.right_bottom()],
-                    Stroke::new(1.0, line_col),
-                );
-                paint_icon(
-                    p,
-                    egui::pos2(header_rect.min.x + 12.0, header_rect.center().y),
-                    if collapsed {
-                        Icon::ChevronRight
-                    } else {
-                        Icon::ChevronDown
-                    },
-                    10.0,
-                    t.accent_ink,
-                );
-            }
-
-            let text_rect = egui::Rect::from_min_max(
-                egui::pos2(header_rect.min.x + 24.0, header_rect.min.y),
-                header_rect.max,
-            );
-            let mut child = ui.new_child(
-                egui::UiBuilder::new()
-                    .max_rect(text_rect)
-                    .layout(Layout::left_to_right(Align::Center)),
-            );
-            child.add(
-                egui::Label::new(
-                    RichText::new(format!("{title} ({count})"))
-                        .size(10.5)
-                        .strong()
-                        .color(t.accent_ink),
-                )
-                .truncate()
-                .selectable(false),
-            );
-
-            if !collapsed {
-                Frame::new()
-                    .fill(Color32::TRANSPARENT)
-                    .inner_margin(Margin::symmetric(4, 5))
-                    .show(ui, body);
-            }
-        });
+    lc_canvas::widgets::collapsible_group(
+        ui,
+        t,
+        Id::new(group_id),
+        title,
+        count,
+        if is_tagged { Some(t.accent) } else { None },
+        body,
+    );
 }
 
 #[cfg(test)]

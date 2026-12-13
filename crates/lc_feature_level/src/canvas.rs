@@ -1,11 +1,9 @@
 //! Canvas host for level documents, providing interactive pan/zoom, grid, layer rendering and tool dispatch.
 
-use egui::{vec2, CursorIcon, Frame, Key, Margin, PointerButton, Rect, Sense, StrokeKind, Ui};
+use egui::{vec2, CursorIcon, Key, PointerButton, Rect, Sense, StrokeKind, Ui};
 use glam::IVec2;
 use lc_canvas::grid::{draw_checkerboard, draw_grid};
-use lc_canvas::icons::Icon;
 use lc_canvas::theme::Tokens;
-use lc_canvas::widgets::controls::icon_button;
 use lc_canvas::widgets::floating_window::{floating_window, FloatingWindowState};
 use lc_canvas::widgets::primitives::hud;
 use lc_core::level::Level;
@@ -222,78 +220,10 @@ pub fn render_level_canvas(
         }
     }
 
-    // 6. Mini Overlay Canvas Toolbar (top-left)
-    render_canvas_toolbar(ui, available_rect, level, state);
-
-    // 7. Floating Properties Window (if enabled)
+    // 6. Floating Properties Window (if enabled)
     if state.show_floating_properties {
         render_floating_inspector(ui, available_rect, level, state, inspector_sections, cx);
     }
-}
-
-/// Renders the mini overlay toolbar in the top-left corner of the canvas.
-fn render_canvas_toolbar(
-    ui: &mut Ui,
-    canvas_rect: Rect,
-    level: &Level,
-    state: &mut LevelCanvasState,
-) {
-    let t = Tokens::get(ui.ctx());
-    let toolbar_pos = canvas_rect.min + vec2(12.0, 12.0);
-
-    egui::Area::new(ui.id().with("canvas_toolbar"))
-        .order(egui::Order::Middle)
-        .fixed_pos(toolbar_pos)
-        .show(ui.ctx(), |ui| {
-            Frame::new()
-                .fill(t.panel)
-                .stroke(t.hairline())
-                .inner_margin(Margin::symmetric(6, 4))
-                .show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        // Zoom in
-                        if icon_button(ui, Icon::ZoomIn, "Zoom In (+ key)").clicked() {
-                            state.viewport.zoom_at(1.25, canvas_rect.center());
-                        }
-
-                        // Zoom out
-                        if icon_button(ui, Icon::ZoomOut, "Zoom Out (- key)").clicked() {
-                            state.viewport.zoom_at(1.0 / 1.25, canvas_rect.center());
-                        }
-
-                        // Fit to level
-                        if icon_button(ui, Icon::Fit, "Fit level to canvas").clicked() {
-                            state.fit_to_level(level, canvas_rect);
-                        }
-
-                        // Zoom percentage label
-                        let zoom_pct = format!("{:.0}%", state.viewport.zoom * 100.0);
-                        hud(ui, &zoom_pct, t.ink_strong);
-
-                        ui.add_space(4.0);
-
-                        // Grid toggle
-                        let grid_tip = if state.grid_visible {
-                            "Hide visual grid"
-                        } else {
-                            "Show visual grid"
-                        };
-                        if icon_button(ui, Icon::Grid, grid_tip).clicked() {
-                            state.grid_visible = !state.grid_visible;
-                        }
-
-                        // Grid snap toggle
-                        let snap_tip = if state.grid_snap {
-                            "Disable grid snap"
-                        } else {
-                            "Enable grid snap"
-                        };
-                        if icon_button(ui, Icon::Snap, snap_tip).clicked() {
-                            state.grid_snap = !state.grid_snap;
-                        }
-                    });
-                });
-        });
 }
 
 /// Renders the floating properties window hosting applicable inspector sections.

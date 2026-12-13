@@ -75,6 +75,10 @@ pub fn render_menu_bar(app: &mut ShellApp, ui: &mut Ui) {
                         app.status_message = "New project created".to_string();
                         ui.close();
                     }
+                    if ui.button("PROJECT LAUNCHER…").clicked() {
+                        app.open_launcher();
+                        ui.close();
+                    }
                     if ui.button("Open...").clicked() {
                         app.request_open_project_dialog();
                         ui.close();

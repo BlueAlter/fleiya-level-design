@@ -10,4 +10,5 @@ pub mod menu;
 pub mod shell_app;
 pub mod status_bar;
 pub mod tool_router;
+pub mod toolbar;
 pub mod workspace;

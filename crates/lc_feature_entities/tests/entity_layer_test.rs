@@ -27,9 +27,9 @@ use lc_feature_entities::tools::{
     active_entities_layer, clamp_position, grid_size, local_pos, pick_entity_at, placement_def_id,
     selected_in_level, snap_to_grid, EntityCanvasTool,
 };
-use lc_feature_entities::{register, EntityInspectorSection};
+use lc_feature_entities::{register, EntitiesLayerHandler, EntityInspectorSection};
 use lc_ui_api::assets::NoopAssetService;
-use lc_ui_api::canvas::{CanvasCtx, CanvasTool};
+use lc_ui_api::canvas::{CanvasCtx, CanvasTool, LayerHandler, LayerRenderCtx};
 use lc_ui_api::context::EditorCtx;
 use lc_ui_api::events::EditorEvent;
 use lc_ui_api::inspector::InspectorSection;
@@ -1376,4 +1376,47 @@ fn entities_in_level_ignore_ids_from_other_levels() {
     let in_second = entities_in_level(&project, LevelId::new(2), &ids);
     assert_eq!(in_second.len(), 1);
     assert_eq!(in_second[0].id, EntityId::new(2));
+}
+
+#[test]
+fn hidden_entity_layer_renders_no_shapes() {
+    let fixture = fixture();
+    let ctx = egui::Context::default();
+    let viewport = Viewport::new(Rect::from_min_size(Pos2::ZERO, Vec2::new(800.0, 600.0)));
+    let selection = Selection::default();
+    let handler = EntitiesLayerHandler::new();
+
+    let shapes_for = |visible: bool| {
+        let project = fixture.project.clone();
+        let level = project.level(fixture.level_id).expect("level exists");
+        let mut layer = level.layers[0].clone();
+        layer.visible = visible;
+
+        let mut output = ctx.run_ui(Default::default(), |ui| {
+            let mut render_ctx = LayerRenderCtx {
+                painter: ui.painter(),
+                viewport: &viewport,
+                layer: &layer,
+                level,
+                project: &project,
+                selection: &selection,
+                is_active: true,
+                opacity: 1.0,
+            };
+            handler.render(&mut render_ctx);
+        });
+        let shape_count = output.shapes.len();
+        output.textures_delta.clear();
+        shape_count
+    };
+
+    assert_eq!(
+        shapes_for(false),
+        0,
+        "an invisible entity layer must not draw anything"
+    );
+    assert!(
+        shapes_for(true) > 0,
+        "a visible entity layer must draw its entities"
+    );
 }

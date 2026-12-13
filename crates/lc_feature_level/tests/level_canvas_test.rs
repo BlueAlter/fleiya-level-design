@@ -18,7 +18,7 @@ use lc_ui_api::inspector::InspectorSection;
 use lc_ui_api::registry::Registry;
 use lc_ui_api::selection::Selection;
 use lc_ui_api::session::SessionState;
-use lc_ui_api::view::DocumentView;
+use lc_ui_api::view::{CanvasViewCommand, DocumentView};
 
 struct MockLayerHandler {
     kind: LayerKind,
@@ -105,6 +105,34 @@ fn test_level_document_view_metadata_and_validity() {
 }
 
 #[test]
+fn test_top_toolbar_canvas_commands_drive_the_level_view() {
+    let (project, level_id, _) = create_test_project_with_level();
+    let mut view = LevelDocumentView::new(level_id);
+    view.state_mut().viewport.screen_rect =
+        Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 600.0));
+
+    let before = view.canvas_view().expect("level exposes canvas controls");
+    assert!(before.grid_visible);
+    assert!(before.grid_snap);
+
+    assert!(view.handle_canvas_command(CanvasViewCommand::ZoomIn, &project));
+    let zoomed = view.canvas_view().unwrap();
+    assert!(zoomed.zoom > before.zoom);
+
+    assert!(view.handle_canvas_command(CanvasViewCommand::ZoomOut, &project));
+    let restored = view.canvas_view().unwrap();
+    assert!((restored.zoom - before.zoom).abs() < 0.001);
+
+    assert!(view.handle_canvas_command(CanvasViewCommand::ToggleGrid, &project));
+    assert!(!view.canvas_view().unwrap().grid_visible);
+    assert!(view.handle_canvas_command(CanvasViewCommand::ToggleSnap, &project));
+    assert!(!view.canvas_view().unwrap().grid_snap);
+
+    assert!(view.handle_canvas_command(CanvasViewCommand::Fit, &project));
+    assert!(view.state().initialized);
+}
+
+#[test]
 fn test_level_canvas_fit_and_pan_zoom() {
     let (_, level_id, _) = create_test_project_with_level();
     let level = Level::new(level_id, "Test", UVec2::new(400, 300));
@@ -176,6 +204,55 @@ fn test_layer_render_loop_and_viewport_culling() {
     output.textures_delta.clear();
 
     // Count should not have incremented because the layer is culled
+    assert_eq!(render_counter.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn test_invisible_layer_is_not_rendered() {
+    let (mut project, level_id, _) = create_test_project_with_level();
+    project.level_mut(level_id).expect("level exists").layers[0].visible = false;
+
+    let render_counter = Arc::new(AtomicUsize::new(0));
+    let handler = Box::new(MockLayerHandler {
+        kind: LayerKind::IntGrid,
+        render_count: render_counter.clone(),
+    });
+    let mut view = LevelDocumentView::new(level_id).with_handler(handler);
+
+    let ctx = egui::Context::default();
+    let undo_stack = UndoStack::new();
+    let session = SessionState::default();
+    let mut events = Vec::new();
+    let mut pending_commands = Vec::new();
+    let assets = NoopAssetService;
+
+    let mut render_frame = |project: &Project| {
+        let mut output = ctx.run_ui(Default::default(), |ui| {
+            let mut cx = EditorCtx::new(
+                project,
+                &undo_stack,
+                &session,
+                &mut events,
+                &mut pending_commands,
+                &assets,
+            );
+            view.ui(ui, &mut cx);
+        });
+        output.textures_delta.clear();
+    };
+
+    // Hidden layers are skipped entirely by the canvas render loop.
+    render_frame(&project);
+    assert_eq!(render_counter.load(Ordering::SeqCst), 0);
+
+    // Making the layer visible renders it on the next frame.
+    project.level_mut(level_id).expect("level exists").layers[0].visible = true;
+    render_frame(&project);
+    assert_eq!(render_counter.load(Ordering::SeqCst), 1);
+
+    // Hiding it again stops rendering.
+    project.level_mut(level_id).expect("level exists").layers[0].visible = false;
+    render_frame(&project);
     assert_eq!(render_counter.load(Ordering::SeqCst), 1);
 }
 
