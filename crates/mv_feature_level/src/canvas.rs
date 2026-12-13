@@ -284,7 +284,156 @@ pub fn render_level_canvas(
                             StrokeKind::Inside,
                         );
                     } else {
+                        let is_paint_tool =
+                            !matches!(cx.active_tool_name(), "Select" | "Eyedropper" | "Picker");
+                        if is_paint_tool {
+                            match layer_def.kind {
+                                mv_core::layer::LayerKind::Tiles
+                                | mv_core::layer::LayerKind::Auto => {
+                                    if let Some(ts_sel) = cx.tile_selection() {
+                                        if let Some(ts_def) =
+                                            cx.project().defs.tileset(ts_sel.tileset_id)
+                                        {
+                                            if let Ok(tex) =
+                                                cx.assets().load_texture(ui.ctx(), &ts_def.path)
+                                            {
+                                                let tex_w = tex.size()[0].max(1) as f32;
+                                                let tex_h = tex.size()[1].max(1) as f32;
+                                                let tile_w = ts_def.tile_size.x.max(1) as f32;
+                                                let tile_h = ts_def.tile_size.y.max(1) as f32;
+                                                let cols = ((tex.size()[0] as u32
+                                                    + ts_def.spacing)
+                                                    / (ts_def.tile_size.x.max(1) + ts_def.spacing))
+                                                    .max(1);
+                                                let sel_w = ts_sel.width.max(1);
+                                                for (idx, &tile_id) in
+                                                    ts_sel.tiles.iter().enumerate()
+                                                {
+                                                    let dx = (idx as u32 % sel_w) as i32;
+                                                    let dy = (idx as u32 / sel_w) as i32;
+                                                    let cell_rect = state
+                                                        .viewport
+                                                        .grid_to_screen(
+                                                            gpos + IVec2::new(dx, dy),
+                                                            level.world_pos,
+                                                            active_grid_size,
+                                                        )
+                                                        .intersect(clipped_level_rect);
+                                                    if !cell_rect.is_positive() {
+                                                        continue;
+                                                    }
+                                                    let tx = tile_id % cols;
+                                                    let ty = tile_id / cols;
+                                                    let px_x = ts_def.padding as f32
+                                                        + tx as f32
+                                                            * (tile_w + ts_def.spacing as f32);
+                                                    let px_y = ts_def.padding as f32
+                                                        + ty as f32
+                                                            * (tile_h + ts_def.spacing as f32);
+                                                    let uv = Rect::from_min_max(
+                                                        egui::pos2(px_x / tex_w, px_y / tex_h),
+                                                        egui::pos2(
+                                                            (px_x + tile_w) / tex_w,
+                                                            (px_y + tile_h) / tex_h,
+                                                        ),
+                                                    );
+                                                    painter.image(
+                                                        tex.id(),
+                                                        cell_rect,
+                                                        uv,
+                                                        egui::Color32::from_white_alpha(160),
+                                                    );
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                mv_core::layer::LayerKind::IntGrid => {
+                                    if let Some(val) = cx.active_intgrid_value() {
+                                        if let Some(ig_val) = layer_def
+                                            .int_grid_values
+                                            .iter()
+                                            .find(|v| v.value == val)
+                                        {
+                                            let c = ig_val.color;
+                                            painter.rect_filled(
+                                                hover_rect,
+                                                0.0,
+                                                egui::Color32::from_rgba_unmultiplied(
+                                                    c[0], c[1], c[2], 140,
+                                                ),
+                                            );
+                                        }
+                                    }
+                                }
+                                _ => {}
+                            }
+                        }
                         selection_rect(&painter, hover_rect, &t);
+                    }
+                }
+            } else if layer_def.kind == mv_core::layer::LayerKind::Entities
+                && gpos.x >= 0
+                && gpos.y >= 0
+                && !matches!(
+                    cx.active_tool_name(),
+                    "Erase" | "Select" | "Eyedropper" | "Picker"
+                )
+            {
+                if let Some(entity_def_id) = cx.active_entity_def() {
+                    if let Some(entity_def) = cx.project().defs.entity(entity_def_id) {
+                        let tl = state
+                            .viewport
+                            .grid_to_screen(gpos, level.world_pos, active_grid_size)
+                            .min;
+                        let size_px = egui::vec2(
+                            entity_def.size_px.x.max(1) as f32 * state.viewport.zoom,
+                            entity_def.size_px.y.max(1) as f32 * state.viewport.zoom,
+                        );
+                        let preview_rect =
+                            Rect::from_min_size(tl, size_px).intersect(clipped_level_rect);
+                        if preview_rect.is_positive() {
+                            let c = entity_def.color;
+                            painter.rect_filled(
+                                preview_rect,
+                                2.0,
+                                egui::Color32::from_rgba_unmultiplied(c[0], c[1], c[2], 100),
+                            );
+                            if let (Some(ts_id), Some(tile_rect)) =
+                                (entity_def.tileset_id, entity_def.tile_rect)
+                            {
+                                if let Some(ts_def) = cx.project().defs.tileset(ts_id) {
+                                    if let Ok(tex) =
+                                        cx.assets().load_texture(ui.ctx(), &ts_def.path)
+                                    {
+                                        let tex_w = tex.size()[0].max(1) as f32;
+                                        let tex_h = tex.size()[1].max(1) as f32;
+                                        let uv = Rect::from_min_max(
+                                            egui::pos2(
+                                                tile_rect.x as f32 / tex_w,
+                                                tile_rect.y as f32 / tex_h,
+                                            ),
+                                            egui::pos2(
+                                                (tile_rect.x + tile_rect.w) as f32 / tex_w,
+                                                (tile_rect.y + tile_rect.h) as f32 / tex_h,
+                                            ),
+                                        );
+                                        painter.image(
+                                            tex.id(),
+                                            preview_rect,
+                                            uv,
+                                            egui::Color32::from_white_alpha(180),
+                                        );
+                                    }
+                                }
+                            }
+                            painter.rect_stroke(
+                                preview_rect,
+                                2.0,
+                                egui::Stroke::new(1.5, egui::Color32::from_rgb(c[0], c[1], c[2])),
+                                StrokeKind::Inside,
+                            );
+                        }
                     }
                 }
             }

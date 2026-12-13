@@ -1525,5 +1525,6 @@ impl ShellApp {
                 }
             }
         }
+        self.session.active_entity_def = self.selected_entity_def;
     }
 }

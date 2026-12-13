@@ -79,6 +79,8 @@ pub struct SessionState {
     pub tile_selection: Option<TileSelection>,
     /// Currently selected IntGrid value for painting/filling.
     pub active_intgrid_value: Option<i32>,
+    /// Currently selected Entity definition for placement/preview.
+    pub active_entity_def: Option<mv_core::id::EntityDefId>,
     /// Active canvas picking mode initiated by the inspector, if any.
     pub pick_mode: Option<CanvasPickMode>,
 }
@@ -93,6 +95,7 @@ impl Default for SessionState {
             active_tool_name: "Select".to_string(),
             tile_selection: None,
             active_intgrid_value: None,
+            active_entity_def: None,
             pick_mode: None,
         }
     }

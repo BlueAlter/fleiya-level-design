@@ -97,6 +97,11 @@ impl<'a> EditorCtx<'a> {
         self.session.active_intgrid_value
     }
 
+    /// Returns the currently selected Entity definition, if any.
+    pub fn active_entity_def(&self) -> Option<mv_core::id::EntityDefId> {
+        self.session.active_entity_def
+    }
+
     /// Convenience getter for active interactive canvas picking mode, if any.
     pub fn pick_mode(&self) -> Option<&CanvasPickMode> {
         self.session.pick_mode.as_ref()
