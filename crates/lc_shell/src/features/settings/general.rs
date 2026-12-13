@@ -50,6 +50,16 @@ pub fn render_general_section(
             if styled_checkbox(
                 ui,
                 t,
+                &mut app.preferences.general.show_launcher_on_startup,
+                "Show project launcher on startup",
+            )
+            .changed()
+            {
+                changed = true;
+            }
+            if styled_checkbox(
+                ui,
+                t,
                 &mut app.preferences.general.enable_editor_workspace,
                 "Enable Editor Workspace",
             )
@@ -84,8 +94,28 @@ pub fn render_general_section(
             if styled_checkbox(
                 ui,
                 t,
+                &mut app.preferences.general.show_launcher_on_startup,
+                "Show project launcher on startup",
+            )
+            .changed()
+            {
+                changed = true;
+            }
+            if styled_checkbox(
+                ui,
+                t,
                 &mut app.preferences.general.auto_open_last_project,
                 "Auto-open last project on startup",
+            )
+            .changed()
+            {
+                changed = true;
+            }
+            if styled_checkbox(
+                ui,
+                t,
+                &mut app.preferences.general.show_launcher_on_startup,
+                "Show project launcher on startup",
             )
             .changed()
             {
@@ -111,6 +141,11 @@ pub fn render_general_section(
                     state.notice = Some("Cleared recent project path.".to_string());
                     changed = true;
                 }
+            }
+            ui.add_space(4.0);
+            let has_recent = !app.preferences.general.recent_projects.is_empty();
+            if button(ui, "CLEAR RECENT PROJECTS", ButtonKind::Ghost, has_recent).clicked() {
+                app.clear_recent_projects();
             }
         },
     );

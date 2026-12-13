@@ -29,6 +29,7 @@ use std::sync::Arc;
 enum FileDialogAction {
     OpenProject,
     SaveProjectAs,
+    NewProject,
 }
 
 /// A file dialog whose worker thread has not reported back yet.
@@ -103,8 +104,12 @@ pub struct ShellApp {
     file_dialogs: Arc<dyn FileDialogService>,
     /// File dialogs waiting for a user decision.
     pending_file_dialogs: Vec<PendingFileDialog>,
+    /// Project name captured before opening the Save dialog for New Project.
+    pending_new_project_name: Option<String>,
     /// Top-level active editor mode (Editor or Enums).
     pub active_mode: crate::features::editor::app_mode::AppMode,
+    /// Startup project launcher overlay state.
+    pub launcher: crate::features::project::launcher::LauncherState,
     /// Active draft copies of enum definitions keyed per EnumDefId.
     pub enum_drafts: HashMap<lc_core::id::EnumDefId, EnumDraft>,
     /// Last saved copies of enum definitions keyed per EnumDefId.
@@ -259,7 +264,9 @@ impl ShellApp {
             last_central_rect: None,
             file_dialogs: Arc::new(NativeFileDialogService::new()),
             pending_file_dialogs: Vec::new(),
+            pending_new_project_name: None,
             active_mode: crate::features::editor::app_mode::AppMode::Enums,
+            launcher: crate::features::project::launcher::LauncherState::default(),
             enum_drafts,
             enum_saved_defs,
             enum_saved,
@@ -688,6 +695,27 @@ impl ShellApp {
     }
 
     /// Loads a project from the given directory path using `lc_io`.
+    /// Shows the startup project launcher and clears any prior launcher error.
+    pub fn open_launcher(&mut self) {
+        self.launcher.open();
+    }
+
+    /// Clears the persisted recent-projects list and saves preferences.
+    pub fn clear_recent_projects(&mut self) {
+        self.preferences.general.recent_projects.clear();
+        self.save_preferences();
+    }
+
+    /// Opens a project from the launcher, focuses its first level, enters the
+    /// Editor workspace, and closes the launcher.
+    pub fn open_recent_project(&mut self, path: &std::path::Path) -> Result<(), lc_io::IoError> {
+        self.open_project_from_path(path)?;
+        self.open_first_level();
+        self.active_mode = crate::features::editor::app_mode::AppMode::Editor;
+        self.launcher.close();
+        Ok(())
+    }
+
     pub fn open_project_from_path(&mut self, path: &std::path::Path) -> Result<(), lc_io::IoError> {
         let loaded = lc_io::load_project(path)?;
         self.project = loaded;
@@ -775,6 +803,51 @@ impl ShellApp {
     }
 
     /// Starts an asynchronous "Save project as" dialog.
+    /// Starts the New Project flow by validating the name and opening the Save dialog.
+    pub fn request_new_project(&mut self, name: &str) {
+        let trimmed = name.trim();
+        if trimmed.is_empty() {
+            self.launcher.error = Some("Project name is required".to_string());
+            return;
+        }
+        if self.has_pending_dialog(FileDialogAction::NewProject) {
+            return;
+        }
+        self.launcher.error = None;
+        self.pending_new_project_name = Some(trimmed.to_string());
+        let handle = self.file_dialogs.save_project_as();
+        self.pending_file_dialogs.push(PendingFileDialog {
+            action: FileDialogAction::NewProject,
+            handle,
+        });
+    }
+
+    /// Creates a brand-new empty project with `name`, saves it to `path`,
+    /// switches to the Editor workspace, and closes the launcher.
+    pub fn create_project_at(
+        &mut self,
+        name: &str,
+        path: &std::path::Path,
+    ) -> Result<(), lc_io::IoError> {
+        let project = Project::new(name);
+        self.project = project;
+        self.enum_saved = self.project.defs.enums.clone();
+        self.enum_draft = self.project.defs.enums.clone();
+        self.enum_saved_revision = 0;
+        self.enum_draft_revision = 0;
+        self.enum_tileset_map.clear();
+        self.enum_drafts.clear();
+        self.enum_saved_defs.clear();
+        self.enum_unsaved = false;
+        self.session = Default::default();
+        self.undo_stack.clear();
+        self.open_documents.clear();
+        self.save_project_to_path(path)?;
+        self.active_mode = crate::features::editor::app_mode::AppMode::Editor;
+        self.launcher.close();
+        Ok(())
+    }
+
     pub fn request_save_project_as_dialog(&mut self) {
         if self.has_pending_dialog(FileDialogAction::SaveProjectAs) {
             self.status_message = "Save As dialog is already active".to_string();
@@ -845,12 +918,34 @@ impl ShellApp {
                         self.status_message = format!("Failed to save project: {error}");
                     }
                 }
+                FileDialogAction::NewProject => {
+                    let name = self
+                        .pending_new_project_name
+                        .take()
+                        .unwrap_or_else(|| "Untitled".to_string());
+                    let path = normalize_project_path(path);
+                    if let Err(error) = self.create_project_at(&name, &path) {
+                        tracing::error!(
+                            %error,
+                            path = %path.display(),
+                            "Failed to create project from dialog"
+                        );
+                        self.launcher.error = Some(format!("Failed to create project: {error}"));
+                        self.status_message = format!("Failed to create project: {error}");
+                    }
+                }
             },
             FileDialogOutcome::Cancelled => {
+                if matches!(action, FileDialogAction::NewProject) {
+                    self.pending_new_project_name = None;
+                }
                 tracing::info!("File dialog cancelled");
                 self.status_message = "File dialog cancelled".to_string();
             }
             FileDialogOutcome::Unavailable => {
+                if matches!(action, FileDialogAction::NewProject) {
+                    self.pending_new_project_name = None;
+                }
                 tracing::warn!("File dialog unavailable in this environment");
                 self.status_message =
                     "File dialog unavailable in this environment (headless mode)".to_string();
@@ -1068,6 +1163,19 @@ impl ShellApp {
             .show(ui, |ui| {
                 crate::features::editor::status_bar::render_status_bar(self, ui);
             });
+
+        if self.launcher.visible {
+            CentralPanel::default()
+                .frame(
+                    egui::Frame::new()
+                        .fill(tokens.bg)
+                        .inner_margin(egui::Margin::ZERO),
+                )
+                .show(ui, |ui| {
+                    crate::features::project::launcher::render_launcher(self, ui);
+                });
+            return;
+        }
 
         // 2b. Vertical left workspace rail (Editor, Layers, Entities, Tilesets, Enums)
         Panel::left("workspace_rail")
