@@ -25,6 +25,7 @@ use super::custom_data_item::{
     TileCustomDataEntry,
 };
 use super::dialog::{show_tileset_dialog, TilesetDialogState};
+use super::entry_menu::entries_context_menu;
 use super::state::TilesetViewState;
 use crate::shared::ui::drag_list::{paint_placeholder, DragOutcome, DragTheme};
 use crate::shared::ui::reorder::{reorder_item, Slot as DragSlot};
@@ -169,11 +170,16 @@ pub(super) fn render_entries_scroll(
     let mut slot_rects = Vec::with_capacity(entries.len());
     let mut pending_delete: Option<usize> = None;
 
-    ScrollArea::vertical()
+    // Thin floating scrollbar: no reserved width, so left and right margins match.
+    let mut scroll_style = egui::style::ScrollStyle::thin();
+    scroll_style.floating_allocated_width = 0.0;
+    ui.spacing_mut().scroll = scroll_style;
+
+    let scroll_output = ScrollArea::vertical()
         .id_salt(scroll_salt)
         .auto_shrink([false, false])
         .show(ui, |ui| {
-            let avail_w = (ui.available_width() - 12.0).max(1.0);
+            let avail_w = ui.available_width().max(1.0);
             ui.set_max_width(avail_w);
             ui.spacing_mut().item_spacing.y = 6.0;
             let display_slots = drag.layout(entries.len());
@@ -227,6 +233,8 @@ pub(super) fn render_entries_scroll(
                 }
             }
         });
+
+    entries_context_menu(ui, t, scroll_output.inner_rect, &slot_rects, entries, dirty);
 
     if let Some(del_idx) = pending_delete {
         if del_idx < entries.len() {
@@ -385,7 +393,6 @@ pub fn render_custom_data_panel(
                             .size(11.5)
                             .color(t.muted),
                     );
-                    return;
                 }
 
                 let mut drag = drag_cell.borrow_mut();

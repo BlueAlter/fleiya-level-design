@@ -15,6 +15,7 @@ pub mod custom_data_item;
 pub mod custom_data_tab;
 pub mod custom_properties;
 pub mod dialog;
+mod entry_menu;
 pub mod file_dialog;
 pub mod file_picker;
 pub mod i18n;

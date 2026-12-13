@@ -6,7 +6,9 @@
 
 use std::collections::BTreeMap;
 
-use egui::{CornerRadius, CursorIcon, Id, LayerId, Order, Pos2, Rect, Sense, Stroke, StrokeKind, Ui};
+use egui::{
+    CornerRadius, CursorIcon, Id, LayerId, Order, Pos2, Rect, Sense, Stroke, StrokeKind, Ui,
+};
 use lc_canvas::icons::Icon;
 use lc_canvas::theme::{self, Tokens};
 use lc_ui_api::view::{PanelId, PanelWorkspaceScope};
@@ -146,6 +148,18 @@ impl WorkspaceDockLayout {
         self.dragging = None;
     }
 
+    /// Returns whether panels may be dropped or moved into `slot`.
+    ///
+    /// The Auto Tile workspace only accepts the right dock. Its left dock has no
+    /// tab strip, so a panel moved there could not be moved out again.
+    pub fn accepts_slot(&self, slot: WorkspaceDockSlot) -> bool {
+        self.scope != PanelWorkspaceScope::AutoTile
+            || matches!(
+                slot,
+                WorkspaceDockSlot::RightTop | WorkspaceDockSlot::RightBottom
+            )
+    }
+
     /// Returns which slot currently holds `id`.
     pub fn slot_of(&self, id: &PanelId) -> Option<WorkspaceDockSlot> {
         if self.left.panels.contains(id) {
@@ -169,7 +183,7 @@ impl WorkspaceDockLayout {
         target: WorkspaceDockSlot,
         index: usize,
     ) -> bool {
-        if !self.can_accept_drop(source_scope, id) {
+        if !self.can_accept_drop(source_scope, id) || !self.accepts_slot(target) {
             return false;
         }
         let current = self.slot_of(id);
@@ -310,7 +324,7 @@ pub fn render_scoped_tab_strip(
                     ];
                     let menu_items: Vec<MenuItem<WorkspaceDockSlot>> = targets
                         .into_iter()
-                        .filter(|(dst, _)| *dst != slot)
+                        .filter(|(dst, _)| *dst != slot && layout.accepts_slot(*dst))
                         .map(|(dst, icon)| {
                             MenuItem::action(dst, format!("Move to {}", dst.label()), icon)
                         })
@@ -324,10 +338,8 @@ pub fn render_scoped_tab_strip(
             }
             let rem_w = ui.available_width();
             if rem_w > 0.0 {
-                let (grip_r, _) = ui.allocate_exact_size(
-                    egui::vec2(rem_w, DOCK_TAB_HEADER_HEIGHT),
-                    Sense::hover(),
-                );
+                let (grip_r, _) = ui
+                    .allocate_exact_size(egui::vec2(rem_w, DOCK_TAB_HEADER_HEIGHT), Sense::hover());
                 paint_craft_grip_ticks(ui, t, grip_r);
             }
             tab_rects
@@ -410,7 +422,8 @@ pub fn handle_scoped_drag_and_drop(
 
     let target = (geometry.scope == src_scope)
         .then(|| scoped_drop_target(geometry, pointer))
-        .flatten();
+        .flatten()
+        .filter(|(slot, _)| layout.accepts_slot(*slot));
     if let Some((slot, index)) = target {
         if let Some(geom) = geometry.slots.get(&slot) {
             paint_scoped_drop_indicator(ctx, &t, geom, index);
@@ -535,6 +548,28 @@ mod tests {
             0
         ));
         assert_eq!(layout.slot_of(&pinned), Some(WorkspaceDockSlot::RightTop));
+    }
+
+    #[test]
+    fn auto_tile_panels_only_move_to_the_right_dock() {
+        let mut layout = test_layout();
+        let rules = PanelId::new("auto_rules");
+        for slot in [WorkspaceDockSlot::Left, WorkspaceDockSlot::Bottom] {
+            assert!(!layout.accepts_slot(slot));
+        }
+        assert!(layout.move_panel_scoped(
+            PanelWorkspaceScope::AutoTile,
+            &rules,
+            WorkspaceDockSlot::RightTop,
+            0
+        ));
+        assert!(!layout.move_panel_scoped(
+            PanelWorkspaceScope::AutoTile,
+            &rules,
+            WorkspaceDockSlot::Left,
+            0
+        ));
+        assert_eq!(layout.slot_of(&rules), Some(WorkspaceDockSlot::RightTop));
     }
 
     #[test]

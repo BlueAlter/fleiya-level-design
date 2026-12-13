@@ -186,13 +186,12 @@ pub fn build_group_menu_items(
         "Cut Group",
         Icon::Clear,
     ));
-    if has_clipboard {
-        items.push(MenuItem::action(
-            GroupMenuAction::Paste,
-            "Paste Group",
-            Icon::Paste,
-        ));
-    }
+    items.push(MenuItem::action_enabled(
+        has_clipboard,
+        GroupMenuAction::Paste,
+        "Paste Group",
+        Icon::Paste,
+    ));
     items.push(MenuItem::action(
         GroupMenuAction::Duplicate,
         "Duplicate Group",

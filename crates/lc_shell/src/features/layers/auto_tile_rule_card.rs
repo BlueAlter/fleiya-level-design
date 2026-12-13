@@ -326,13 +326,12 @@ fn show_rule_context_menu(
         MenuItem::action(RuleMenuAction::Copy, "Copy Rule", Icon::Copy),
         MenuItem::action(RuleMenuAction::Cut, "Cut Rule", Icon::Clear),
     ];
-    if state.copied_rule.is_some() {
-        items.push(MenuItem::action(
-            RuleMenuAction::Paste,
-            "Paste Rule",
-            Icon::Paste,
-        ));
-    }
+    items.push(MenuItem::action_enabled(
+        state.copied_rule.is_some(),
+        RuleMenuAction::Paste,
+        "Paste Rule",
+        Icon::Paste,
+    ));
     items.push(MenuItem::action(
         RuleMenuAction::Duplicate,
         "Duplicate Rule",
