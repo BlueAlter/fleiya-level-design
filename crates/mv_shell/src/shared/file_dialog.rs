@@ -5,7 +5,7 @@
 //!
 //! Headless environments (no `DISPLAY`/`WAYLAND_DISPLAY` on Linux and BSDs) report
 //! [`FileDialogOutcome::Unavailable`] immediately instead of trying to show a native
-//! dialog. Set `LC_DISABLE_FILE_DIALOGS=1` to force that fallback on a desktop.
+//! dialog. Set `MV_DISABLE_FILE_DIALOGS=1` to force that fallback on a desktop.
 
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
@@ -164,7 +164,7 @@ pub(crate) fn normalize_project_path(path: PathBuf) -> PathBuf {
     target_os = "openbsd"
 ))]
 fn desktop_available() -> bool {
-    if std::env::var_os("LC_DISABLE_FILE_DIALOGS").is_some() {
+    if std::env::var_os("MV_DISABLE_FILE_DIALOGS").is_some() {
         return false;
     }
     std::env::var_os("DISPLAY").is_some() || std::env::var_os("WAYLAND_DISPLAY").is_some()
@@ -178,7 +178,7 @@ fn desktop_available() -> bool {
     target_os = "openbsd"
 )))]
 fn desktop_available() -> bool {
-    std::env::var_os("LC_DISABLE_FILE_DIALOGS").is_none()
+    std::env::var_os("MV_DISABLE_FILE_DIALOGS").is_none()
 }
 
 #[cfg(test)]

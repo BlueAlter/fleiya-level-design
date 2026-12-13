@@ -1,7 +1,7 @@
 use eframe::egui;
 use mv_shell::{init_shell_logging, theme, ShellApp};
 
-struct LevelCraftApp {
+struct MapveilApp {
     shell: ShellApp,
     /// `Context::set_fonts` only takes effect on the next frame.
     fonts_ready: bool,
@@ -11,7 +11,7 @@ struct LevelCraftApp {
     last_maximized: Option<bool>,
 }
 
-impl eframe::App for LevelCraftApp {
+impl eframe::App for MapveilApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let max_id = egui::Id::new("app_window_maximized");
         if !self.window_state_restored {
@@ -133,13 +133,13 @@ fn main() -> eframe::Result {
                 mv_shell::features::project::startup::StartupTarget::Editor => {}
             }
 
-            if std::env::var("FLEIYA_MODE").as_deref() == Ok("enums")
+            if std::env::var("MV_MODE").as_deref() == Ok("enums")
                 || std::env::args().any(|a| a == "--enums")
             {
                 shell.active_mode = mv_shell::AppMode::Enums;
             }
 
-            Ok(Box::new(LevelCraftApp {
+            Ok(Box::new(MapveilApp {
                 shell,
                 fonts_ready: false,
                 window_state_restored: false,

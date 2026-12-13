@@ -327,7 +327,7 @@ mod tests {
         LogEntry {
             timestamp: "12:00:00".to_string(),
             level,
-            target: "lc_test".to_string(),
+            target: "mv_test".to_string(),
             message: msg.to_string(),
             doc_target: None,
         }

@@ -5,8 +5,8 @@
 //! read from that single file.
 
 const APP_ICON_PNG: &[u8] = include_bytes!("../../../../assets/branding/app_icon.png");
-const ICON_TEXTURE_NAME: &str = "lc_brand_app_icon";
-const ICON_TEXTURE_ID: &str = "lc_brand_app_icon_handle";
+const ICON_TEXTURE_NAME: &str = "mv_brand_app_icon";
+const ICON_TEXTURE_ID: &str = "mv_brand_app_icon_handle";
 
 const LAUNCHER_BANNER_PNG: &[u8] =
     include_bytes!("../../../../assets/branding/launcher_banner.png");

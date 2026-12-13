@@ -71,8 +71,8 @@ pub fn recent_project_name(path: &Path) -> String {
     }
 }
 
-/// Subdirectory inside the user config root for Level Craft settings.
-const CONFIG_DIR_NAME: &str = "FleiyaLevelDesign";
+/// Subdirectory inside the user config root for Mapveil settings.
+const CONFIG_DIR_NAME: &str = "MapveilLevelDesign";
 /// File name of the persisted preferences JSON.
 const PREFERENCES_FILE_NAME: &str = "preferences.json";
 

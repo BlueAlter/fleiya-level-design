@@ -187,7 +187,7 @@ mod tests {
 
     #[test]
     fn test_rotating_log_writer_basic_and_rotation() {
-        let temp_dir = std::env::temp_dir().join(format!("lc_log_test_{}", std::process::id()));
+        let temp_dir = std::env::temp_dir().join(format!("mv_log_test_{}", std::process::id()));
         let _ = fs::remove_dir_all(&temp_dir);
         let _ = fs::create_dir_all(&temp_dir);
 

@@ -391,7 +391,7 @@ pub struct Tokens {
     pub selection_stroke: Color32,
 }
 
-const ACTIVE_THEME_SELECTION: &str = "lc_active_theme_selection";
+const ACTIVE_THEME_SELECTION: &str = "mv_active_theme_selection";
 
 impl Tokens {
     /// PhotoCraft Studio (Dark) palette — default dark appearance.
@@ -1251,7 +1251,7 @@ pub fn brand() -> FontFamily {
     FontFamily::Name("brand".into())
 }
 
-const FONTS_INSTALLED: &str = "lc_canvas_fonts_installed";
+const FONTS_INSTALLED: &str = "mv_canvas_fonts_installed";
 
 fn has_custom_fonts(ctx: &egui::Context) -> bool {
     ctx.data(|d| {
