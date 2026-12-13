@@ -130,6 +130,7 @@ impl InspectorSection for EntityInspectorSection {
         if common.is_empty() {
             ui.label(RichText::new("No custom fields").color(Tokens::get(ui.ctx()).faint));
         } else {
+            let t = Tokens::get(ui.ctx());
             let all_same_def = defs.windows(2).all(|w| w[0].id == w[1].id);
             for field in common {
                 let start = effective_value(&entities[0], &field, &enum_defs);
@@ -137,112 +138,186 @@ impl InspectorSection for EntityInspectorSection {
                     .iter()
                     .skip(1)
                     .any(|entity| effective_value(entity, &field, &enum_defs) != start);
+                let def_default = default_value_for_field(&field, &enum_defs);
 
                 let filtered_choices = if all_same_def && !defs.is_empty() {
                     filter_entity_choices(cx.project(), defs[0].id, &field)
                 } else {
                     choices.clone()
                 };
-                let field_ctx = FieldEditorContext::new(&enum_defs, &filtered_choices);
+                let field_ctx = FieldEditorContext::new(&enum_defs, &filtered_choices)
+                    .with_field_def(&field)
+                    .with_canvas_services(
+                        entities.len() == 1,
+                        &cx.project().defs.tilesets,
+                        cx.assets(),
+                    );
 
-                let mut scratch = start;
+                let mut scratch = start.clone();
                 let mut null_toggled = false;
-                ui.horizontal(|ui| {
-                    let label_resp =
-                        ui.label(RichText::new(&field.name).color(Tokens::get(ui.ctx()).ink));
-                    if let Some(ref doc) = field.doc {
-                        label_resp.on_hover_text(doc);
-                    }
-                    if mixed {
-                        ui.label(RichText::new("(mixed)").color(Tokens::get(ui.ctx()).faint));
-                    }
+                let mut reset_clicked = false;
+                let mut editor_resp = crate::field_editors::FieldEditorResponse::default();
 
-                    if field.can_be_null && !field.is_array() {
-                        let mut is_null = matches!(scratch, FieldValue::Null);
-                        if ui
-                            .checkbox(&mut is_null, "null")
-                            .on_hover_text("Toggle null value")
-                            .changed()
-                        {
-                            scratch = if is_null {
-                                FieldValue::Null
-                            } else {
-                                default_field_value(&field.field_type, &enum_defs)
-                            };
-                            null_toggled = true;
-                        }
-                    }
+                egui::Frame::new()
+                    .fill(t.panel)
+                    .stroke(egui::Stroke::new(1.0, t.line))
+                    .corner_radius(egui::CornerRadius::same(4))
+                    .inner_margin(egui::Margin::symmetric(8, 6))
+                    .show(ui, |ui| {
+                        ui.spacing_mut().item_spacing.y = 4.0;
+                        ui.horizontal(|ui| {
+                            let type_tag =
+                                crate::field_editors::field_type_label(&field.field_type);
+                            ui.label(
+                                RichText::new(type_tag)
+                                    .size(10.0)
+                                    .monospace()
+                                    .color(t.accent_ink),
+                            );
+                            let label_resp =
+                                ui.label(RichText::new(&field.name).strong().color(t.ink_strong));
+                            if let Some(ref doc) = field.doc {
+                                label_resp.on_hover_text(doc);
+                            }
+                            if mixed {
+                                ui.label(RichText::new("(mixed)").size(10.5).color(t.faint));
+                            }
 
-                    if !matches!(scratch, FieldValue::Null) {
-                        let response =
-                            field_value_editor(ui, &mut scratch, &field.field_type, &field_ctx);
-                        let held = response.keeps_stroke();
-                        if let Some(stroke) =
-                            self.strokes.id(field.name.clone(), held, response.changed)
-                        {
-                            if response.changed {
-                                let clamped = coerce_for_field_def(&scratch, &field, &enum_defs);
-                                let updates = entities
-                                    .iter()
-                                    .map(|entity| EntityFieldUpdate {
-                                        entity_id: entity.id,
-                                        field_name: field.name.clone(),
-                                        value: clamped.clone(),
-                                    })
-                                    .collect();
-                                commands.push(Box::new(SetEntityFieldValuesCommand::with_stroke(
-                                    level_id, updates, stroke,
-                                )));
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    if start != def_default
+                                        && ui
+                                            .small_button("↺")
+                                            .on_hover_text("Reset to default")
+                                            .clicked()
+                                    {
+                                        reset_clicked = true;
+                                    }
+                                    if field.can_be_null && !field.is_array() {
+                                        let mut is_null = matches!(scratch, FieldValue::Null);
+                                        if ui
+                                            .checkbox(&mut is_null, "null")
+                                            .on_hover_text("Toggle null value")
+                                            .changed()
+                                        {
+                                            scratch = if is_null {
+                                                FieldValue::Null
+                                            } else {
+                                                default_field_value(&field.field_type, &enum_defs)
+                                            };
+                                            null_toggled = true;
+                                        }
+                                    }
+                                },
+                            );
+                        });
+
+                        if !matches!(scratch, FieldValue::Null) {
+                            editor_resp =
+                                field_value_editor(ui, &mut scratch, &field.field_type, &field_ctx);
+                            let held = editor_resp.keeps_stroke();
+                            if let Some(stroke) =
+                                self.strokes
+                                    .id(field.name.clone(), held, editor_resp.changed)
+                            {
+                                if editor_resp.changed {
+                                    let clamped =
+                                        coerce_for_field_def(&scratch, &field, &enum_defs);
+                                    let updates = entities
+                                        .iter()
+                                        .map(|entity| EntityFieldUpdate {
+                                            entity_id: entity.id,
+                                            field_name: field.name.clone(),
+                                            value: clamped.clone(),
+                                        })
+                                        .collect();
+                                    commands.push(Box::new(
+                                        SetEntityFieldValuesCommand::with_stroke(
+                                            level_id, updates, stroke,
+                                        ),
+                                    ));
+                                }
                             }
                         }
+                    });
+                ui.add_space(4.0);
 
-                        if entities.len() == 1
-                            && matches!(
-                                field.field_type,
-                                mv_core::fields::FieldType::Point
-                                    | mv_core::fields::FieldType::EntityRef
-                            )
-                            && ui
-                                .small_button("Pick")
-                                .on_hover_text("Pick on canvas")
-                                .clicked()
-                        {
-                            let pick_mode = match field.field_type {
-                                mv_core::fields::FieldType::Point => CanvasPickMode::Point {
-                                    level_id,
-                                    entity_id: entities[0].id,
-                                    field_name: field.name.clone(),
-                                    array_index: None,
-                                },
-                                _ => CanvasPickMode::EntityRef {
-                                    level_id,
-                                    entity_id: entities[0].id,
-                                    field_name: field.name.clone(),
-                                    array_index: None,
-                                },
-                            };
-                            events.push(EditorEvent::SetCanvasPickMode(Some(pick_mode)));
-                            events.push(EditorEvent::Status(format!(
-                                "Click on canvas to pick '{}' (Esc to cancel)",
-                                field.name
-                            )));
-                        }
-                    }
+                if let Some(arr_idx) = editor_resp.pick_point {
+                    events.push(EditorEvent::SetCanvasPickMode(Some(
+                        CanvasPickMode::Point {
+                            level_id,
+                            entity_id: entities[0].id,
+                            field_name: field.name.clone(),
+                            array_index: arr_idx,
+                        },
+                    )));
+                    events.push(EditorEvent::Status(format!(
+                        "Click on canvas to pick '{}' (Esc to cancel)",
+                        field.name
+                    )));
+                }
+                if let Some(arr_idx) = editor_resp.pick_entity_ref {
+                    events.push(EditorEvent::SetCanvasPickMode(Some(
+                        CanvasPickMode::EntityRef {
+                            level_id,
+                            entity_id: entities[0].id,
+                            field_name: field.name.clone(),
+                            array_index: arr_idx,
+                        },
+                    )));
+                    events.push(EditorEvent::Status(format!(
+                        "Click on canvas to pick '{}' (Esc to cancel)",
+                        field.name
+                    )));
+                }
+                if let Some(arr_idx) = editor_resp.pick_tile {
+                    let current_rect = match (&scratch, arr_idx) {
+                        (FieldValue::Tile(r), None) => *r,
+                        (FieldValue::Array(items), Some(idx)) => match items.get(idx) {
+                            Some(FieldValue::Tile(r)) => *r,
+                            _ => None,
+                        },
+                        _ => None,
+                    };
+                    events.push(EditorEvent::OpenEntityFieldTilePicker {
+                        level_id,
+                        entity_ids: entities.iter().map(|e| e.id).collect(),
+                        field_name: field.name.clone(),
+                        array_index: arr_idx,
+                        tileset_id: field.tileset_id,
+                        current_rect,
+                    });
+                }
+                if let Some(arr_idx) = editor_resp.browse_file {
+                    events.push(EditorEvent::BrowseEntityFieldFile {
+                        level_id,
+                        entity_ids: entities.iter().map(|e| e.id).collect(),
+                        field_name: field.name.clone(),
+                        array_index: arr_idx,
+                        accept_extensions: field.accept_file_types.clone(),
+                    });
+                }
+                if let Some(target_id) = editor_resp.jump_to_entity {
+                    events.push(EditorEvent::SelectionChanged(Selection::Entities(vec![
+                        target_id,
+                    ])));
+                }
 
-                    if null_toggled {
-                        let updates = entities
-                            .iter()
-                            .map(|entity| EntityFieldUpdate {
-                                entity_id: entity.id,
-                                field_name: field.name.clone(),
-                                value: scratch.clone(),
-                            })
-                            .collect();
-                        commands.push(Box::new(SetEntityFieldValuesCommand::new(
-                            level_id, updates,
-                        )));
-                    }
-                });
+                if null_toggled || reset_clicked {
+                    let next_val = if reset_clicked { def_default } else { scratch };
+                    let updates = entities
+                        .iter()
+                        .map(|entity| EntityFieldUpdate {
+                            entity_id: entity.id,
+                            field_name: field.name.clone(),
+                            value: next_val.clone(),
+                        })
+                        .collect();
+                    commands.push(Box::new(SetEntityFieldValuesCommand::new(
+                        level_id, updates,
+                    )));
+                }
             }
         }
 

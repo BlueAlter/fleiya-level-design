@@ -225,8 +225,39 @@ impl EntityCanvasTool {
         } else {
             new_id
         };
+        let prev_same_def_id = level.layer(layer_def_id).and_then(|l| match &l.data {
+            mv_core::layer::LayerData::Entities(list) => {
+                list.iter().rev().find(|e| e.def_id == def_id).map(|e| e.id)
+            }
+            _ => None,
+        });
         let _ = cmd.moved_entity_id();
         cx.exec(cmd);
+        // Auto-chain EntityRef fields if enabled on EntityDef
+        if let Some(prev_id) = prev_same_def_id {
+            if prev_id != target_id {
+                let mut chain_updates = Vec::new();
+                for field in &def.fields {
+                    if field.auto_chain_ref
+                        && matches!(field.field_type, mv_core::fields::FieldType::EntityRef)
+                    {
+                        chain_updates.push(crate::field_instance_commands::EntityFieldUpdate {
+                            entity_id: prev_id,
+                            field_name: field.name.clone(),
+                            value: mv_core::fields::FieldValue::EntityRef(Some(target_id)),
+                        });
+                    }
+                }
+                if !chain_updates.is_empty() {
+                    cx.exec(
+                        crate::field_instance_commands::SetEntityFieldValuesCommand::new(
+                            level_id,
+                            chain_updates,
+                        ),
+                    );
+                }
+            }
+        }
         cx.emit(EditorEvent::SelectionChanged(Selection::Entities(vec![
             target_id,
         ])));
@@ -571,6 +602,50 @@ impl CanvasTool for EntityCanvasTool {
             return;
         };
         let t = mv_canvas::theme::Tokens::get(painter.ctx());
+
+        // Interactive Pick-Mode preview (Point / EntityRef)
+        if let Some(pick) = cx.pick_mode() {
+            let (src_id, is_point) = match pick {
+                mv_ui_api::session::CanvasPickMode::Point {
+                    level_id,
+                    entity_id,
+                    ..
+                } if *level_id == cv.active_level_id => (*entity_id, true),
+                mv_ui_api::session::CanvasPickMode::EntityRef {
+                    level_id,
+                    entity_id,
+                    ..
+                } if *level_id == cv.active_level_id => (*entity_id, false),
+                _ => (EntityId::new(0), false),
+            };
+            if let (Some(src), Some(cursor_screen)) = (level.entity(src_id), cv.pointer_pos) {
+                let def = cx.project().defs.entity(src.def_id);
+                let piv = def.map(|d| d.pivot).unwrap_or(glam::Vec2::splat(0.5));
+                let src_world = level.world_pos
+                    + src.pos_px
+                    + IVec2::new(
+                        (src.size_px.x as f32 * piv.x) as i32,
+                        (src.size_px.y as f32 * piv.y) as i32,
+                    );
+                let src_screen = cv.viewport.world_to_screen(src_world);
+                crate::overlays::paint_link_line(
+                    painter,
+                    src_screen,
+                    cursor_screen,
+                    mv_core::fields::EditorLinkStyle::DashedLine,
+                    egui::Stroke::new(1.5, t.accent_ink),
+                );
+                if is_point {
+                    crate::overlays::paint_diamond_marker(
+                        painter,
+                        cursor_screen,
+                        5.0,
+                        t.accent_ink,
+                    );
+                }
+            }
+            return;
+        }
 
         // Show live dimensions badge while dragging a resize handle
         if let Some(DragState {

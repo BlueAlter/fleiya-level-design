@@ -4,15 +4,19 @@
 //! report what happened. Callers decide which command to execute, so the same
 //! code serves the entity definition tab and the floating inspector.
 
-use egui::{Color32, ComboBox, DragValue, Response, RichText, TextEdit, Ui};
+use egui::{vec2, Color32, ComboBox, CornerRadius, DragValue, Response, RichText, TextEdit, Ui};
 use glam::IVec2;
-use mv_core::defs::EnumDef;
-use mv_core::fields::{FieldType, FieldValue};
+use mv_canvas::icons::Icon;
+use mv_canvas::theme::Tokens;
+use mv_core::defs::{EnumDef, TilesetDef};
+use mv_core::fields::{FieldDef, FieldType, FieldValue, TextLanguageMode};
 use mv_core::id::{EntityDefId, EntityId, EnumDefId};
 use mv_core::layer::LayerData;
 use mv_core::project::Project;
+use mv_ui_api::assets::AssetService;
 
 use crate::field_defs::default_field_value;
+use crate::tile_paint::paint_entity_tile;
 
 /// One selectable entity reference.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,6 +35,28 @@ pub struct FieldEditorContext<'a> {
     pub entities: &'a [EntityChoice],
     /// Preferred width for text inputs.
     pub width: f32,
+    /// Optional numeric lower bound.
+    pub min: Option<f64>,
+    /// Optional numeric upper bound.
+    pub max: Option<f64>,
+    /// Optional minimum array length.
+    pub array_min_length: Option<u32>,
+    /// Optional maximum array length.
+    pub array_max_length: Option<u32>,
+    /// Whether canvas `Pick` buttons (`Point` / `EntityRef`) are enabled.
+    pub can_pick_canvas: bool,
+    /// Language mode hint for `Multilines`.
+    pub text_language_mode: Option<TextLanguageMode>,
+    /// Optional prefix for numeric fields.
+    pub prefix: Option<&'a str>,
+    /// Optional suffix for numeric fields.
+    pub suffix: Option<&'a str>,
+    /// Optional regex hint for `String` fields.
+    pub regex: Option<&'a str>,
+    /// Project tilesets for `Tile` thumbnails.
+    pub tilesets: &'a [TilesetDef],
+    /// Asset service for `Tile` thumbnails.
+    pub assets: Option<&'a dyn AssetService>,
 }
 
 impl<'a> FieldEditorContext<'a> {
@@ -40,7 +66,44 @@ impl<'a> FieldEditorContext<'a> {
             enum_defs,
             entities,
             width: 150.0,
+            min: None,
+            max: None,
+            array_min_length: None,
+            array_max_length: None,
+            can_pick_canvas: false,
+            text_language_mode: None,
+            prefix: None,
+            suffix: None,
+            regex: None,
+            tilesets: &[],
+            assets: None,
         }
+    }
+
+    /// Attaches constraints and display hints from a [`FieldDef`].
+    pub fn with_field_def(mut self, field: &'a FieldDef) -> Self {
+        self.min = field.min;
+        self.max = field.max;
+        self.array_min_length = field.array_min_length;
+        self.array_max_length = field.array_max_length;
+        self.text_language_mode = field.text_language_mode;
+        self.prefix = field.editor_text_prefix.as_deref();
+        self.suffix = field.editor_text_suffix.as_deref();
+        self.regex = field.regex.as_deref();
+        self
+    }
+
+    /// Enables canvas `Pick` buttons and `Tile` thumbnail rendering.
+    pub fn with_canvas_services(
+        mut self,
+        can_pick_canvas: bool,
+        tilesets: &'a [TilesetDef],
+        assets: &'a dyn AssetService,
+    ) -> Self {
+        self.can_pick_canvas = can_pick_canvas;
+        self.tilesets = tilesets;
+        self.assets = Some(assets);
+        self
     }
 }
 
@@ -60,6 +123,16 @@ pub struct FieldEditorResponse {
     /// `DragValue` edits with the pointer and never takes keyboard focus, so
     /// this is the only signal that a numeric drag is still in progress.
     pub dragging: bool,
+    /// User clicked `Pick` on a `Point` field (`None` = single, `Some(idx)` = array element).
+    pub pick_point: Option<Option<usize>>,
+    /// User clicked `Pick` on an `EntityRef` field (`None` = single, `Some(idx)` = array element).
+    pub pick_entity_ref: Option<Option<usize>>,
+    /// User clicked `Pick` on a `Tile` field (`None` = single, `Some(idx)` = array element).
+    pub pick_tile: Option<Option<usize>>,
+    /// User clicked `Browse` on a `FilePath` field (`None` = single, `Some(idx)` = array element).
+    pub browse_file: Option<Option<usize>>,
+    /// User clicked `Go` to select/reveal a referenced entity.
+    pub jump_to_entity: Option<EntityId>,
 }
 
 impl FieldEditorResponse {
@@ -94,9 +167,18 @@ pub fn field_value_editor(
                 FieldValue::Int(v) => *v,
                 _ => 0,
             };
-            let response = ui.add(DragValue::new(&mut current).speed(1.0));
+            let min = ctx.min.map(|v| v.ceil() as i64).unwrap_or(i64::MIN);
+            let max = ctx.max.map(|v| v.floor() as i64).unwrap_or(i64::MAX);
+            let mut dv = DragValue::new(&mut current).speed(1.0).range(min..=max);
+            if let Some(p) = ctx.prefix {
+                dv = dv.prefix(p);
+            }
+            if let Some(s) = ctx.suffix {
+                dv = dv.suffix(s);
+            }
+            let response = ui.add(dv);
             if response.changed() {
-                *value = FieldValue::Int(current);
+                *value = FieldValue::Int(current.clamp(min, max));
             }
             out.observe(&response);
         }
@@ -105,9 +187,18 @@ pub fn field_value_editor(
                 FieldValue::Float(v) => *v,
                 _ => 0.0,
             };
-            let response = ui.add(DragValue::new(&mut current).speed(0.05));
+            let min = ctx.min.unwrap_or(f64::NEG_INFINITY);
+            let max = ctx.max.unwrap_or(f64::INFINITY);
+            let mut dv = DragValue::new(&mut current).speed(0.05).range(min..=max);
+            if let Some(p) = ctx.prefix {
+                dv = dv.prefix(p);
+            }
+            if let Some(s) = ctx.suffix {
+                dv = dv.suffix(s);
+            }
+            let response = ui.add(dv);
             if response.changed() {
-                *value = FieldValue::Float(current);
+                *value = FieldValue::Float(current.clamp(min, max));
             }
             out.observe(&response);
         }
@@ -155,31 +246,69 @@ pub fn field_value_editor(
                 FieldValue::String(v) => v.clone(),
                 _ => String::new(),
             };
-            let response = ui.add(
-                TextEdit::singleline(&mut current)
-                    .hint_text("relative/path/to/file")
-                    .desired_width(ctx.width),
-            );
-            if response.changed() {
-                *value = FieldValue::FilePath(current);
-            }
-            out.observe(&response);
+            ui.horizontal(|ui| {
+                let w = if ctx.can_pick_canvas {
+                    (ctx.width - 34.0).max(60.0)
+                } else {
+                    ctx.width
+                };
+                let response = ui.add(
+                    TextEdit::singleline(&mut current)
+                        .hint_text("relative/path/to/file")
+                        .desired_width(w),
+                );
+                if response.changed() {
+                    *value = FieldValue::FilePath(current);
+                }
+                out.observe(&response);
+                if ctx.can_pick_canvas
+                    && ui
+                        .small_button("...")
+                        .on_hover_text("Browse file")
+                        .clicked()
+                {
+                    out.browse_file = Some(None);
+                }
+            });
         }
         FieldType::Tile => {
             let current = match value {
                 FieldValue::Tile(rect) => *rect,
                 _ => None,
             };
-            let label = current
-                .map(|r| {
-                    format!(
-                        "Tileset #{} ({},{} {}x{})",
-                        r.tileset_id.0, r.x, r.y, r.w, r.h
-                    )
-                })
-                .unwrap_or_else(|| "None (Tile)".to_string());
+            let t = Tokens::get(ui.ctx());
             ui.horizontal(|ui| {
-                ui.label(RichText::new(label).small());
+                if let (Some(r), Some(assets)) = (current, ctx.assets) {
+                    if let Some(ts) = ctx.tilesets.iter().find(|ts| ts.id == r.tileset_id) {
+                        if let Ok(tex) = assets.load_texture(ui.ctx(), &ts.path) {
+                            let (thumb_rect, _) =
+                                ui.allocate_exact_size(vec2(20.0, 20.0), egui::Sense::hover());
+                            ui.painter()
+                                .rect_filled(thumb_rect, CornerRadius::same(2), t.sunken);
+                            paint_entity_tile(
+                                ui.painter(),
+                                &tex,
+                                r,
+                                thumb_rect,
+                                mv_core::defs::TileRenderMode::FitInside,
+                                [0; 4],
+                                1.0,
+                                1.0,
+                                glam::Vec2::splat(0.5),
+                            );
+                        }
+                    }
+                }
+                let btn_label = current
+                    .map(|r| format!("{}x{}", r.w, r.h))
+                    .unwrap_or_else(|| "Pick Tile".to_string());
+                if ui
+                    .small_button(btn_label)
+                    .on_hover_text("Pick tile from tileset")
+                    .clicked()
+                {
+                    out.pick_tile = Some(None);
+                }
                 if current.is_some() && ui.small_button("Clear").clicked() {
                     *value = FieldValue::Tile(None);
                     out.changed = true;
@@ -191,11 +320,24 @@ pub fn field_value_editor(
                 FieldValue::Color(v) => Color32::from_rgba_unmultiplied(v[0], v[1], v[2], v[3]),
                 _ => Color32::WHITE,
             };
-            let response = ui.color_edit_button_srgba(&mut current);
-            if response.changed() {
-                *value = FieldValue::Color(current.to_array());
-            }
-            out.observe(&response);
+            ui.horizontal(|ui| {
+                let response = ui.color_edit_button_srgba(&mut current);
+                if response.changed() {
+                    *value = FieldValue::Color(current.to_array());
+                }
+                out.observe(&response);
+                ui.label(
+                    RichText::new(format!(
+                        "#{:02X}{:02X}{:02X}",
+                        current.r(),
+                        current.g(),
+                        current.b()
+                    ))
+                    .size(10.5)
+                    .monospace()
+                    .color(Tokens::get(ui.ctx()).muted),
+                );
+            });
         }
         FieldType::Enum(enum_id) => {
             let mut current = match value {
@@ -203,26 +345,58 @@ pub fn field_value_editor(
                 _ => String::new(),
             };
             let mut picked = false;
-            let response = ComboBox::from_id_salt(ui.next_auto_id())
-                .selected_text(enum_label(ctx.enum_defs, *enum_id, &current))
-                .show_ui(ui, |ui| {
-                    if let Some(def) = ctx.enum_defs.iter().find(|e| e.id == *enum_id) {
-                        for option in &def.values {
-                            if ui
-                                .selectable_value(&mut current, option.id.clone(), &option.name)
-                                .clicked()
-                            {
-                                picked = true;
-                            }
-                        }
-                    } else {
-                        ui.label(RichText::new("Enum definition missing").weak());
-                    }
+            let current_color = ctx
+                .enum_defs
+                .iter()
+                .find(|e| e.id == *enum_id)
+                .and_then(|def| def.value(&current))
+                .map(|v| {
+                    Color32::from_rgba_unmultiplied(v.color[0], v.color[1], v.color[2], v.color[3])
                 });
-            if picked {
-                *value = FieldValue::Enum(current);
-            }
-            out.observe(&response.response);
+            ui.horizontal(|ui| {
+                if let Some(col) = current_color {
+                    let (dot_rect, _) =
+                        ui.allocate_exact_size(vec2(10.0, 10.0), egui::Sense::hover());
+                    ui.painter().circle_filled(dot_rect.center(), 4.5, col);
+                }
+                let response = ComboBox::from_id_salt(ui.next_auto_id())
+                    .selected_text(enum_label(ctx.enum_defs, *enum_id, &current))
+                    .show_ui(ui, |ui| {
+                        if let Some(def) = ctx.enum_defs.iter().find(|e| e.id == *enum_id) {
+                            for option in &def.values {
+                                ui.horizontal(|ui| {
+                                    let opt_col = Color32::from_rgba_unmultiplied(
+                                        option.color[0],
+                                        option.color[1],
+                                        option.color[2],
+                                        option.color[3],
+                                    );
+                                    let (r, _) = ui.allocate_exact_size(
+                                        vec2(10.0, 10.0),
+                                        egui::Sense::hover(),
+                                    );
+                                    ui.painter().circle_filled(r.center(), 4.0, opt_col);
+                                    if ui
+                                        .selectable_value(
+                                            &mut current,
+                                            option.id.clone(),
+                                            &option.name,
+                                        )
+                                        .clicked()
+                                    {
+                                        picked = true;
+                                    }
+                                });
+                            }
+                        } else {
+                            ui.label(RichText::new("Enum definition missing").weak());
+                        }
+                    });
+                if picked {
+                    *value = FieldValue::Enum(current);
+                }
+                out.observe(&response.response);
+            });
         }
         FieldType::Point => {
             let mut current = match value {
@@ -230,13 +404,21 @@ pub fn field_value_editor(
                 _ => IVec2::ZERO,
             };
             ui.horizontal(|ui| {
-                let x = ui.add(DragValue::new(&mut current.x).speed(1.0));
-                let y = ui.add(DragValue::new(&mut current.y).speed(1.0));
+                let x = ui.add(DragValue::new(&mut current.x).speed(1.0).prefix("X:"));
+                let y = ui.add(DragValue::new(&mut current.y).speed(1.0).prefix("Y:"));
                 if x.changed() || y.changed() {
                     *value = FieldValue::Point(current);
                 }
                 out.observe(&x);
                 out.observe(&y);
+                if ctx.can_pick_canvas
+                    && ui
+                        .small_button("Pick")
+                        .on_hover_text("Pick point on canvas")
+                        .clicked()
+                {
+                    out.pick_point = Some(None);
+                }
             });
         }
         FieldType::EntityRef => {
@@ -249,51 +431,156 @@ pub fn field_value_editor(
                 .map(|e| e.label.as_str())
                 .unwrap_or("None");
             let mut picked = false;
-            let response = ComboBox::from_id_salt(ui.next_auto_id())
-                .selected_text(selected)
-                .show_ui(ui, |ui| {
-                    if ui.selectable_value(&mut current, None, "None").clicked() {
-                        picked = true;
-                    }
-                    for choice in ctx.entities {
-                        if ui
-                            .selectable_value(&mut current, Some(choice.id), &choice.label)
-                            .clicked()
-                        {
+            ui.horizontal(|ui| {
+                let response = ComboBox::from_id_salt(ui.next_auto_id())
+                    .selected_text(selected)
+                    .show_ui(ui, |ui| {
+                        if ui.selectable_value(&mut current, None, "None").clicked() {
                             picked = true;
                         }
+                        for choice in ctx.entities {
+                            if ui
+                                .selectable_value(&mut current, Some(choice.id), &choice.label)
+                                .clicked()
+                            {
+                                picked = true;
+                            }
+                        }
+                    });
+                if picked {
+                    *value = FieldValue::EntityRef(current);
+                }
+                out.observe(&response.response);
+                if ctx.can_pick_canvas
+                    && ui
+                        .small_button("Pick")
+                        .on_hover_text("Pick target entity on canvas")
+                        .clicked()
+                {
+                    out.pick_entity_ref = Some(None);
+                }
+                if let Some(target_id) = current {
+                    if ui
+                        .small_button("Go")
+                        .on_hover_text("Select referenced entity")
+                        .clicked()
+                    {
+                        out.jump_to_entity = Some(target_id);
                     }
-                });
-            if picked {
-                *value = FieldValue::EntityRef(current);
-            }
-            out.observe(&response.response);
+                }
+            });
         }
         FieldType::Array(inner) => {
             let mut items = match value {
                 FieldValue::Array(items) => std::mem::take(items),
                 _ => Vec::new(),
             };
+            let t = Tokens::get(ui.ctx());
+            let min_len = ctx.array_min_length.unwrap_or(0) as usize;
+            let max_len = ctx.array_max_length.unwrap_or(u32::MAX) as usize;
+            let open_id = ui.make_persistent_id(("entity_arr_open", field_type_label(inner)));
+            let mut open = ui
+                .ctx()
+                .data_mut(|d| d.get_temp::<bool>(open_id).unwrap_or(true));
             let mut removed = None;
+            let mut swap_pair: Option<(usize, usize)> = None;
+
             ui.vertical(|ui| {
-                for (index, item) in items.iter_mut().enumerate() {
-                    ui.horizontal(|ui| {
-                        let response = field_value_editor(ui, item, inner, ctx);
-                        out.changed |= response.changed;
-                        out.has_focus |= response.has_focus;
-                        out.gained_focus |= response.gained_focus;
-                        out.lost_focus |= response.lost_focus;
-                        out.dragging |= response.dragging;
-                        if ui.small_button("-").on_hover_text("Remove item").clicked() {
-                            removed = Some(index);
-                        }
-                    });
-                }
-                if ui.small_button("+").on_hover_text("Add item").clicked() {
-                    items.push(default_field_value(inner, ctx.enum_defs));
-                    out.changed = true;
+                ui.horizontal(|ui| {
+                    let chevron = if open {
+                        Icon::ChevronDown
+                    } else {
+                        Icon::ChevronRight
+                    };
+                    if ui
+                        .add(
+                            egui::Button::new(chevron.rich(ui.ctx(), 11.0, t.ink_strong))
+                                .frame(false)
+                                .min_size(vec2(18.0, 20.0)),
+                        )
+                        .clicked()
+                    {
+                        open = !open;
+                    }
+                    ui.label(
+                        RichText::new(format!(
+                            "Array ({}) • {} item(s)",
+                            field_type_label(inner),
+                            items.len()
+                        ))
+                        .size(11.0)
+                        .color(t.muted),
+                    );
+                    if ui
+                        .add_enabled(items.len() < max_len, egui::Button::new("+ Add").small())
+                        .on_hover_text("Add array item")
+                        .clicked()
+                    {
+                        items.push(default_field_value(inner, ctx.enum_defs));
+                        out.changed = true;
+                        open = true;
+                    }
+                });
+                ui.ctx().data_mut(|d| d.insert_temp(open_id, open));
+
+                if open {
+                    let count = items.len();
+                    for (index, item) in items.iter_mut().enumerate() {
+                        ui.horizontal(|ui| {
+                            ui.label(
+                                RichText::new(format!("[{index}]"))
+                                    .size(10.5)
+                                    .monospace()
+                                    .color(t.faint),
+                            );
+                            let response = field_value_editor(ui, item, inner, ctx);
+                            out.changed |= response.changed;
+                            out.has_focus |= response.has_focus;
+                            out.gained_focus |= response.gained_focus;
+                            out.lost_focus |= response.lost_focus;
+                            out.dragging |= response.dragging;
+                            if response.pick_point.is_some() {
+                                out.pick_point = Some(Some(index));
+                            }
+                            if response.pick_entity_ref.is_some() {
+                                out.pick_entity_ref = Some(Some(index));
+                            }
+                            if response.pick_tile.is_some() {
+                                out.pick_tile = Some(Some(index));
+                            }
+                            if response.browse_file.is_some() {
+                                out.browse_file = Some(Some(index));
+                            }
+                            if response.jump_to_entity.is_some() {
+                                out.jump_to_entity = response.jump_to_entity;
+                            }
+                            if index > 0 && ui.small_button("↑").on_hover_text("Move up").clicked()
+                            {
+                                swap_pair = Some((index, index - 1));
+                            }
+                            if index + 1 < count
+                                && ui.small_button("↓").on_hover_text("Move down").clicked()
+                            {
+                                swap_pair = Some((index, index + 1));
+                            }
+                            if ui
+                                .add_enabled(count > min_len, egui::Button::new("-").small())
+                                .on_hover_text("Remove item")
+                                .clicked()
+                            {
+                                removed = Some(index);
+                            }
+                        });
+                    }
                 }
             });
+
+            if let Some((a, b)) = swap_pair {
+                if a < items.len() && b < items.len() {
+                    items.swap(a, b);
+                    out.changed = true;
+                }
+            }
             if let Some(index) = removed {
                 if index < items.len() {
                     items.remove(index);

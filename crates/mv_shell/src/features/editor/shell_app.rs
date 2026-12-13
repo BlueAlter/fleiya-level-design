@@ -150,6 +150,14 @@ pub struct ShellApp {
     pub selected_enum_def: Option<mv_core::id::EnumDefId>,
     /// Pending delete action for Enum definitions window.
     pub pending_enum_delete: Option<crate::features::enums::window::PendingDeleteModal>,
+    /// Active TilePicker modal for an entity instance `Tile` / `Array<Tile>` field.
+    pub entity_field_tile_picker: Option<(
+        mv_core::id::LevelId,
+        Vec<mv_core::id::EntityId>,
+        String,
+        Option<usize>,
+        crate::shared::ui::tile_picker::TilePicker,
+    )>,
     /// Project-level tag registry shared across enums and tilesets.
     pub tag_registry: Vec<TagDef>,
     /// Counter for allocating unique TagIds.
@@ -287,6 +295,7 @@ impl ShellApp {
             selected_tileset_def: None,
             selected_enum_def: None,
             pending_enum_delete: None,
+            entity_field_tile_picker: None,
             tag_registry: Vec::new(),
             next_tag_id: 1,
             enum_tags_map: HashMap::new(),
@@ -1514,6 +1523,96 @@ impl ShellApp {
                 }
                 EditorEvent::SetCanvasPickMode(mode) => {
                     self.session.pick_mode = mode;
+                }
+                EditorEvent::OpenEntityFieldTilePicker {
+                    level_id,
+                    entity_ids,
+                    field_name,
+                    array_index,
+                    tileset_id,
+                    current_rect,
+                } => {
+                    let target_ts = tileset_id
+                        .or_else(|| current_rect.map(|r| r.tileset_id))
+                        .or_else(|| self.project.defs.tilesets.first().map(|t| t.id));
+                    if let Some(ts_id) = target_ts {
+                        let mut picker = crate::shared::ui::tile_picker::TilePicker::new();
+                        picker.set_project_root(
+                            self.project_path.as_deref().and_then(|p| p.parent()),
+                        );
+                        picker.project_tilesets = self
+                            .project
+                            .defs
+                            .tilesets
+                            .iter()
+                            .map(|ts| (ts.id, ts.name.clone()))
+                            .collect();
+                        picker.open(None, Some(ts_id), None);
+                        self.entity_field_tile_picker =
+                            Some((level_id, entity_ids, field_name, array_index, picker));
+                    } else {
+                        self.status_message = "No tileset available in project".to_string();
+                    }
+                }
+                EditorEvent::BrowseEntityFieldFile {
+                    level_id,
+                    entity_ids,
+                    field_name,
+                    array_index,
+                    accept_extensions,
+                } => {
+                    let mut dialog = rfd::FileDialog::new();
+                    if let Some(root) = self.project_path.as_deref().and_then(|p| p.parent()) {
+                        dialog = dialog.set_directory(root);
+                    }
+                    if !accept_extensions.is_empty() {
+                        let exts: Vec<&str> =
+                            accept_extensions.iter().map(String::as_str).collect();
+                        dialog = dialog.add_filter("Allowed files", &exts);
+                    }
+                    if let Some(picked) = dialog.pick_file() {
+                        let rel = self
+                            .project_path
+                            .as_deref()
+                            .and_then(|p| p.parent())
+                            .and_then(|root| picked.strip_prefix(root).ok())
+                            .map(|p| p.to_string_lossy().replace('\\', "/"))
+                            .unwrap_or_else(|| picked.to_string_lossy().replace('\\', "/"));
+                        let updates: Vec<mv_feature_entities::EntityFieldUpdate> = entity_ids
+                            .iter()
+                            .filter_map(|&eid| {
+                                let ent = self.project.level(level_id)?.entity(eid)?;
+                                let next_val = match array_index {
+                                    None => mv_core::fields::FieldValue::FilePath(rel.clone()),
+                                    Some(idx) => {
+                                        let mut arr = match ent.fields.get(&field_name) {
+                                            Some(mv_core::fields::FieldValue::Array(v)) => {
+                                                v.clone()
+                                            }
+                                            _ => Vec::new(),
+                                        };
+                                        if idx < arr.len() {
+                                            arr[idx] =
+                                                mv_core::fields::FieldValue::FilePath(rel.clone());
+                                        }
+                                        mv_core::fields::FieldValue::Array(arr)
+                                    }
+                                };
+                                Some(mv_feature_entities::EntityFieldUpdate {
+                                    entity_id: eid,
+                                    field_name: field_name.clone(),
+                                    value: next_val,
+                                })
+                            })
+                            .collect();
+                        if !updates.is_empty() {
+                            self.execute_command(Box::new(
+                                mv_feature_entities::SetEntityFieldValuesCommand::new(
+                                    level_id, updates,
+                                ),
+                            ));
+                        }
+                    }
                 }
                 EditorEvent::SaveProject => {
                     if let Some(ref path) = self.project_path {

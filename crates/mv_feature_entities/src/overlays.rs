@@ -31,6 +31,7 @@ pub(crate) fn render_field_overlays(
         screen_rect.min.y - 4.0
     };
     let mut beneath_y = screen_rect.max.y + 4.0;
+    let mut center_offset_y = 0.0_f32;
 
     for field in &def.fields {
         let mode = field.editor_display_mode;
@@ -52,18 +53,19 @@ pub(crate) fn render_field_overlays(
         let overlay_color = base_color.gamma_multiply(ctx.opacity);
 
         match mode {
-            EditorDisplayMode::Hidden => {}
+            EditorDisplayMode::Hidden
+            | EditorDisplayMode::EntityTile
+            | EditorDisplayMode::LevelTile => {}
             EditorDisplayMode::ValueOnly
             | EditorDisplayMode::NameAndValue
             | EditorDisplayMode::ArrayCountWithLabel
-            | EditorDisplayMode::ArrayCountNoLabel
-            | EditorDisplayMode::EntityTile
-            | EditorDisplayMode::LevelTile => {
+            | EditorDisplayMode::ArrayCountNoLabel => {
                 if !is_selected && !field.editor_always_show && ctx.viewport.zoom < 0.75 {
                     continue;
                 }
                 let text = format_overlay_text(field, value, mode);
-                let color_discs = collect_color_discs(field.base_type(), value, mode);
+                let color_discs =
+                    collect_color_discs(field.base_type(), value, mode, &ctx.project.defs.enums);
                 if text.is_empty() && color_discs.is_empty() {
                     continue;
                 }
@@ -75,7 +77,14 @@ pub(crate) fn render_field_overlays(
                         above_y -= font.size + 2.0;
                         (p, Align2::CENTER_BOTTOM)
                     }
-                    EditorDisplayPos::Center => (screen_rect.center(), Align2::CENTER_CENTER),
+                    EditorDisplayPos::Center => {
+                        let p = pos2(
+                            screen_rect.center().x,
+                            screen_rect.center().y + center_offset_y,
+                        );
+                        center_offset_y += font.size + 2.0;
+                        (p, Align2::CENTER_CENTER)
+                    }
                     EditorDisplayPos::Beneath => {
                         let p = pos2(screen_rect.center().x, beneath_y);
                         beneath_y += font.size + 2.0;
@@ -148,18 +157,36 @@ pub(crate) fn render_field_overlays(
 
                 if mode == EditorDisplayMode::PointStar {
                     for &pt in &pts {
-                        ctx.painter.line_segment([origin, pt], line_stroke);
+                        paint_link_line(
+                            ctx.painter,
+                            origin,
+                            pt,
+                            field.editor_link_style,
+                            line_stroke,
+                        );
                     }
                 } else if mode == EditorDisplayMode::PointPath
                     || mode == EditorDisplayMode::PointPathLoop
                 {
                     let mut prev = origin;
                     for &pt in &pts {
-                        ctx.painter.line_segment([prev, pt], line_stroke);
+                        paint_link_line(
+                            ctx.painter,
+                            prev,
+                            pt,
+                            field.editor_link_style,
+                            line_stroke,
+                        );
                         prev = pt;
                     }
                     if mode == EditorDisplayMode::PointPathLoop && pts.len() >= 2 {
-                        ctx.painter.line_segment([prev, origin], line_stroke);
+                        paint_link_line(
+                            ctx.painter,
+                            prev,
+                            origin,
+                            field.editor_link_style,
+                            line_stroke,
+                        );
                     }
                 }
 
@@ -176,13 +203,24 @@ pub(crate) fn render_field_overlays(
                 };
 
                 for target_id in targets {
-                    let Some(target) = ctx.level.entity(target_id) else {
+                    let Some((target_level_world, target)) =
+                        find_target_entity(ctx.project, ctx.level, target_id)
+                    else {
                         continue;
                     };
+                    if target_id == entity.id {
+                        let r = (10.0 * ctx.viewport.zoom).clamp(6.0, 18.0);
+                        ctx.painter.circle_stroke(
+                            from + vec2(r, -r),
+                            r,
+                            Stroke::new(1.5, overlay_color),
+                        );
+                        continue;
+                    }
                     let to = if mode == EditorDisplayMode::RefLinkBetweenPivots {
                         let t_def = ctx.project.defs.entity(target.def_id);
                         let tp = t_def.map(|d| d.pivot).unwrap_or(glam::Vec2::splat(0.5));
-                        let world = ctx.level.world_pos
+                        let world = target_level_world
                             + target.pos_px
                             + IVec2::new(
                                 (target.size_px.x as f32 * tp.x) as i32,
@@ -192,9 +230,9 @@ pub(crate) fn render_field_overlays(
                     } else {
                         let min = ctx
                             .viewport
-                            .world_to_screen(ctx.level.world_pos + target.pos_px);
+                            .world_to_screen(target_level_world + target.pos_px);
                         let max = ctx.viewport.world_to_screen(
-                            ctx.level.world_pos + target.pos_px + target.size_px.as_ivec2(),
+                            target_level_world + target.pos_px + target.size_px.as_ivec2(),
                         );
                         Rect::from_two_pos(min, max).center()
                     };
@@ -227,29 +265,76 @@ pub fn paint_diamond_marker(painter: &Painter, pt: Pos2, size: f32, color: Color
     ));
 }
 
+fn find_target_entity<'a>(
+    project: &'a mv_core::project::Project,
+    current_level: &'a mv_core::level::Level,
+    target_id: mv_core::id::EntityId,
+) -> Option<(IVec2, &'a EntityInstance)> {
+    if let Some(ent) = current_level.entity(target_id) {
+        return Some((current_level.world_pos, ent));
+    }
+    for world in &project.worlds {
+        for lvl in &world.levels {
+            if let Some(ent) = lvl.entity(target_id) {
+                return Some((lvl.world_pos, ent));
+            }
+        }
+    }
+    None
+}
+
 fn collect_color_discs(
     base: &mv_core::fields::FieldType,
     value: &FieldValue,
     mode: EditorDisplayMode,
+    enums: &[mv_core::defs::EnumDef],
 ) -> Vec<Color32> {
     if !matches!(
         mode,
         EditorDisplayMode::ValueOnly | EditorDisplayMode::NameAndValue
-    ) || !matches!(base, mv_core::fields::FieldType::Color)
-    {
+    ) {
         return Vec::new();
     }
-    match value {
-        FieldValue::Color(c) => vec![Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3])],
-        FieldValue::Array(items) => items
-            .iter()
-            .filter_map(|v| match v {
-                FieldValue::Color(c) => {
-                    Some(Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]))
-                }
-                _ => None,
-            })
-            .collect(),
+    match base {
+        mv_core::fields::FieldType::Color => match value {
+            FieldValue::Color(c) => {
+                vec![Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3])]
+            }
+            FieldValue::Array(items) => items
+                .iter()
+                .filter_map(|v| match v {
+                    FieldValue::Color(c) => {
+                        Some(Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]))
+                    }
+                    _ => None,
+                })
+                .collect(),
+            _ => Vec::new(),
+        },
+        mv_core::fields::FieldType::Enum(eid) => {
+            let lookup = |id: &str| {
+                enums
+                    .iter()
+                    .find(|e| e.id == *eid)
+                    .and_then(|e| e.value(id))
+                    .map(|v| {
+                        Color32::from_rgba_unmultiplied(
+                            v.color[0], v.color[1], v.color[2], v.color[3],
+                        )
+                    })
+            };
+            match value {
+                FieldValue::Enum(id) => lookup(id).into_iter().collect(),
+                FieldValue::Array(items) => items
+                    .iter()
+                    .filter_map(|v| match v {
+                        FieldValue::Enum(id) => lookup(id),
+                        _ => None,
+                    })
+                    .collect(),
+                _ => Vec::new(),
+            }
+        }
         _ => Vec::new(),
     }
 }

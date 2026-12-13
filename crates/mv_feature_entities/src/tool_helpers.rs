@@ -41,12 +41,25 @@ pub(crate) fn handle_pick_click(
             let grid = entity_layer_of(level, *entity_id)
                 .map(|lid| grid_size(cx.project(), level, lid))
                 .unwrap_or_else(|| IVec2::splat(16));
-            let snapped = if cv.modifiers.shift {
-                local
-            } else {
+            let snap = cv.grid_snap && !cv.modifiers.shift && !cv.modifiers.alt;
+            let mut snapped = if snap {
                 snap_to_grid(local, grid)
+            } else {
+                local
             };
             if let Some(ent) = level.entity(*entity_id) {
+                let allow_oob = cx
+                    .project()
+                    .defs
+                    .entity(ent.def_id)
+                    .and_then(|d| d.field_def(field_name))
+                    .is_some_and(|f| f.allow_out_of_bounds);
+                if !allow_oob {
+                    snapped = IVec2::new(
+                        snapped.x.clamp(0, level.size_px.x as i32),
+                        snapped.y.clamp(0, level.size_px.y as i32),
+                    );
+                }
                 let next_val = match array_index {
                     None => FieldValue::Point(snapped),
                     Some(idx) => {
