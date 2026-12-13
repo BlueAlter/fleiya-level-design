@@ -257,3 +257,112 @@ impl Command for MoveEntitiesToLayerCommand {
         self
     }
 }
+
+/// Updates per-level `LayerInstance` properties (`visible`, `opacity`, `px_offset`)
+/// without modifying the global `LayerDef` in the Layers workspace.
+#[derive(Debug, Clone)]
+pub struct UpdateLayerInstanceCommand {
+    level_id: mv_core::id::LevelId,
+    layer_def_id: LayerDefId,
+    visible: bool,
+    opacity: f32,
+    px_offset: glam::IVec2,
+    previous: Option<(bool, f32, glam::IVec2)>,
+    stroke_id: Option<u64>,
+}
+
+impl UpdateLayerInstanceCommand {
+    /// Creates a command updating per-level layer instance properties.
+    pub fn new(
+        level_id: mv_core::id::LevelId,
+        layer_def_id: LayerDefId,
+        visible: bool,
+        opacity: f32,
+        px_offset: glam::IVec2,
+    ) -> Self {
+        Self {
+            level_id,
+            layer_def_id,
+            visible,
+            opacity: opacity.clamp(0.0, 1.0),
+            px_offset,
+            previous: None,
+            stroke_id: None,
+        }
+    }
+
+    /// Creates a command that merges consecutive edits sharing `stroke_id`.
+    pub fn with_stroke(
+        level_id: mv_core::id::LevelId,
+        layer_def_id: LayerDefId,
+        visible: bool,
+        opacity: f32,
+        px_offset: glam::IVec2,
+        stroke_id: u64,
+    ) -> Self {
+        Self {
+            stroke_id: Some(stroke_id),
+            ..Self::new(level_id, layer_def_id, visible, opacity, px_offset)
+        }
+    }
+}
+
+impl Command for UpdateLayerInstanceCommand {
+    fn apply(&mut self, p: &mut Project) -> Result<(), CoreError> {
+        let level = p
+            .level_mut(self.level_id)
+            .ok_or(CoreError::LevelNotFound(self.level_id))?;
+        let layer = level
+            .layer_mut(self.layer_def_id)
+            .ok_or(CoreError::LayerNotFound(self.layer_def_id))?;
+        if self.previous.is_none() {
+            self.previous = Some((layer.visible, layer.opacity, layer.px_offset));
+        }
+        layer.visible = self.visible;
+        layer.opacity = self.opacity.clamp(0.0, 1.0);
+        layer.px_offset = self.px_offset;
+        Ok(())
+    }
+
+    fn revert(&mut self, p: &mut Project) {
+        if let Some((vis, op, off)) = self.previous {
+            if let Some(layer) = p
+                .level_mut(self.level_id)
+                .and_then(|l| l.layer_mut(self.layer_def_id))
+            {
+                layer.visible = vis;
+                layer.opacity = op;
+                layer.px_offset = off;
+            }
+        }
+    }
+
+    fn merge(&mut self, next: &dyn Command) -> bool {
+        let Some(other) = next.as_any().downcast_ref::<Self>() else {
+            return false;
+        };
+        if self.level_id == other.level_id
+            && self.layer_def_id == other.layer_def_id
+            && self.stroke_id.is_some()
+            && self.stroke_id == other.stroke_id
+        {
+            self.visible = other.visible;
+            self.opacity = other.opacity;
+            self.px_offset = other.px_offset;
+            return true;
+        }
+        false
+    }
+
+    fn label(&self) -> String {
+        "Edit Layer Instance".to_string()
+    }
+
+    fn focus(&self) -> Option<DocKind> {
+        Some(DocKind::Level(self.level_id))
+    }
+
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}

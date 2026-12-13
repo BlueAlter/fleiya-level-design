@@ -2,11 +2,11 @@
 //!
 //! Replaces the old floating canvas Properties window with a dedicated docked inspector.
 
-use egui::{CornerRadius, Frame, Margin, RichText, ScrollArea, Ui};
-use mv_canvas::icons::Icon;
+use egui::{DragValue, Id, RichText, ScrollArea, Ui};
 use mv_canvas::theme::Tokens;
-use mv_canvas::widgets::hud;
+use mv_canvas::widgets::collapsible_group;
 use mv_feature_entities::EntityInspectorSection;
+use mv_feature_layers::UpdateLayerInstanceCommand;
 use mv_ui_api::context::EditorCtx;
 use mv_ui_api::inspector::InspectorSection;
 use mv_ui_api::view::{PanelId, PanelView};
@@ -45,123 +45,254 @@ impl PanelView for InspectorPanel {
 
     fn ui(&mut self, ui: &mut Ui, cx: &mut EditorCtx) {
         let t = Tokens::get(ui.ctx());
-        ui.set_min_width(240.0);
+        let mut scroll_style = egui::style::ScrollStyle::thin();
+        scroll_style.floating_allocated_width = 0.0;
+        ui.spacing_mut().scroll = scroll_style;
 
-        ScrollArea::vertical().show(ui, |ui| {
-            ui.add_space(4.0);
-
-            // 1. Check if any specialized inspector section applies (e.g. Entity selected)
-            let sel = cx.selection().clone();
-            let mut any_rendered = false;
-
-            for section in self.sections.iter_mut() {
-                if section.applies(&sel) {
-                    section.ui(ui, cx, &sel);
-                    any_rendered = true;
-                }
-            }
-
-            // 2. If no specialized section applies, display active Level and Layer properties
-            if !any_rendered {
-                let active_lvl_opt = cx.active_level().and_then(|id| cx.project().level(id)).cloned();
-
-                // Header
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(Icon::Sliders.glyph()).color(t.accent_ink));
-                    ui.label(
-                        RichText::new("PROPERTIES")
-                            .font(egui::FontId::new(11.0, mv_canvas::theme::mono_bold_for(ui.ctx())))
-                            .color(t.ink_strong),
-                    );
-                });
+        ScrollArea::vertical()
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.set_max_width(ui.available_width());
                 ui.add_space(4.0);
 
-                if let Some(level) = active_lvl_opt {
-                    Frame::new()
-                        .fill(t.sunken)
-                        .stroke(t.hairline())
-                        .corner_radius(CornerRadius::same(3))
-                        .inner_margin(Margin::same(10))
-                        .show(ui, |ui| {
-                            ui.horizontal(|ui| {
-                                hud(ui, "LEVEL", t.faint);
-                                ui.label(RichText::new(&level.name).strong().color(t.ink_strong));
-                            });
-                            ui.add_space(4.0);
-                            ui.horizontal(|ui| {
-                                hud(ui, "POSITION", t.faint);
-                                ui.label(format!("{}, {}", level.world_pos.x, level.world_pos.y));
-                            });
-                            ui.horizontal(|ui| {
-                                hud(ui, "SIZE", t.faint);
-                                ui.label(format!("{} × {} px", level.size_px.x, level.size_px.y));
-                            });
-                            ui.horizontal(|ui| {
-                                hud(ui, "DEPTH", t.faint);
-                                ui.label(format!("{}", level.world_depth));
-                            });
-                            ui.horizontal(|ui| {
-                                hud(ui, "LAYERS", t.faint);
-                                ui.label(format!("{}", level.layers.len()));
-                            });
-                        });
+                // 1. Check if any specialized inspector section applies (e.g. Entity selected)
+                let sel = cx.selection().clone();
+                let mut any_rendered = false;
 
-                    // Active Layer properties if any
-                    if let Some(lay_id) = cx.active_layer() {
-                        if let Some(layer_def) = cx.project().defs.layer(lay_id) {
-                            ui.add_space(8.0);
-                            ui.horizontal(|ui| {
-                                ui.label(RichText::new(Icon::Layer.glyph()).color(t.accent_ink));
-                                ui.label(
-                                    RichText::new("ACTIVE LAYER")
-                                        .font(egui::FontId::new(11.0, mv_canvas::theme::mono_bold_for(ui.ctx())))
-                                        .color(t.ink_strong),
-                                );
-                            });
-                            ui.add_space(4.0);
-
-                            Frame::new()
-                                .fill(t.sunken)
-                                .stroke(t.hairline())
-                                .corner_radius(CornerRadius::same(3))
-                                .inner_margin(Margin::same(10))
-                                .show(ui, |ui| {
-                                    ui.horizontal(|ui| {
-                                        hud(ui, "NAME", t.faint);
-                                        ui.label(RichText::new(&layer_def.name).strong().color(t.ink_strong));
-                                    });
-                                    ui.add_space(4.0);
-                                    ui.horizontal(|ui| {
-                                        hud(ui, "KIND", t.faint);
-                                        ui.label(format!("{:?}", layer_def.kind));
-                                    });
-                                    ui.horizontal(|ui| {
-                                        hud(ui, "GRID SIZE", t.faint);
-                                        ui.label(format!("{} × {}", layer_def.grid_size.x, layer_def.grid_size.y));
-                                    });
-                                });
-                        }
+                for section in self.sections.iter_mut() {
+                    if section.applies(&sel) {
+                        section.ui(ui, cx, &sel);
+                        any_rendered = true;
                     }
-                } else {
-                    Frame::new()
-                        .fill(t.sunken)
-                        .stroke(t.hairline())
-                        .corner_radius(CornerRadius::same(3))
-                        .inner_margin(Margin::same(14))
-                        .show(ui, |ui| {
-                            ui.vertical_centered(|ui| {
-                                ui.add_space(8.0);
-                                ui.label(RichText::new("No active level selected.").color(t.muted));
-                                ui.label(
-                                    RichText::new("Double-click a level in the Project panel to inspect properties.")
-                                        .size(11.0)
-                                        .color(t.faint),
-                                );
-                                ui.add_space(8.0);
-                            });
-                        });
                 }
-            }
-        });
+
+                // 2. If no specialized section applies, display active Level and per-level Layer properties
+                if !any_rendered {
+                    let active_lvl_opt = cx.active_level().and_then(|id| cx.project().level(id)).cloned();
+                    const LABEL_W: f32 = 76.0;
+
+                    if let Some(level) = active_lvl_opt {
+                        collapsible_group(
+                            ui,
+                            &t,
+                            Id::new(("inspector_level_grp", level.id)),
+                            "LEVEL",
+                            level.layers.len(),
+                            Some(t.accent),
+                            |ui| {
+                                ui.horizontal(|ui| {
+                                    ui.add_sized(
+                                        [LABEL_W, 20.0],
+                                        egui::Label::new(
+                                            RichText::new("NAME").size(10.5).color(t.faint),
+                                        ),
+                                    );
+                                    ui.label(
+                                        RichText::new(&level.name).strong().color(t.ink_strong),
+                                    );
+                                });
+                                ui.horizontal(|ui| {
+                                    ui.add_sized(
+                                        [LABEL_W, 20.0],
+                                        egui::Label::new(
+                                            RichText::new("POSITION").size(10.5).color(t.faint),
+                                        ),
+                                    );
+                                    ui.label(format!(
+                                        "{}, {}",
+                                        level.world_pos.x, level.world_pos.y
+                                    ));
+                                });
+                                ui.horizontal(|ui| {
+                                    ui.add_sized(
+                                        [LABEL_W, 20.0],
+                                        egui::Label::new(
+                                            RichText::new("SIZE").size(10.5).color(t.faint),
+                                        ),
+                                    );
+                                    ui.label(format!(
+                                        "{} × {} px",
+                                        level.size_px.x, level.size_px.y
+                                    ));
+                                });
+                                ui.horizontal(|ui| {
+                                    ui.add_sized(
+                                        [LABEL_W, 20.0],
+                                        egui::Label::new(
+                                            RichText::new("DEPTH").size(10.5).color(t.faint),
+                                        ),
+                                    );
+                                    ui.label(format!("{}", level.world_depth));
+                                });
+                            },
+                        );
+
+                        if let Some(lay_id) = cx.active_layer() {
+                            if let (Some(layer_def), Some(layer_inst)) = (
+                                cx.project().defs.layer(lay_id).cloned(),
+                                level.layer(lay_id).cloned(),
+                            ) {
+                                ui.add_space(6.0);
+                                collapsible_group(
+                                    ui,
+                                    &t,
+                                    Id::new(("inspector_layer_inst_grp", level.id, lay_id)),
+                                    "LAYER (LEVEL)",
+                                    1,
+                                    Some(t.accent),
+                                    |ui| {
+                                        ui.horizontal(|ui| {
+                                            ui.add_sized(
+                                                [LABEL_W, 20.0],
+                                                egui::Label::new(
+                                                    RichText::new("NAME")
+                                                        .size(10.5)
+                                                        .color(t.faint),
+                                                ),
+                                            );
+                                            ui.label(
+                                                RichText::new(&layer_def.name)
+                                                    .strong()
+                                                    .color(t.ink_strong),
+                                            );
+                                        });
+                                        ui.horizontal(|ui| {
+                                            ui.add_sized(
+                                                [LABEL_W, 20.0],
+                                                egui::Label::new(
+                                                    RichText::new("KIND")
+                                                        .size(10.5)
+                                                        .color(t.faint),
+                                                ),
+                                            );
+                                            ui.label(format!("{:?}", layer_def.kind));
+                                        });
+                                        ui.horizontal(|ui| {
+                                            ui.add_sized(
+                                                [LABEL_W, 20.0],
+                                                egui::Label::new(
+                                                    RichText::new("GRID SIZE")
+                                                        .size(10.5)
+                                                        .color(t.faint),
+                                                ),
+                                            );
+                                            ui.label(format!(
+                                                "{} × {} px",
+                                                layer_def.grid_size.x, layer_def.grid_size.y
+                                            ));
+                                        });
+                                        if let Some(doc) = layer_def
+                                            .doc
+                                            .as_deref()
+                                            .filter(|s| !s.trim().is_empty())
+                                        {
+                                            ui.horizontal(|ui| {
+                                                ui.add_sized(
+                                                    [LABEL_W, 20.0],
+                                                    egui::Label::new(
+                                                        RichText::new("DOC")
+                                                            .size(10.5)
+                                                            .color(t.faint),
+                                                    ),
+                                                );
+                                                ui.label(
+                                                    RichText::new(doc).size(11.0).color(t.muted),
+                                                );
+                                            });
+                                        }
+
+                                        ui.add_space(4.0);
+                                        let mut visible = layer_inst.visible;
+                                        let mut opacity_pct =
+                                            (layer_inst.opacity * 100.0).round() as u32;
+                                        let mut offset = layer_inst.px_offset;
+                                        let mut changed = false;
+
+                                        ui.horizontal(|ui| {
+                                            ui.add_sized(
+                                                [LABEL_W, 22.0],
+                                                egui::Label::new(
+                                                    RichText::new("VISIBLE")
+                                                        .size(10.5)
+                                                        .color(t.faint),
+                                                ),
+                                            );
+                                            if ui.checkbox(&mut visible, "").changed() {
+                                                changed = true;
+                                            }
+                                        });
+                                        ui.horizontal(|ui| {
+                                            ui.add_sized(
+                                                [LABEL_W, 22.0],
+                                                egui::Label::new(
+                                                    RichText::new("OPACITY")
+                                                        .size(10.5)
+                                                        .color(t.faint),
+                                                ),
+                                            );
+                                            if ui
+                                                .add(
+                                                    DragValue::new(&mut opacity_pct)
+                                                        .range(0..=100)
+                                                        .suffix("%"),
+                                                )
+                                                .changed()
+                                            {
+                                                changed = true;
+                                            }
+                                        });
+                                        ui.horizontal(|ui| {
+                                            ui.add_sized(
+                                                [LABEL_W, 22.0],
+                                                egui::Label::new(
+                                                    RichText::new("OFFSET")
+                                                        .size(10.5)
+                                                        .color(t.faint),
+                                                ),
+                                            );
+                                            let ox = ui.add(
+                                                DragValue::new(&mut offset.x)
+                                                    .speed(1.0)
+                                                    .prefix("X:"),
+                                            );
+                                            let oy = ui.add(
+                                                DragValue::new(&mut offset.y)
+                                                    .speed(1.0)
+                                                    .prefix("Y:"),
+                                            );
+                                            if ox.changed() || oy.changed() {
+                                                changed = true;
+                                            }
+                                        });
+
+                                        if changed {
+                                            cx.exec(UpdateLayerInstanceCommand::with_stroke(
+                                                level.id,
+                                                lay_id,
+                                                visible,
+                                                (opacity_pct.min(100) as f32) / 100.0,
+                                                offset,
+                                                (level.id.0 << 16) ^ lay_id.0 ^ 0x4C41_5952,
+                                            ));
+                                        }
+                                    },
+                                );
+                            }
+                        }
+                    } else {
+                        ui.vertical_centered(|ui| {
+                            ui.add_space(16.0);
+                            ui.label(RichText::new("No active level selected.").color(t.muted));
+                            ui.label(
+                                RichText::new(
+                                    "Double-click a level in the Project panel to inspect properties.",
+                                )
+                                .size(11.0)
+                                .color(t.faint),
+                            );
+                        });
+                    }
+                }
+            });
     }
 }

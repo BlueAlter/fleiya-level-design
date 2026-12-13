@@ -152,6 +152,19 @@ impl FieldEditorResponse {
     }
 }
 
+/// Uniform 22px height button matching Tileset Custom Data controls.
+pub(crate) fn uniform_button(ui: &mut Ui, label: &str, min_w: f32, enabled: bool) -> Response {
+    let t = Tokens::get(ui.ctx());
+    ui.add_enabled(
+        enabled,
+        egui::Button::new(RichText::new(label).size(11.5).color(t.ink_strong))
+            .fill(t.sunken)
+            .stroke(egui::Stroke::new(1.0, t.line_strong))
+            .corner_radius(CornerRadius::same(2))
+            .min_size(vec2(min_w, 22.0)),
+    )
+}
+
 /// Draws an editor for `value` according to `field_type`.
 pub fn field_value_editor(
     ui: &mut Ui,
@@ -262,8 +275,7 @@ pub fn field_value_editor(
                 }
                 out.observe(&response);
                 if ctx.can_pick_canvas
-                    && ui
-                        .small_button("...")
+                    && uniform_button(ui, "...", 26.0, true)
                         .on_hover_text("Browse file")
                         .clicked()
                 {
@@ -302,14 +314,13 @@ pub fn field_value_editor(
                 let btn_label = current
                     .map(|r| format!("{}x{}", r.w, r.h))
                     .unwrap_or_else(|| "Pick Tile".to_string());
-                if ui
-                    .small_button(btn_label)
+                if uniform_button(ui, &btn_label, 58.0, true)
                     .on_hover_text("Pick tile from tileset")
                     .clicked()
                 {
                     out.pick_tile = Some(None);
                 }
-                if current.is_some() && ui.small_button("Clear").clicked() {
+                if current.is_some() && uniform_button(ui, "Clear", 42.0, true).clicked() {
                     *value = FieldValue::Tile(None);
                     out.changed = true;
                 }
@@ -412,8 +423,7 @@ pub fn field_value_editor(
                 out.observe(&x);
                 out.observe(&y);
                 if ctx.can_pick_canvas
-                    && ui
-                        .small_button("Pick")
+                    && uniform_button(ui, "Pick", 38.0, true)
                         .on_hover_text("Pick point on canvas")
                         .clicked()
                 {
@@ -452,16 +462,14 @@ pub fn field_value_editor(
                 }
                 out.observe(&response.response);
                 if ctx.can_pick_canvas
-                    && ui
-                        .small_button("Pick")
+                    && uniform_button(ui, "Pick", 38.0, true)
                         .on_hover_text("Pick target entity on canvas")
                         .clicked()
                 {
                     out.pick_entity_ref = Some(None);
                 }
                 if let Some(target_id) = current {
-                    if ui
-                        .small_button("Go")
+                    if uniform_button(ui, "Go", 30.0, true)
                         .on_hover_text("Select referenced entity")
                         .clicked()
                     {
@@ -511,8 +519,7 @@ pub fn field_value_editor(
                         .size(11.0)
                         .color(t.muted),
                     );
-                    if ui
-                        .add_enabled(items.len() < max_len, egui::Button::new("+ Add").small())
+                    if uniform_button(ui, "+ Add", 48.0, items.len() < max_len)
                         .on_hover_text("Add array item")
                         .clicked()
                     {
@@ -554,17 +561,21 @@ pub fn field_value_editor(
                             if response.jump_to_entity.is_some() {
                                 out.jump_to_entity = response.jump_to_entity;
                             }
-                            if index > 0 && ui.small_button("↑").on_hover_text("Move up").clicked()
+                            if index > 0
+                                && uniform_button(ui, "↑", 22.0, true)
+                                    .on_hover_text("Move up")
+                                    .clicked()
                             {
                                 swap_pair = Some((index, index - 1));
                             }
                             if index + 1 < count
-                                && ui.small_button("↓").on_hover_text("Move down").clicked()
+                                && uniform_button(ui, "↓", 22.0, true)
+                                    .on_hover_text("Move down")
+                                    .clicked()
                             {
                                 swap_pair = Some((index, index + 1));
                             }
-                            if ui
-                                .add_enabled(count > min_len, egui::Button::new("-").small())
+                            if uniform_button(ui, "-", 22.0, count > min_len)
                                 .on_hover_text("Remove item")
                                 .clicked()
                             {

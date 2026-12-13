@@ -322,9 +322,21 @@ impl Default for FieldDef {
 impl FieldDef {
     /// Creates a new field definition with LDtk defaults.
     pub fn new(name: impl Into<String>, field_type: FieldType) -> Self {
+        let is_entity_ref = matches!(
+            match &field_type {
+                FieldType::Array(inner) => inner.as_ref(),
+                other => other,
+            },
+            FieldType::EntityRef
+        );
         Self {
             name: name.into(),
             field_type,
+            editor_display_mode: if is_entity_ref {
+                EditorDisplayMode::RefLinkBetweenCenters
+            } else {
+                EditorDisplayMode::Hidden
+            },
             ..Self::default()
         }
     }

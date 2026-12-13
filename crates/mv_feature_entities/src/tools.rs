@@ -605,22 +605,34 @@ impl CanvasTool for EntityCanvasTool {
 
         // Interactive Pick-Mode preview (Point / EntityRef)
         if let Some(pick) = cx.pick_mode() {
-            let (src_id, is_point) = match pick {
+            let (src_id, field_name, is_point) = match pick {
                 mv_ui_api::session::CanvasPickMode::Point {
                     level_id,
                     entity_id,
+                    field_name,
                     ..
-                } if *level_id == cv.active_level_id => (*entity_id, true),
+                } if *level_id == cv.active_level_id => (*entity_id, field_name.as_str(), true),
                 mv_ui_api::session::CanvasPickMode::EntityRef {
                     level_id,
                     entity_id,
+                    field_name,
                     ..
-                } if *level_id == cv.active_level_id => (*entity_id, false),
-                _ => (EntityId::new(0), false),
+                } if *level_id == cv.active_level_id => (*entity_id, field_name.as_str(), false),
+                _ => (EntityId::new(0), "", false),
             };
             if let (Some(src), Some(cursor_screen)) = (level.entity(src_id), cv.pointer_pos) {
                 let def = cx.project().defs.entity(src.def_id);
-                let piv = def.map(|d| d.pivot).unwrap_or(glam::Vec2::splat(0.5));
+                let field_def = def.and_then(|d| d.field_def(field_name));
+                let use_pivot = is_point
+                    || field_def.is_some_and(|f| {
+                        f.editor_display_mode
+                            == mv_core::fields::EditorDisplayMode::RefLinkBetweenPivots
+                    });
+                let piv = if use_pivot {
+                    def.map(|d| d.pivot).unwrap_or(glam::Vec2::splat(0.5))
+                } else {
+                    glam::Vec2::splat(0.5)
+                };
                 let src_world = level.world_pos
                     + src.pos_px
                     + IVec2::new(
@@ -628,11 +640,18 @@ impl CanvasTool for EntityCanvasTool {
                         (src.size_px.y as f32 * piv.y) as i32,
                     );
                 let src_screen = cv.viewport.world_to_screen(src_world);
+                let link_style = if is_point {
+                    mv_core::fields::EditorLinkStyle::DashedLine
+                } else {
+                    field_def.map_or(mv_core::fields::EditorLinkStyle::StraightArrow, |f| {
+                        f.editor_link_style
+                    })
+                };
                 crate::overlays::paint_link_line(
                     painter,
                     src_screen,
                     cursor_screen,
-                    mv_core::fields::EditorLinkStyle::DashedLine,
+                    link_style,
                     egui::Stroke::new(1.5, t.accent_ink),
                 );
                 if is_point {

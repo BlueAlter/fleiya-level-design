@@ -84,6 +84,18 @@ pub enum LayerData {
     Auto,
 }
 
+fn default_one_f32() -> f32 {
+    1.0
+}
+
+fn is_one_f32(v: &f32) -> bool {
+    (*v - 1.0).abs() <= f32::EPSILON
+}
+
+fn is_zero_ivec2(v: &IVec2) -> bool {
+    *v == IVec2::ZERO
+}
+
 /// Concrete layer instance attached to a level.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LayerInstance {
@@ -91,6 +103,12 @@ pub struct LayerInstance {
     pub def_id: LayerDefId,
     /// Visibility toggle state.
     pub visible: bool,
+    /// Per-level opacity multiplier in `0.0..=1.0`.
+    #[serde(default = "default_one_f32", skip_serializing_if = "is_one_f32")]
+    pub opacity: f32,
+    /// Per-level pixel rendering offset.
+    #[serde(default, skip_serializing_if = "is_zero_ivec2")]
+    pub px_offset: IVec2,
     /// Layer cell or entity data.
     pub data: LayerData,
 }
@@ -101,6 +119,8 @@ impl LayerInstance {
         Self {
             def_id,
             visible: true,
+            opacity: 1.0,
+            px_offset: IVec2::ZERO,
             data,
         }
     }

@@ -197,15 +197,23 @@ pub fn render_level_canvas(
             let kind = layer.kind();
             if let Some(handler) = layer_handlers.iter().find(|h| h.kind() == kind) {
                 let is_active = cx.active_layer() == Some(layer.def_id);
+                let mut offset_level;
+                let render_level = if layer.px_offset != IVec2::ZERO {
+                    offset_level = level.clone();
+                    offset_level.world_pos += layer.px_offset;
+                    &offset_level
+                } else {
+                    level
+                };
                 let mut layer_ctx = LayerRenderCtx {
                     painter: &painter,
                     viewport: &state.viewport,
                     layer,
-                    level,
+                    level: render_level,
                     project: cx.project(),
                     selection: cx.selection(),
                     is_active,
-                    opacity: 1.0,
+                    opacity: layer.opacity.clamp(0.0, 1.0),
                     assets: cx.assets(),
                 };
                 handler.render(&mut layer_ctx);

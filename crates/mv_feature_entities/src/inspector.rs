@@ -8,9 +8,11 @@
 //! Every edit goes through a command. Field editors keep one stroke id for the
 //! whole focus session, so typing a value is a single undo step.
 
-use egui::{DragValue, RichText, Ui};
+use egui::{vec2, DragValue, Id, Order, RichText, Ui};
 use glam::IVec2;
+use mv_canvas::icons::Icon;
 use mv_canvas::theme::Tokens;
+use mv_canvas::widgets::collapsible_group;
 use mv_core::command::Command;
 use mv_core::defs::{EntityDef, EnumDef};
 use mv_core::fields::{FieldDef, FieldValue};
@@ -97,33 +99,92 @@ impl InspectorSection for EntityInspectorSection {
         let mut commands: Vec<Box<dyn Command>> = Vec::new();
         let mut events: Vec<EditorEvent> = Vec::new();
 
-        render_header(ui, &entities, &defs, level_id);
+        ui.set_max_width(ui.available_width());
+        let t = Tokens::get(ui.ctx());
+        let entity_title = if entities.len() == 1 {
+            let name = defs.first().map(|d| d.name.as_str()).unwrap_or("Entity");
+            format!("{name} #{}", entities[0].id.0)
+        } else {
+            format!("{} entities", entities.len())
+        };
+        collapsible_group(
+            ui,
+            &t,
+            Id::new(("entity_inspector_main", level_id, entities[0].id)),
+            "ENTITY",
+            entities.len(),
+            Some(t.accent),
+            |ui| {
+                const LABEL_W: f32 = 68.0;
+                ui.horizontal(|ui| {
+                    ui.add_sized(
+                        [LABEL_W, 20.0],
+                        egui::Label::new(RichText::new("ENTITY").size(10.5).color(t.faint)),
+                    );
+                    ui.label(RichText::new(&entity_title).color(t.ink_strong).strong());
+                });
+                ui.horizontal(|ui| {
+                    ui.add_sized(
+                        [LABEL_W, 20.0],
+                        egui::Label::new(RichText::new("LEVEL").size(10.5).color(t.faint)),
+                    );
+                    ui.label(RichText::new(format!("Level #{}", level_id.0)).color(t.muted));
+                });
 
-        if entities.len() == 1 {
-            let allow_oob = defs.first().is_some_and(|d| d.allow_out_of_bounds);
-            let rx = defs.first().is_some_and(|d| d.resizable_x);
-            let ry = defs.first().is_some_and(|d| d.resizable_y);
-            let keep_aspect = defs.first().is_some_and(|d| d.keep_aspect_ratio);
-            let pivot = defs
-                .first()
-                .map(|d| d.pivot)
-                .unwrap_or(glam::Vec2::splat(0.5));
-            render_transform(
-                ui,
-                LevelTransform {
-                    level_id,
-                    entity: &entities[0],
-                    level_size: level.size_px,
-                    allow_out_of_bounds: allow_oob,
-                    resizable_x: rx,
-                    resizable_y: ry,
-                    keep_aspect_ratio: keep_aspect,
-                    pivot,
-                },
-                &mut self.strokes,
-                &mut commands,
-            );
-        }
+                if entities.len() == 1 {
+                    let allow_oob = defs.first().is_some_and(|d| d.allow_out_of_bounds);
+                    let rx = defs.first().is_some_and(|d| d.resizable_x);
+                    let ry = defs.first().is_some_and(|d| d.resizable_y);
+                    let keep_aspect = defs.first().is_some_and(|d| d.keep_aspect_ratio);
+                    let pivot = defs
+                        .first()
+                        .map(|d| d.pivot)
+                        .unwrap_or(glam::Vec2::splat(0.5));
+                    render_transform(
+                        ui,
+                        LevelTransform {
+                            level_id,
+                            entity: &entities[0],
+                            level_size: level.size_px,
+                            allow_out_of_bounds: allow_oob,
+                            resizable_x: rx,
+                            resizable_y: ry,
+                            keep_aspect_ratio: keep_aspect,
+                            pivot,
+                        },
+                        &mut self.strokes,
+                        &mut commands,
+                    );
+                    if let Some(doc) = defs
+                        .first()
+                        .and_then(|d| d.doc.as_deref())
+                        .filter(|s| !s.trim().is_empty())
+                    {
+                        ui.add_space(2.0);
+                        ui.horizontal(|ui| {
+                            ui.add_sized(
+                                [LABEL_W, 20.0],
+                                egui::Label::new(RichText::new("DOC").size(10.5).color(t.faint)),
+                            );
+                            ui.label(RichText::new(doc).size(11.0).color(t.muted));
+                        });
+                    }
+                }
+
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    if crate::field_editors::uniform_button(ui, "Delete", 64.0, true).clicked() {
+                        let targets: Vec<EntityId> =
+                            entities.iter().map(|entity| entity.id).collect();
+                        commands.push(Box::new(RemoveEntityInstancesCommand::new(
+                            level_id, targets,
+                        )));
+                        events.push(EditorEvent::SelectionChanged(Selection::None));
+                        events.push(EditorEvent::Status("Deleted entity".to_string()));
+                    }
+                });
+            },
+        );
 
         let common = common_fields(&defs);
         ui.add_space(6.0);
@@ -166,6 +227,70 @@ impl InspectorSection for EntityInspectorSection {
                     .show(ui, |ui| {
                         ui.spacing_mut().item_spacing.y = 4.0;
                         ui.horizontal(|ui| {
+                            let doc_text = field.doc.as_deref().filter(|s| !s.trim().is_empty());
+                            let doc_id = Id::new(("entity_field_doc_popup", &field.name));
+                            let mut doc_open = ui
+                                .ctx()
+                                .data_mut(|d| d.get_temp::<bool>(doc_id).unwrap_or(false));
+                            let q_col = if doc_text.is_some() {
+                                if doc_open {
+                                    t.accent_ink
+                                } else {
+                                    t.muted
+                                }
+                            } else {
+                                t.faint.gamma_multiply(0.5)
+                            };
+                            let q_btn = ui.add_enabled(
+                                doc_text.is_some(),
+                                egui::Button::new(Icon::Help.rich(ui.ctx(), 12.0, q_col))
+                                    .frame(false)
+                                    .min_size(vec2(20.0, 20.0)),
+                            );
+                            if q_btn.clicked() && doc_text.is_some() {
+                                doc_open = !doc_open;
+                                ui.ctx().data_mut(|d| d.insert_temp(doc_id, doc_open));
+                            }
+                            if doc_open {
+                                if let Some(doc_str) = doc_text {
+                                    let popup_pos = q_btn.rect.left_bottom() + vec2(0.0, 4.0);
+                                    let area_resp = egui::Area::new(doc_id.with("area"))
+                                        .order(Order::Foreground)
+                                        .fixed_pos(popup_pos)
+                                        .show(ui.ctx(), |ui| {
+                                            egui::Frame::new()
+                                                .fill(t.panel)
+                                                .stroke(t.outline())
+                                                .corner_radius(egui::CornerRadius::same(4))
+                                                .inner_margin(egui::Margin::same(8))
+                                                .show(ui, |ui| {
+                                                    ui.set_max_width(240.0);
+                                                    ui.label(
+                                                        RichText::new(&field.name)
+                                                            .strong()
+                                                            .size(11.5)
+                                                            .color(t.accent_ink),
+                                                    );
+                                                    ui.add_space(2.0);
+                                                    ui.label(
+                                                        RichText::new(doc_str)
+                                                            .size(11.5)
+                                                            .color(t.ink),
+                                                    );
+                                                });
+                                        });
+                                    let pointer_pos = ui.ctx().input(|i| i.pointer.hover_pos());
+                                    let inside = pointer_pos.is_some_and(|p| {
+                                        q_btn.rect.expand(4.0).contains(p)
+                                            || area_resp.response.rect.expand(4.0).contains(p)
+                                    });
+                                    let esc = ui.ctx().input(|i| i.key_pressed(egui::Key::Escape));
+                                    if !inside || esc {
+                                        ui.ctx().data_mut(|d| d.insert_temp(doc_id, false));
+                                    }
+                                }
+                            }
+
                             let type_tag =
                                 crate::field_editors::field_type_label(&field.field_type);
                             ui.label(
@@ -174,11 +299,7 @@ impl InspectorSection for EntityInspectorSection {
                                     .monospace()
                                     .color(t.accent_ink),
                             );
-                            let label_resp =
-                                ui.label(RichText::new(&field.name).strong().color(t.ink_strong));
-                            if let Some(ref doc) = field.doc {
-                                label_resp.on_hover_text(doc);
-                            }
+                            ui.label(RichText::new(&field.name).strong().color(t.ink_strong));
                             if mixed {
                                 ui.label(RichText::new("(mixed)").size(10.5).color(t.faint));
                             }
@@ -187,8 +308,7 @@ impl InspectorSection for EntityInspectorSection {
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {
                                     if start != def_default
-                                        && ui
-                                            .small_button("↺")
+                                        && crate::field_editors::uniform_button(ui, "↺", 22.0, true)
                                             .on_hover_text("Reset to default")
                                             .clicked()
                                     {
@@ -356,34 +476,6 @@ struct LevelTransform<'a> {
     pivot: glam::Vec2,
 }
 
-fn render_header(ui: &mut Ui, entities: &[EntityInstance], defs: &[EntityDef], level_id: LevelId) {
-    let t = Tokens::get(ui.ctx());
-    ui.horizontal(|ui| {
-        ui.label(RichText::new("ENTITY").color(t.faint).strong());
-        if entities.len() == 1 {
-            let name = defs
-                .first()
-                .map(|def| def.name.as_str())
-                .unwrap_or("Entity");
-            ui.label(
-                RichText::new(format!("{name} #{}", entities[0].id.0))
-                    .color(t.ink_strong)
-                    .strong(),
-            );
-        } else {
-            ui.label(
-                RichText::new(format!("{} entities", entities.len()))
-                    .color(t.ink_strong)
-                    .strong(),
-            );
-        }
-    });
-    ui.horizontal(|ui| {
-        ui.label(RichText::new("LEVEL").color(t.faint));
-        ui.label(RichText::new(format!("Level #{}", level_id.0)).color(t.muted));
-    });
-}
-
 fn render_transform(
     ui: &mut Ui,
     transform: LevelTransform<'_>,
@@ -394,9 +486,13 @@ fn render_transform(
     let entity = transform.entity;
     let mut position = entity.pos_px;
 
+    const LABEL_W: f32 = 68.0;
     ui.add_space(4.0);
     ui.horizontal(|ui| {
-        ui.label(RichText::new("POSITION").color(t.faint));
+        ui.add_sized(
+            [LABEL_W, 22.0],
+            egui::Label::new(RichText::new("POSITION").size(10.5).color(t.faint)),
+        );
         let x = ui.add(DragValue::new(&mut position.x).speed(1.0));
         let y = ui.add(DragValue::new(&mut position.y).speed(1.0));
         let changed = x.changed() || y.changed();
@@ -426,7 +522,10 @@ fn render_transform(
     if transform.resizable_x || transform.resizable_y {
         let mut size = IVec2::new(entity.size_px.x as i32, entity.size_px.y as i32);
         ui.horizontal(|ui| {
-            ui.label(RichText::new("SIZE").color(t.faint));
+            ui.add_sized(
+                [LABEL_W, 22.0],
+                egui::Label::new(RichText::new("SIZE").size(10.5).color(t.faint)),
+            );
             let w = ui.add_enabled(
                 transform.resizable_x,
                 DragValue::new(&mut size.x).speed(1.0),
@@ -477,7 +576,10 @@ fn render_transform(
     }
 
     ui.horizontal(|ui| {
-        ui.label(RichText::new("PIVOT").color(t.faint));
+        ui.add_sized(
+            [LABEL_W, 20.0],
+            egui::Label::new(RichText::new("PIVOT").size(10.5).color(t.faint)),
+        );
         ui.label(
             RichText::new(format!(
                 "{:.2}, {:.2}",

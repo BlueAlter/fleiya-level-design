@@ -26,7 +26,9 @@ pub use commands::{
 pub use helpers::{
     count_layer_def_usage, generate_unique_layer_name, next_int_grid_value_id, LayerUsageStats,
 };
-pub use layer_ops_commands::{BakeAutoLayerCommand, MoveEntitiesToLayerCommand};
+pub use layer_ops_commands::{
+    BakeAutoLayerCommand, MoveEntitiesToLayerCommand, UpdateLayerInstanceCommand,
+};
 pub use panel::LayersPanel;
 pub use view::LayerDefDocumentView;
 pub use wizard::{
