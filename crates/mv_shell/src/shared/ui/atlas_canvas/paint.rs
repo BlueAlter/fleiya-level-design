@@ -7,7 +7,6 @@ use mv_canvas::theme::Tokens;
 
 use super::super::tile_bounds::TileGrid;
 use super::state::{AtlasCanvasState, TileDimPredicate, TileOverlayCallback};
-use super::view::page_bg_uv;
 
 /// Paints all atlas layers inside the clipped viewport.
 #[allow(clippy::too_many_arguments)]
