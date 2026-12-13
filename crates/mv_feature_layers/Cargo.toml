@@ -1,0 +1,16 @@
+[package]
+name = "mv_feature_layers"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+mv_core = { workspace = true }
+mv_ui_api = { workspace = true }
+mv_canvas = { workspace = true }
+egui = { workspace = true }
+glam = { workspace = true }

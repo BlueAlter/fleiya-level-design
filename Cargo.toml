@@ -1,18 +1,18 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/lc_core",
-    "crates/lc_io",
-    "crates/lc_ui_api",
-    "crates/lc_canvas",
-    "crates/lc_feature_level",
-    "crates/lc_feature_tileset",
-    "crates/lc_feature_layers",
-    "crates/lc_feature_enums",
-    "crates/lc_feature_entities",
-    "crates/lc_feature_world",
-    "crates/lc_shell",
-    "crates/lc_app",
+    "crates/mv_core",
+    "crates/mv_io",
+    "crates/mv_ui_api",
+    "crates/mv_canvas",
+    "crates/mv_feature_level",
+    "crates/mv_feature_tileset",
+    "crates/mv_feature_layers",
+    "crates/mv_feature_enums",
+    "crates/mv_feature_entities",
+    "crates/mv_feature_world",
+    "crates/mv_shell",
+    "crates/mv_app",
     "xtask",
 ]
 
@@ -20,7 +20,7 @@ members = [
 version = "0.1.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
-authors = ["Level Craft Team"]
+authors = ["Mapveil Team"]
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
@@ -50,14 +50,14 @@ glam = { version = "0.29", features = ["serde"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 
 # Internal workspace crates
-lc_core = { path = "crates/lc_core" }
-lc_io = { path = "crates/lc_io" }
-lc_ui_api = { path = "crates/lc_ui_api" }
-lc_canvas = { path = "crates/lc_canvas" }
-lc_feature_level = { path = "crates/lc_feature_level" }
-lc_feature_tileset = { path = "crates/lc_feature_tileset" }
-lc_feature_layers = { path = "crates/lc_feature_layers" }
-lc_feature_enums = { path = "crates/lc_feature_enums" }
-lc_feature_entities = { path = "crates/lc_feature_entities" }
-lc_feature_world = { path = "crates/lc_feature_world" }
-lc_shell = { path = "crates/lc_shell" }
+mv_core = { path = "crates/mv_core" }
+mv_io = { path = "crates/mv_io" }
+mv_ui_api = { path = "crates/mv_ui_api" }
+mv_canvas = { path = "crates/mv_canvas" }
+mv_feature_level = { path = "crates/mv_feature_level" }
+mv_feature_tileset = { path = "crates/mv_feature_tileset" }
+mv_feature_layers = { path = "crates/mv_feature_layers" }
+mv_feature_enums = { path = "crates/mv_feature_enums" }
+mv_feature_entities = { path = "crates/mv_feature_entities" }
+mv_feature_world = { path = "crates/mv_feature_world" }
+mv_shell = { path = "crates/mv_shell" }

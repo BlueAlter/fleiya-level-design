@@ -1902,155 +1902,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 
 [[package]]
-name = "lc_app"
-version = "0.1.0"
-dependencies = [
- "eframe",
- "egui",
- "lc_shell",
- "tracing",
-]
-
-[[package]]
-name = "lc_canvas"
-version = "0.1.0"
-dependencies = [
- "egui",
- "egui-phosphor",
- "lc_core",
- "lc_ui_api",
-]
-
-[[package]]
-name = "lc_core"
-version = "0.1.0"
-dependencies = [
- "glam",
- "ron",
- "serde",
- "thiserror 2.0.21",
- "tracing",
-]
-
-[[package]]
-name = "lc_feature_entities"
-version = "0.1.0"
-dependencies = [
- "egui",
- "glam",
- "lc_canvas",
- "lc_core",
- "lc_ui_api",
-]
-
-[[package]]
-name = "lc_feature_enums"
-version = "0.1.0"
-dependencies = [
- "egui",
- "glam",
- "lc_canvas",
- "lc_core",
- "lc_ui_api",
-]
-
-[[package]]
-name = "lc_feature_layers"
-version = "0.1.0"
-dependencies = [
- "egui",
- "glam",
- "lc_canvas",
- "lc_core",
- "lc_ui_api",
-]
-
-[[package]]
-name = "lc_feature_level"
-version = "0.1.0"
-dependencies = [
- "egui",
- "glam",
- "lc_canvas",
- "lc_core",
- "lc_ui_api",
-]
-
-[[package]]
-name = "lc_feature_tileset"
-version = "0.1.0"
-dependencies = [
- "egui",
- "glam",
- "lc_canvas",
- "lc_core",
- "lc_ui_api",
-]
-
-[[package]]
-name = "lc_feature_world"
-version = "0.1.0"
-dependencies = [
- "egui",
- "glam",
- "lc_canvas",
- "lc_core",
- "lc_ui_api",
-]
-
-[[package]]
-name = "lc_io"
-version = "0.1.0"
-dependencies = [
- "glam",
- "lc_core",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "tracing",
-]
-
-[[package]]
-name = "lc_shell"
-version = "0.1.0"
-dependencies = [
- "egui",
- "egui_commonmark",
- "egui_dock",
- "egui_extras",
- "glam",
- "image",
- "lc_canvas",
- "lc_core",
- "lc_feature_entities",
- "lc_feature_enums",
- "lc_feature_layers",
- "lc_feature_level",
- "lc_feature_tileset",
- "lc_feature_world",
- "lc_io",
- "lc_ui_api",
- "rfd",
- "ron",
- "serde",
- "tracing",
- "tracing-subscriber",
-]
-
-[[package]]
-name = "lc_ui_api"
-version = "0.1.0"
-dependencies = [
- "egui",
- "glam",
- "lc_core",
- "ron",
- "serde",
- "thiserror 2.0.21",
- "tracing",
-]
-
-[[package]]
 name = "libc"
 version = "0.2.190"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2199,6 +2050,155 @@ checksum = "bb85c154ba489f01b25c0d36ae69a87e4a1c73a72631fc6c0eb6dde34a73e44b"
 dependencies = [
  "num-traits",
  "pxfm",
+]
+
+[[package]]
+name = "mv_app"
+version = "0.1.0"
+dependencies = [
+ "eframe",
+ "egui",
+ "mv_shell",
+ "tracing",
+]
+
+[[package]]
+name = "mv_canvas"
+version = "0.1.0"
+dependencies = [
+ "egui",
+ "egui-phosphor",
+ "mv_core",
+ "mv_ui_api",
+]
+
+[[package]]
+name = "mv_core"
+version = "0.1.0"
+dependencies = [
+ "glam",
+ "ron",
+ "serde",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
+name = "mv_feature_entities"
+version = "0.1.0"
+dependencies = [
+ "egui",
+ "glam",
+ "mv_canvas",
+ "mv_core",
+ "mv_ui_api",
+]
+
+[[package]]
+name = "mv_feature_enums"
+version = "0.1.0"
+dependencies = [
+ "egui",
+ "glam",
+ "mv_canvas",
+ "mv_core",
+ "mv_ui_api",
+]
+
+[[package]]
+name = "mv_feature_layers"
+version = "0.1.0"
+dependencies = [
+ "egui",
+ "glam",
+ "mv_canvas",
+ "mv_core",
+ "mv_ui_api",
+]
+
+[[package]]
+name = "mv_feature_level"
+version = "0.1.0"
+dependencies = [
+ "egui",
+ "glam",
+ "mv_canvas",
+ "mv_core",
+ "mv_ui_api",
+]
+
+[[package]]
+name = "mv_feature_tileset"
+version = "0.1.0"
+dependencies = [
+ "egui",
+ "glam",
+ "mv_canvas",
+ "mv_core",
+ "mv_ui_api",
+]
+
+[[package]]
+name = "mv_feature_world"
+version = "0.1.0"
+dependencies = [
+ "egui",
+ "glam",
+ "mv_canvas",
+ "mv_core",
+ "mv_ui_api",
+]
+
+[[package]]
+name = "mv_io"
+version = "0.1.0"
+dependencies = [
+ "glam",
+ "mv_core",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
+name = "mv_shell"
+version = "0.1.0"
+dependencies = [
+ "egui",
+ "egui_commonmark",
+ "egui_dock",
+ "egui_extras",
+ "glam",
+ "image",
+ "mv_canvas",
+ "mv_core",
+ "mv_feature_entities",
+ "mv_feature_enums",
+ "mv_feature_layers",
+ "mv_feature_level",
+ "mv_feature_tileset",
+ "mv_feature_world",
+ "mv_io",
+ "mv_ui_api",
+ "rfd",
+ "ron",
+ "serde",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "mv_ui_api"
+version = "0.1.0"
+dependencies = [
+ "egui",
+ "glam",
+ "mv_core",
+ "ron",
+ "serde",
+ "thiserror 2.0.21",
+ "tracing",
 ]
 
 [[package]]

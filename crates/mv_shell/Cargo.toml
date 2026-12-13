@@ -1,0 +1,35 @@
+[package]
+name = "mv_shell"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+mv_core = { workspace = true }
+mv_io = { workspace = true }
+mv_ui_api = { workspace = true }
+mv_canvas = { workspace = true }
+mv_feature_level = { workspace = true }
+mv_feature_tileset = { workspace = true }
+mv_feature_layers = { workspace = true }
+mv_feature_enums = { workspace = true }
+mv_feature_entities = { workspace = true }
+mv_feature_world = { workspace = true }
+egui = { workspace = true }
+egui_extras = { workspace = true }
+egui_dock = { workspace = true }
+egui_commonmark = { workspace = true }
+glam = { workspace = true }
+serde = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+image = { workspace = true }
+rfd = "0.16.1"
+
+[dev-dependencies]
+ron = "0.12"
+
