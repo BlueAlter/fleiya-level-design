@@ -226,9 +226,11 @@ pub fn render_level_canvas(
         }
     }
 
-    // 5. Tool Input Dispatch
-    if !is_panning && response.hovered() {
-        let pointer_pos = response.hover_pos();
+    // 5. Tool Input Dispatch & Overlay
+    if !is_panning && (response.hovered() || response.dragged_by(PointerButton::Primary)) {
+        let pointer_pos = response
+            .hover_pos()
+            .or_else(|| ui.input(|i| i.pointer.latest_pos()));
         let world_pos = pointer_pos.map(|p| state.viewport.screen_to_world(p));
         let grid_pos = pointer_pos.map(|p| {
             state
@@ -372,70 +374,6 @@ pub fn render_level_canvas(
                         selection_rect(&painter, hover_rect, &t);
                     }
                 }
-            } else if layer_def.kind == mv_core::layer::LayerKind::Entities
-                && gpos.x >= 0
-                && gpos.y >= 0
-                && !matches!(
-                    cx.active_tool_name(),
-                    "Erase" | "Select" | "Eyedropper" | "Picker"
-                )
-            {
-                if let Some(entity_def_id) = cx.active_entity_def() {
-                    if let Some(entity_def) = cx.project().defs.entity(entity_def_id) {
-                        let tl = state
-                            .viewport
-                            .grid_to_screen(gpos, level.world_pos, active_grid_size)
-                            .min;
-                        let size_px = egui::vec2(
-                            entity_def.size_px.x.max(1) as f32 * state.viewport.zoom,
-                            entity_def.size_px.y.max(1) as f32 * state.viewport.zoom,
-                        );
-                        let preview_rect =
-                            Rect::from_min_size(tl, size_px).intersect(clipped_level_rect);
-                        if preview_rect.is_positive() {
-                            let c = entity_def.color;
-                            painter.rect_filled(
-                                preview_rect,
-                                2.0,
-                                egui::Color32::from_rgba_unmultiplied(c[0], c[1], c[2], 100),
-                            );
-                            if let (Some(ts_id), Some(tile_rect)) =
-                                (entity_def.tileset_id, entity_def.tile_rect)
-                            {
-                                if let Some(ts_def) = cx.project().defs.tileset(ts_id) {
-                                    if let Ok(tex) =
-                                        cx.assets().load_texture(ui.ctx(), &ts_def.path)
-                                    {
-                                        let tex_w = tex.size()[0].max(1) as f32;
-                                        let tex_h = tex.size()[1].max(1) as f32;
-                                        let uv = Rect::from_min_max(
-                                            egui::pos2(
-                                                tile_rect.x as f32 / tex_w,
-                                                tile_rect.y as f32 / tex_h,
-                                            ),
-                                            egui::pos2(
-                                                (tile_rect.x + tile_rect.w) as f32 / tex_w,
-                                                (tile_rect.y + tile_rect.h) as f32 / tex_h,
-                                            ),
-                                        );
-                                        painter.image(
-                                            tex.id(),
-                                            preview_rect,
-                                            uv,
-                                            egui::Color32::from_white_alpha(180),
-                                        );
-                                    }
-                                }
-                            }
-                            painter.rect_stroke(
-                                preview_rect,
-                                2.0,
-                                egui::Stroke::new(1.5, egui::Color32::from_rgb(c[0], c[1], c[2])),
-                                StrokeKind::Inside,
-                            );
-                        }
-                    }
-                }
             }
         }
 
@@ -449,8 +387,10 @@ pub fn render_level_canvas(
                 response: &response,
                 active_layer_id: cx.active_layer(),
                 active_level_id: level.id,
+                grid_snap: state.grid_snap,
             };
 
+            tool.render_overlay(&painter, &cv, cx, clipped_level_rect);
             tool.on_input(&mut cv, cx);
         }
     }

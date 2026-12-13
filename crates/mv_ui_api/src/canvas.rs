@@ -26,6 +26,8 @@ pub struct CanvasCtx<'a> {
     pub active_layer_id: Option<LayerDefId>,
     /// ID of the level being edited.
     pub active_level_id: LevelId,
+    /// Whether grid snapping is enabled on the level canvas.
+    pub grid_snap: bool,
 }
 
 /// An interactive tool operating on the level canvas (e.g., paint, erase, move, select).
@@ -35,6 +37,17 @@ pub trait CanvasTool: Send {
 
     /// Dispatches pointer and keyboard input events to the tool.
     fn on_input(&mut self, cv: &mut CanvasCtx, cx: &mut EditorCtx);
+
+    /// Renders tool-owned canvas overlays such as hover ghost previews,
+    /// resize size badges, or active drag guides.
+    fn render_overlay(
+        &self,
+        _painter: &egui::Painter,
+        _cv: &CanvasCtx,
+        _cx: &EditorCtx,
+        _clipped_level_rect: egui::Rect,
+    ) {
+    }
 }
 
 /// Context provided to a `LayerHandler` to render layer graphics on canvas.

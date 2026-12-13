@@ -103,6 +103,11 @@ impl InspectorSection for EntityInspectorSection {
             let allow_oob = defs.first().is_some_and(|d| d.allow_out_of_bounds);
             let rx = defs.first().is_some_and(|d| d.resizable_x);
             let ry = defs.first().is_some_and(|d| d.resizable_y);
+            let keep_aspect = defs.first().is_some_and(|d| d.keep_aspect_ratio);
+            let pivot = defs
+                .first()
+                .map(|d| d.pivot)
+                .unwrap_or(glam::Vec2::splat(0.5));
             render_transform(
                 ui,
                 LevelTransform {
@@ -112,6 +117,8 @@ impl InspectorSection for EntityInspectorSection {
                     allow_out_of_bounds: allow_oob,
                     resizable_x: rx,
                     resizable_y: ry,
+                    keep_aspect_ratio: keep_aspect,
+                    pivot,
                 },
                 &mut self.strokes,
                 &mut commands,
@@ -270,6 +277,8 @@ struct LevelTransform<'a> {
     allow_out_of_bounds: bool,
     resizable_x: bool,
     resizable_y: bool,
+    keep_aspect_ratio: bool,
+    pivot: glam::Vec2,
 }
 
 fn render_header(ui: &mut Ui, entities: &[EntityInstance], defs: &[EntityDef], level_id: LevelId) {
@@ -360,8 +369,24 @@ fn render_transform(
                 || h.dragged();
             if let Some(stroke) = strokes.id("size".to_string(), held, changed) {
                 if changed {
-                    let max_w = transform.level_size.x.max(1) as i32;
-                    let max_h = transform.level_size.y.max(1) as i32;
+                    let max_w = if transform.allow_out_of_bounds {
+                        4096
+                    } else {
+                        transform.level_size.x.max(1) as i32
+                    };
+                    let max_h = if transform.allow_out_of_bounds {
+                        4096
+                    } else {
+                        transform.level_size.y.max(1) as i32
+                    };
+                    if transform.keep_aspect_ratio && entity.size_px.x > 0 && entity.size_px.y > 0 {
+                        let ratio = entity.size_px.x as f32 / entity.size_px.y as f32;
+                        if w.changed() {
+                            size.y = ((size.x.max(1) as f32 / ratio).round() as i32).max(1);
+                        } else if h.changed() {
+                            size.x = ((size.y.max(1) as f32 * ratio).round() as i32).max(1);
+                        }
+                    }
                     let clamped = IVec2::new(size.x.clamp(1, max_w), size.y.clamp(1, max_h));
                     commands.push(Box::new(SetEntitySizesCommand::with_stroke(
                         transform.level_id,
@@ -375,6 +400,17 @@ fn render_transform(
             }
         });
     }
+
+    ui.horizontal(|ui| {
+        ui.label(RichText::new("PIVOT").color(t.faint));
+        ui.label(
+            RichText::new(format!(
+                "{:.2}, {:.2}",
+                transform.pivot.x, transform.pivot.y
+            ))
+            .color(t.muted),
+        );
+    });
 }
 
 fn effective_value(entity: &EntityInstance, field: &FieldDef, enum_defs: &[EnumDef]) -> FieldValue {

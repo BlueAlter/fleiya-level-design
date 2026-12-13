@@ -132,6 +132,76 @@ pub enum ResizeHandle {
     West,
 }
 
+/// Computes top-left `pos_px` from a level-local pointer `local` using `pivot`.
+///
+/// When `grid_snap` is `true`, the entity's pivot is anchored to the cursor cell's
+/// corresponding pivot `(cell + pivot) * grid` (so a `size == grid` entity lands cleanly
+/// inside `cell`, while larger/smaller entities align by their pivot). When `grid_snap`
+/// is `false`, the cursor sits directly on the pivot (`local - size * pivot`).
+pub fn position_from_pointer_with_pivot(
+    local: IVec2,
+    size: UVec2,
+    pivot: glam::Vec2,
+    grid: IVec2,
+    grid_snap: bool,
+) -> IVec2 {
+    let px = pivot.x.clamp(0.0, 1.0);
+    let py = pivot.y.clamp(0.0, 1.0);
+    if !grid_snap {
+        return IVec2::new(
+            (local.x as f32 - size.x as f32 * px).round() as i32,
+            (local.y as f32 - size.y as f32 * py).round() as i32,
+        );
+    }
+    let grid = grid.max(IVec2::ONE);
+    let cell_x = (local.x as f32 / grid.x as f32).floor();
+    let cell_y = (local.y as f32 / grid.y as f32).floor();
+    let anchor_x = (cell_x + px) * grid.x as f32;
+    let anchor_y = (cell_y + py) * grid.y as f32;
+    IVec2::new(
+        (anchor_x - size.x as f32 * px).round() as i32,
+        (anchor_y - size.y as f32 * py).round() as i32,
+    )
+}
+
+/// Snaps a moved entity's position using its `pivot` when `grid_snap` is enabled.
+pub fn snap_move_with_pivot(
+    candidate_pos: IVec2,
+    size: UVec2,
+    pivot: glam::Vec2,
+    grid: IVec2,
+    grid_snap: bool,
+) -> IVec2 {
+    if !grid_snap {
+        return candidate_pos;
+    }
+    let px = pivot.x.clamp(0.0, 1.0);
+    let py = pivot.y.clamp(0.0, 1.0);
+    let pivot_local = IVec2::new(
+        (candidate_pos.x as f32 + size.x as f32 * px).round() as i32,
+        (candidate_pos.y as f32 + size.y as f32 * py).round() as i32,
+    );
+    let grid = grid.max(IVec2::ONE);
+    let cell_x = ((pivot_local.x as f32 - px * grid.x as f32) / grid.x as f32).round();
+    let cell_y = ((pivot_local.y as f32 - py * grid.y as f32) / grid.y as f32).round();
+    let anchor_x = (cell_x + px) * grid.x as f32;
+    let anchor_y = (cell_y + py) * grid.y as f32;
+    IVec2::new(
+        (anchor_x - size.x as f32 * px).round() as i32,
+        (anchor_y - size.y as f32 * py).round() as i32,
+    )
+}
+
+/// Returns the appropriate egui cursor icon for hovering a [`ResizeHandle`].
+pub fn resize_cursor_icon(handle: ResizeHandle) -> egui::CursorIcon {
+    match handle {
+        ResizeHandle::NorthWest | ResizeHandle::SouthEast => egui::CursorIcon::ResizeNwSe,
+        ResizeHandle::NorthEast | ResizeHandle::SouthWest => egui::CursorIcon::ResizeNeSw,
+        ResizeHandle::East | ResizeHandle::West => egui::CursorIcon::ResizeHorizontal,
+        ResizeHandle::North | ResizeHandle::South => egui::CursorIcon::ResizeVertical,
+    }
+}
+
 /// Returns the active resize handle under `point` (in level-local px) if any,
 /// filtered by `resizable_x` and `resizable_y`.
 pub fn hit_resize_handle(
@@ -145,7 +215,7 @@ pub fn hit_resize_handle(
     if !resizable_x && !resizable_y {
         return None;
     }
-    let threshold = ((8.0 / zoom.max(0.1)).round() as i32).clamp(3, 16);
+    let threshold = ((10.0 / zoom.max(0.1)).round() as i32).clamp(4, 20);
     let min = pos;
     let max = pos + size.as_ivec2();
     let mid = IVec2::new((min.x + max.x) / 2, (min.y + max.y) / 2);

@@ -86,6 +86,7 @@ impl Command for AddEntityDefCommand {
 pub struct UpdateEntityDefCommand {
     def: EntityDef,
     old_def: Option<EntityDef>,
+    old_instance_sizes: Vec<(mv_core::id::EntityId, glam::UVec2)>,
     stroke_id: Option<u64>,
 }
 
@@ -95,6 +96,7 @@ impl UpdateEntityDefCommand {
         Self {
             def,
             old_def: None,
+            old_instance_sizes: Vec::new(),
             stroke_id: None,
         }
     }
@@ -104,6 +106,7 @@ impl UpdateEntityDefCommand {
         Self {
             def,
             old_def: None,
+            old_instance_sizes: Vec::new(),
             stroke_id: Some(stroke_id),
         }
     }
@@ -119,12 +122,56 @@ impl Command for UpdateEntityDefCommand {
             self.old_def = Some(existing.clone());
         }
         *existing = self.def.clone();
+
+        if !self.def.resizable_x || !self.def.resizable_y {
+            let record_old = self.old_instance_sizes.is_empty();
+            for world in &mut p.worlds {
+                for level in &mut world.levels {
+                    for layer in &mut level.layers {
+                        if let mv_core::layer::LayerData::Entities(entities) = &mut layer.data {
+                            for inst in entities.iter_mut() {
+                                if inst.def_id == self.def.id {
+                                    if record_old {
+                                        self.old_instance_sizes.push((inst.id, inst.size_px));
+                                    }
+                                    if !self.def.resizable_x {
+                                        inst.size_px.x = self.def.size_px.x;
+                                    }
+                                    if !self.def.resizable_y {
+                                        inst.size_px.y = self.def.size_px.y;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         Ok(())
     }
 
     fn revert(&mut self, p: &mut Project) {
         if let (Some(old), Some(current)) = (&self.old_def, p.defs.entity_mut(self.def.id)) {
             *current = old.clone();
+        }
+        if !self.old_instance_sizes.is_empty() {
+            for world in &mut p.worlds {
+                for level in &mut world.levels {
+                    for layer in &mut level.layers {
+                        if let mv_core::layer::LayerData::Entities(entities) = &mut layer.data {
+                            for inst in entities.iter_mut() {
+                                if let Some((_, old_sz)) = self
+                                    .old_instance_sizes
+                                    .iter()
+                                    .find(|(id, _)| *id == inst.id)
+                                {
+                                    inst.size_px = *old_sz;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 

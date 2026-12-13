@@ -148,6 +148,11 @@ impl PlaceEntityWithLimitsCommand {
     pub fn entity(&self) -> &EntityInstance {
         &self.entity
     }
+
+    /// Returns the ID of the moved existing entity if `MoveLastOne` was triggered.
+    pub fn moved_entity_id(&self) -> Option<EntityId> {
+        self.moved_last.as_ref().map(|m| m.entity_id)
+    }
 }
 
 impl Command for PlaceEntityWithLimitsCommand {

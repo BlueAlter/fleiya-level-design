@@ -18,12 +18,13 @@ use mv_ui_api::selection::Selection;
 use crate::field_defs::default_field_values;
 use crate::geometry::{
     clamp_position_for_def, entity_layer_of, hit_resize_handle, pick_entity_at_with_defs,
-    ResizeHandle,
+    position_from_pointer_with_pivot, resize_cursor_icon, snap_move_with_pivot, ResizeHandle,
 };
+use crate::handler::render_entity_visual;
 use crate::helpers::next_entity_id;
 use crate::instance_commands::{
-    AddEntityInstancesCommand, RemoveEntityInstancesCommand, SetEntityPositionsCommand,
-    SetEntitySizesCommand,
+    AddEntityInstancesCommand, RemoveEntityInstancesCommand, SetEntityBoundsCommand,
+    SetEntityPositionsCommand,
 };
 use crate::limits::{can_place_with_limits, PlaceEntityWithLimitsCommand};
 use crate::stroke::next_stroke_id;
@@ -62,6 +63,7 @@ struct DragState {
 #[derive(Debug, Default)]
 pub struct EntityCanvasTool {
     drag: Option<DragState>,
+    just_finished_drag: bool,
 }
 
 impl EntityCanvasTool {
@@ -189,12 +191,10 @@ impl EntityCanvasTool {
                 return;
             }
         }
-        let position = clamp_position_for_def(
-            snap_to_grid(local, grid),
-            def.size_px,
-            level.size_px,
-            def.allow_out_of_bounds,
-        );
+        let snap = cv.grid_snap && !cv.modifiers.alt;
+        let raw_pos = position_from_pointer_with_pivot(local, def.size_px, def.pivot, grid, snap);
+        let position =
+            clamp_position_for_def(raw_pos, def.size_px, level.size_px, def.allow_out_of_bounds);
         let entity = EntityInstance {
             id: next_entity_id(cx.project()),
             def_id,
@@ -204,13 +204,31 @@ impl EntityCanvasTool {
         };
         let new_id = entity.id;
         let def_name = def.name.clone();
-        cx.exec(PlaceEntityWithLimitsCommand::new(
-            level_id,
-            layer_def_id,
-            entity,
-        ));
+        let cmd = PlaceEntityWithLimitsCommand::new(level_id, layer_def_id, entity);
+        let target_id = if def.max_count > 0
+            && def.limit_behavior == mv_core::defs::EntityLimitBehavior::MoveLastOne
+        {
+            world_id
+                .map(|wid| {
+                    crate::limits::instances_in_limit_scope(
+                        cx.project(),
+                        def_id,
+                        def.limit_scope,
+                        wid,
+                        level_id,
+                        layer_def_id,
+                    )
+                })
+                .filter(|scoped| scoped.len() >= def.max_count as usize)
+                .and_then(|scoped| scoped.last().map(|s| s.entity_id))
+                .unwrap_or(new_id)
+        } else {
+            new_id
+        };
+        let _ = cmd.moved_entity_id();
+        cx.exec(cmd);
         cx.emit(EditorEvent::SelectionChanged(Selection::Entities(vec![
-            new_id,
+            target_id,
         ])));
         cx.status(format!("Placed entity '{def_name}'"));
     }
@@ -276,12 +294,20 @@ impl EntityCanvasTool {
         cx.status("Deleted entity");
     }
 
-    fn begin_drag(&mut self, cv: &mut CanvasCtx, cx: &mut EditorCtx) {
+    fn begin_drag(&mut self, cv: &mut CanvasCtx, cx: &mut EditorCtx, allow_body_move: bool) {
         let level_id = cv.active_level_id;
         let Some(level) = cx.project().level(level_id).cloned() else {
             return;
         };
-        let Some(local) = local_pos(cv, &level) else {
+        let press_screen = cv
+            .response
+            .ctx
+            .input(|i| i.pointer.press_origin())
+            .or(cv.pointer_pos);
+        let Some(local) = press_screen
+            .map(|p| cv.viewport.screen_to_world(p) - level.world_pos)
+            .or_else(|| local_pos(cv, &level))
+        else {
             return;
         };
 
@@ -318,6 +344,10 @@ impl EntityCanvasTool {
                     }
                 }
             }
+        }
+
+        if !allow_body_move {
+            return;
         }
 
         let Some(hit) = pick_entity_at_with_defs(cx.project(), &level, local, cv.viewport.zoom)
@@ -379,24 +409,23 @@ impl EntityCanvasTool {
 
         match &drag.kind {
             DragKind::Move { starts, grid } => {
+                let snap = cv.grid_snap && !cv.modifiers.alt;
                 let positions: Vec<(EntityId, IVec2)> = starts
                     .iter()
                     .map(|(id, start)| {
-                        let (size, allow_oob) = level
+                        let (size, pivot, allow_oob) = level
                             .entity(*id)
                             .map(|e| {
-                                let oob = cx
-                                    .project()
-                                    .defs
-                                    .entity(e.def_id)
-                                    .is_some_and(|d| d.allow_out_of_bounds);
-                                (e.size_px, oob)
+                                let def = cx.project().defs.entity(e.def_id);
+                                let oob = def.is_some_and(|d| d.allow_out_of_bounds);
+                                let piv = def.map_or(glam::Vec2::splat(0.5), |d| d.pivot);
+                                (e.size_px, piv, oob)
                             })
-                            .unwrap_or((UVec2::splat(1), false));
+                            .unwrap_or((UVec2::splat(1), glam::Vec2::splat(0.5), false));
                         (
                             *id,
                             clamp_position_for_def(
-                                snap_to_grid(*start + delta, *grid),
+                                snap_move_with_pivot(*start + delta, size, pivot, *grid, snap),
                                 size,
                                 level.size_px,
                                 allow_oob,
@@ -419,26 +448,21 @@ impl EntityCanvasTool {
                 allow_out_of_bounds,
                 grid,
             } => {
+                let snap = cv.grid_snap && !cv.modifiers.alt;
                 let (new_pos, new_size) = compute_resized_rect(
                     *start_pos,
                     *start_size,
                     *handle,
                     delta,
                     *grid,
+                    snap,
                     *keep_aspect && !cv.modifiers.shift,
                     *allow_out_of_bounds,
                     level.size_px,
                 );
-                if new_pos != *start_pos {
-                    cx.exec(SetEntityPositionsCommand::with_stroke(
-                        level_id,
-                        vec![(*id, new_pos)],
-                        drag.stroke_id,
-                    ));
-                }
-                cx.exec(SetEntitySizesCommand::with_stroke(
+                cx.exec(SetEntityBoundsCommand::with_stroke(
                     level_id,
-                    vec![(*id, new_size)],
+                    vec![(*id, new_pos, new_size)],
                     drag.stroke_id,
                 ));
             }
@@ -469,8 +493,42 @@ impl CanvasTool for EntityCanvasTool {
         let place_mode = tool_name == "Paint" || tool_name.starts_with("Place");
         let erase_mode = tool_name == "Erase";
 
-        if cv.response.drag_started_by(PointerButton::Primary) && !place_mode && !erase_mode {
-            self.begin_drag(cv, cx);
+        // Hover cursor feedback for resize handles / selected entity
+        if self.drag.is_none() && !erase_mode {
+            if let Some(level) = cx.project().level(cv.active_level_id) {
+                if let Some(local) = local_pos(cv, level) {
+                    let cur_selected = selected_in_level(cx.selection(), level);
+                    if cur_selected.len() == 1 {
+                        if let Some(entity) = level.entity(cur_selected[0]) {
+                            if let Some(def) = cx.project().defs.entity(entity.def_id) {
+                                if let Some(handle) = hit_resize_handle(
+                                    entity.pos_px,
+                                    entity.size_px,
+                                    local,
+                                    cv.viewport.zoom,
+                                    def.resizable_x,
+                                    def.resizable_y,
+                                ) {
+                                    cv.response.ctx.set_cursor_icon(resize_cursor_icon(handle));
+                                } else if !place_mode
+                                    && pick_entity_at_with_defs(
+                                        cx.project(),
+                                        level,
+                                        local,
+                                        cv.viewport.zoom,
+                                    ) == Some(entity.id)
+                                {
+                                    cv.response.ctx.set_cursor_icon(egui::CursorIcon::Grab);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if cv.response.drag_started_by(PointerButton::Primary) && !erase_mode {
+            self.begin_drag(cv, cx, !place_mode);
         }
 
         if cv.response.dragged_by(PointerButton::Primary) && self.drag.is_some() {
@@ -478,10 +536,17 @@ impl CanvasTool for EntityCanvasTool {
         }
 
         if cv.response.drag_stopped_by(PointerButton::Primary) {
+            if self.drag.is_some() {
+                self.just_finished_drag = true;
+            }
             self.drag = None;
         }
 
         if cv.response.clicked_by(PointerButton::Primary) {
+            if self.just_finished_drag {
+                self.just_finished_drag = false;
+                return;
+            }
             if place_mode {
                 self.place_at(cv, cx);
             } else if erase_mode {
@@ -490,6 +555,113 @@ impl CanvasTool for EntityCanvasTool {
                 let additive = cv.modifiers.shift;
                 self.select_at(cv, cx, additive);
             }
+        } else {
+            self.just_finished_drag = false;
         }
+    }
+
+    fn render_overlay(
+        &self,
+        painter: &egui::Painter,
+        cv: &CanvasCtx,
+        cx: &EditorCtx,
+        _clipped_level_rect: egui::Rect,
+    ) {
+        let Some(level) = cx.project().level(cv.active_level_id) else {
+            return;
+        };
+        let t = mv_canvas::theme::Tokens::get(painter.ctx());
+
+        // Show live dimensions badge while dragging a resize handle
+        if let Some(DragState {
+            kind: DragKind::Resize { id, .. },
+            ..
+        }) = &self.drag
+        {
+            if let Some(entity) = level.entity(*id) {
+                let min_world = level.world_pos + entity.pos_px;
+                let max_world = min_world + entity.size_px.as_ivec2();
+                let rect = egui::Rect::from_two_pos(
+                    cv.viewport.world_to_screen(min_world),
+                    cv.viewport.world_to_screen(max_world),
+                );
+                let label = format!("{} x {} px", entity.size_px.x, entity.size_px.y);
+                painter.text(
+                    rect.center_bottom() + egui::vec2(0.0, 6.0),
+                    egui::Align2::CENTER_TOP,
+                    label,
+                    egui::FontId::monospace(11.0),
+                    t.accent_ink,
+                );
+            }
+            return;
+        }
+
+        if self.drag.is_some() {
+            return;
+        }
+
+        let tool_name = cx.active_tool_name();
+        let place_mode = tool_name == "Paint" || tool_name.starts_with("Place");
+        if !place_mode {
+            return;
+        }
+        let Some(local) = local_pos(cv, level) else {
+            return;
+        };
+        let Some(layer_def_id) = active_entities_layer(cx, cv, level) else {
+            return;
+        };
+        let Some(def_id) = placement_def_id(cx, tool_name) else {
+            return;
+        };
+        let Some(def) = cx.project().defs.entity(def_id) else {
+            return;
+        };
+
+        let grid = grid_size(cx.project(), level, layer_def_id);
+        let snap = cv.grid_snap && !cv.modifiers.alt;
+        let raw_pos = position_from_pointer_with_pivot(local, def.size_px, def.pivot, grid, snap);
+        let pos =
+            clamp_position_for_def(raw_pos, def.size_px, level.size_px, def.allow_out_of_bounds);
+
+        let world_min = level.world_pos + pos;
+        let world_max = world_min + def.size_px.as_ivec2();
+        let screen_rect = egui::Rect::from_two_pos(
+            cv.viewport.world_to_screen(world_min),
+            cv.viewport.world_to_screen(world_max),
+        );
+
+        let can_place = cx
+            .project()
+            .level_and_world(cv.active_level_id)
+            .is_none_or(|(w, _)| {
+                can_place_with_limits(cx.project(), def_id, w.id, cv.active_level_id, layer_def_id)
+            });
+
+        let preview_fields = crate::field_defs::default_field_values(def, &cx.project().defs.enums);
+        let rgba = def.smart_color(&preview_fields, &cx.project().defs.enums);
+        let base_color = egui::Color32::from_rgba_unmultiplied(rgba[0], rgba[1], rgba[2], rgba[3]);
+        let border_override = if !can_place {
+            Some(t.bad)
+        } else {
+            Some(t.accent_ink.gamma_multiply(0.85))
+        };
+
+        render_entity_visual(
+            painter,
+            &t,
+            cx.project(),
+            cx.assets(),
+            Some(def),
+            &preview_fields,
+            screen_rect,
+            base_color,
+            cv.viewport.zoom,
+            0.6,
+            true,
+            false,
+            border_override,
+        );
     }
 }

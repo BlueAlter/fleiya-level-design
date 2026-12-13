@@ -43,11 +43,8 @@ pub fn paint_canvas_layers(
     );
 
     // 3. Page background (matches level canvas interior surface)
-    let page_surface = mv_canvas::theme::mix(
-        t.sunken,
-        t.ink_strong,
-        if t.dark { 0.055 } else { 0.035 },
-    );
+    let page_surface =
+        mv_canvas::theme::mix(t.sunken, t.ink_strong, if t.dark { 0.055 } else { 0.035 });
     painter.rect_filled(screen_page_rect, CornerRadius::ZERO, page_surface);
     let _ = page_bg;
 

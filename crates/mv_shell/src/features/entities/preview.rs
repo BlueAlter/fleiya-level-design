@@ -13,10 +13,9 @@ use mv_core::fields::{EditorDisplayMode, FieldValue, FieldValues};
 use mv_feature_entities::{effective_preview_values, paint_diamond_marker, paint_link_line};
 use mv_ui_api::AssetService;
 
-use super::preview_badges::{
-    paint_ellipse, paint_entity_tile, paint_preview_field_badges, resolve_tile_ref_rect,
-};
+use super::preview_badges::{paint_ellipse, paint_preview_field_badges, resolve_tile_ref_rect};
 use crate::features::editor::shell_app::ShellApp;
+use mv_feature_entities::paint_entity_tile;
 
 /// Resolves the effective [`TilesetRect`] for an [`EntityDef`] (preferring `tile_rect`,
 /// falling back to legacy single-tile `tile`).
@@ -208,6 +207,7 @@ pub fn render_entity_live_preview(
                     def.nine_slice_borders,
                     def.tile_opacity.clamp(0.0, 1.0),
                     scale,
+                    def.pivot,
                 );
             }
         }

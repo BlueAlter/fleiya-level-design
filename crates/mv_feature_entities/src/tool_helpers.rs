@@ -134,18 +134,24 @@ pub(crate) fn handle_pick_click(
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn compute_resized_rect(
+pub fn compute_resized_rect(
     start_pos: IVec2,
     start_size: UVec2,
     handle: ResizeHandle,
     delta: IVec2,
     grid: IVec2,
+    grid_snap: bool,
     keep_aspect: bool,
     allow_oob: bool,
     level_size: UVec2,
 ) -> (IVec2, UVec2) {
-    let min_x = grid.x.max(1);
-    let min_y = grid.y.max(1);
+    let eff_grid = if grid_snap {
+        grid.max(IVec2::ONE)
+    } else {
+        IVec2::ONE
+    };
+    let min_x = eff_grid.x;
+    let min_y = eff_grid.y;
     let mut left = start_pos.x;
     let mut top = start_pos.y;
     let mut right = start_pos.x + start_size.x as i32;
@@ -153,34 +159,102 @@ pub(crate) fn compute_resized_rect(
 
     match handle {
         ResizeHandle::East | ResizeHandle::NorthEast | ResizeHandle::SouthEast => {
-            right = start_pos.x + snap_size(IVec2::new(start_size.x as i32 + delta.x, 1), grid).x;
+            let raw_w = start_size.x as i32 + delta.x;
+            let snapped_w = if grid_snap {
+                snap_size(IVec2::new(raw_w, 1), eff_grid).x
+            } else {
+                raw_w.max(min_x)
+            };
+            right = left + snapped_w;
+            if !allow_oob {
+                right = right.min(level_size.x as i32).max(left + min_x);
+            }
         }
         ResizeHandle::West | ResizeHandle::NorthWest | ResizeHandle::SouthWest => {
             let max_left = right - min_x;
-            left = snap_to_grid(IVec2::new(start_pos.x + delta.x, 0), grid)
-                .x
-                .min(max_left);
+            let raw_left = start_pos.x + delta.x;
+            left = if grid_snap {
+                snap_to_grid(IVec2::new(raw_left, 0), eff_grid).x
+            } else {
+                raw_left
+            }
+            .min(max_left);
+            if !allow_oob {
+                left = left.max(0).min(max_left);
+            }
         }
         _ => {}
     }
     match handle {
         ResizeHandle::South | ResizeHandle::SouthEast | ResizeHandle::SouthWest => {
-            bottom = start_pos.y + snap_size(IVec2::new(1, start_size.y as i32 + delta.y), grid).y;
+            let raw_h = start_size.y as i32 + delta.y;
+            let snapped_h = if grid_snap {
+                snap_size(IVec2::new(1, raw_h), eff_grid).y
+            } else {
+                raw_h.max(min_y)
+            };
+            bottom = top + snapped_h;
+            if !allow_oob {
+                bottom = bottom.min(level_size.y as i32).max(top + min_y);
+            }
         }
         ResizeHandle::North | ResizeHandle::NorthEast | ResizeHandle::NorthWest => {
             let max_top = bottom - min_y;
-            top = snap_to_grid(IVec2::new(0, start_pos.y + delta.y), grid)
-                .y
-                .min(max_top);
+            let raw_top = start_pos.y + delta.y;
+            top = if grid_snap {
+                snap_to_grid(IVec2::new(0, raw_top), eff_grid).y
+            } else {
+                raw_top
+            }
+            .min(max_top);
+            if !allow_oob {
+                top = top.max(0).min(max_top);
+            }
         }
         _ => {}
     }
 
-    let w = (right - left).max(min_x) as u32;
+    let mut w = (right - left).max(min_x) as u32;
     let mut h = (bottom - top).max(min_y) as u32;
-    if keep_aspect && start_size.y > 0 {
+    if keep_aspect && start_size.y > 0 && start_size.x > 0 {
         let ratio = start_size.x as f32 / start_size.y as f32;
-        h = ((w as f32 / ratio).round() as u32).max(min_y as u32);
+        match handle {
+            ResizeHandle::North | ResizeHandle::South => {
+                w = ((h as f32 * ratio).round() as u32).max(min_x as u32);
+                if !allow_oob {
+                    let max_w = (level_size.x as i32 - left).max(min_x) as u32;
+                    w = w.min(max_w);
+                    h = ((w as f32 / ratio).round() as u32).max(min_y as u32);
+                }
+                if handle == ResizeHandle::North {
+                    top = bottom - h as i32;
+                }
+            }
+            _ => {
+                h = ((w as f32 / ratio).round() as u32).max(min_y as u32);
+                if !allow_oob {
+                    let max_h =
+                        if matches!(handle, ResizeHandle::NorthEast | ResizeHandle::NorthWest) {
+                            bottom.max(min_y) as u32
+                        } else {
+                            (level_size.y as i32 - top).max(min_y) as u32
+                        };
+                    if h > max_h {
+                        h = max_h;
+                        w = ((h as f32 * ratio).round() as u32).max(min_x as u32);
+                    }
+                }
+                if matches!(handle, ResizeHandle::NorthEast | ResizeHandle::NorthWest) {
+                    top = bottom - h as i32;
+                }
+                if matches!(
+                    handle,
+                    ResizeHandle::West | ResizeHandle::NorthWest | ResizeHandle::SouthWest
+                ) {
+                    left = right - w as i32;
+                }
+            }
+        }
     }
     let pos = clamp_position_for_def(
         IVec2::new(left, top),
@@ -213,8 +287,9 @@ pub fn active_entities_layer(cx: &EditorCtx, cv: &CanvasCtx, level: &Level) -> O
 
 /// Entity definition used for placement.
 ///
-/// `Place #<uid>` (emitted by the Entities panel) wins, then the definition of
-/// the selected instance, then the project's first entity definition.
+/// `Place #<uid>` (emitted by the Entities panel) wins, then `cx.active_entity_def()`,
+/// then the definition of the selected instance, then the first project entity
+/// definition allowed by the active layer's tag filters.
 pub fn placement_def_id(cx: &EditorCtx, tool_name: &str) -> Option<EntityDefId> {
     if let Some(raw) = tool_name.strip_prefix("Place #") {
         if let Ok(uid) = raw.trim().parse::<u64>() {
@@ -224,6 +299,11 @@ pub fn placement_def_id(cx: &EditorCtx, tool_name: &str) -> Option<EntityDefId> 
             }
         }
     }
+    if let Some(id) = cx.active_entity_def() {
+        if cx.project().defs.entity(id).is_some() {
+            return Some(id);
+        }
+    }
     if let Some(level) = cx.active_level().and_then(|id| cx.project().level(id)) {
         for entity_id in cx.selection().entities().unwrap_or_default() {
             if let Some(entity) = level.entity(*entity_id) {
@@ -231,9 +311,20 @@ pub fn placement_def_id(cx: &EditorCtx, tool_name: &str) -> Option<EntityDefId> 
             }
         }
     }
+    let active_layer_def = cx.active_layer().and_then(|id| cx.project().defs.layer(id));
     cx.project()
         .defs
         .entities
-        .first()
+        .iter()
+        .find(|def: &&EntityDef| {
+            let Some(layer) = active_layer_def else {
+                return true;
+            };
+            let req_ok = layer.required_tags.is_empty()
+                || def.tags.iter().any(|t| layer.required_tags.contains(t));
+            let exc_ok = !def.tags.iter().any(|t| layer.excluded_tags.contains(t));
+            req_ok && exc_ok
+        })
+        .or_else(|| cx.project().defs.entities.first())
         .map(|def: &EntityDef| def.id)
 }

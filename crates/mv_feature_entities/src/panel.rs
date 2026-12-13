@@ -142,10 +142,16 @@ impl EntitiesPanel {
                                     );
                                     let icon = entity_icon_source(def)
                                         .and_then(|source| entity_icon_texture(ui, cx, source));
-                                    let label = format!(
-                                        "{}\nused {usage}x\nClick to place · Double-click to edit",
-                                        def.name
-                                    );
+                                    let label = match def.doc.as_deref().filter(|d| !d.trim().is_empty()) {
+                                        Some(doc) => format!(
+                                            "{}\n{doc}\nused {usage}x\nClick to place · Double-click to edit",
+                                            def.name
+                                        ),
+                                        None => format!(
+                                            "{}\nused {usage}x\nClick to place · Double-click to edit",
+                                            def.name
+                                        ),
+                                    };
 
                                     let response = tile_icon_card(
                                         ui,

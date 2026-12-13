@@ -1,14 +1,20 @@
 //! Layer handler for Entities layers: draws LDtk entity shapes, selection gizmos,
 //! resize handles, and field editor display overlays.
 
-use egui::{pos2, vec2, Align2, Color32, CornerRadius, FontId, Pos2, Rect, Stroke, StrokeKind};
+use egui::{
+    pos2, vec2, Align2, Color32, CornerRadius, FontId, Painter, Pos2, Rect, Stroke, StrokeKind,
+};
 use glam::IVec2;
 use mv_canvas::theme::Tokens;
-use mv_core::defs::{EntityDef, EntityRenderMode};
-use mv_core::layer::{EntityInstance, LayerData, LayerKind};
+use mv_core::defs::{EntityDef, EntityRenderMode, TileRenderMode, TilesetRect};
+use mv_core::fields::FieldValues;
+use mv_core::layer::{LayerData, LayerKind};
+use mv_core::project::Project;
+use mv_ui_api::assets::AssetService;
 use mv_ui_api::canvas::{CanvasTool, LayerHandler, LayerRenderCtx};
 
 use crate::overlays::render_field_overlays;
+use crate::tile_paint::paint_entity_tile;
 use crate::tools::EntityCanvasTool;
 
 /// Handler for `LayerKind::Entities`.
@@ -65,8 +71,21 @@ impl LayerHandler for EntitiesLayerHandler {
             let base_color = Color32::from_rgba_unmultiplied(rgba[0], rgba[1], rgba[2], rgba[3]);
 
             if !offscreen {
-                render_entity_shape(ctx, &t, def, entity, screen_rect, base_color, is_selected);
-                render_pivot_and_label(ctx, &t, def, entity, entity_world_min, screen_rect);
+                render_entity_visual(
+                    ctx.painter,
+                    &t,
+                    ctx.project,
+                    ctx.assets,
+                    def,
+                    &entity.fields,
+                    screen_rect,
+                    base_color,
+                    ctx.viewport.zoom,
+                    ctx.opacity,
+                    ctx.is_active,
+                    is_selected,
+                    None,
+                );
                 if is_selected {
                     render_selection_gizmos(ctx, &t, def, screen_rect);
                 }
@@ -83,35 +102,44 @@ impl LayerHandler for EntitiesLayerHandler {
     }
 }
 
-fn render_entity_shape(
-    ctx: &LayerRenderCtx,
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn render_entity_visual(
+    painter: &Painter,
     t: &Tokens,
+    project: &Project,
+    assets: &dyn AssetService,
     def: Option<&EntityDef>,
-    entity: &EntityInstance,
+    fields: &FieldValues,
     screen_rect: Rect,
     base_color: Color32,
+    zoom: f32,
+    opacity: f32,
+    is_active: bool,
     is_selected: bool,
+    border_override: Option<Color32>,
 ) {
     let hollow = def.is_some_and(|d| d.hollow);
     let fill_opacity = def.map_or(0.55, |d| {
         if hollow {
-            0.06
+            0.0
         } else {
-            d.fill_opacity.clamp(0.0, 1.0) * 0.55
+            d.fill_opacity.clamp(0.0, 1.0)
         }
     });
     let line_opacity = def.map_or(1.0, |d| d.line_opacity.clamp(0.0, 1.0));
-    let fill = base_color.gamma_multiply(ctx.opacity * fill_opacity);
-    let border = if is_selected {
+    let fill = base_color.gamma_multiply(opacity * fill_opacity);
+    let border = if let Some(col) = border_override {
+        col
+    } else if is_selected {
         t.accent_ink
-    } else if ctx.is_active {
-        base_color.gamma_multiply(ctx.opacity * line_opacity)
+    } else if is_active {
+        base_color.gamma_multiply(opacity * line_opacity)
     } else {
-        t.line.gamma_multiply(ctx.opacity * line_opacity)
+        t.line.gamma_multiply(opacity * line_opacity)
     };
-    let stroke_w = if is_selected {
+    let stroke_w = if border_override.is_some() || is_selected {
         2.0
-    } else if ctx.is_active {
+    } else if is_active {
         1.5
     } else {
         1.0
@@ -119,15 +147,28 @@ fn render_entity_shape(
     let stroke = Stroke::new(stroke_w, border);
 
     let mode = def.map_or(EntityRenderMode::Rectangle, |d| d.render_mode);
+    let has_smart_tile = def.is_some_and(|d| d.smart_tile(fields, &project.defs.enums).is_some());
+
     match mode {
         EntityRenderMode::Rectangle | EntityRenderMode::Tile => {
-            ctx.painter
-                .rect_filled(screen_rect, CornerRadius::ZERO, fill);
-            if let Some(def) = def {
-                render_entity_tile_icon(ctx, def, entity, screen_rect);
+            if fill_opacity > 0.0 {
+                painter.rect_filled(screen_rect, CornerRadius::ZERO, fill);
             }
-            ctx.painter
-                .rect_stroke(screen_rect, CornerRadius::ZERO, stroke, StrokeKind::Inside);
+            if let Some(def) = def {
+                render_entity_tile_icon(
+                    painter,
+                    project,
+                    assets,
+                    def,
+                    fields,
+                    screen_rect,
+                    zoom,
+                    opacity,
+                );
+            }
+            if line_opacity > 0.0 || is_selected || border_override.is_some() {
+                painter.rect_stroke(screen_rect, CornerRadius::ZERO, stroke, StrokeKind::Inside);
+            }
         }
         EntityRenderMode::Ellipse => {
             let center = screen_rect.center();
@@ -140,44 +181,122 @@ fn render_entity_shape(
                     pos2(center.x + rx * th.cos(), center.y + ry * th.sin())
                 })
                 .collect();
-            ctx.painter
-                .add(egui::Shape::convex_polygon(pts.clone(), fill, Stroke::NONE));
-            ctx.painter.add(egui::Shape::closed_line(pts, stroke));
+            if fill_opacity > 0.0 {
+                painter.add(egui::Shape::convex_polygon(pts.clone(), fill, Stroke::NONE));
+            }
+            if has_smart_tile {
+                if let Some(def) = def {
+                    render_entity_tile_icon(
+                        painter,
+                        project,
+                        assets,
+                        def,
+                        fields,
+                        screen_rect,
+                        zoom,
+                        opacity,
+                    );
+                }
+            }
+            if line_opacity > 0.0 || is_selected || border_override.is_some() {
+                painter.add(egui::Shape::closed_line(pts, stroke));
+            }
         }
         EntityRenderMode::Cross => {
-            ctx.painter
-                .rect_filled(screen_rect, CornerRadius::ZERO, fill.gamma_multiply(0.35));
-            ctx.painter.rect_stroke(
-                screen_rect,
-                CornerRadius::ZERO,
-                Stroke::new(1.0, border.gamma_multiply(0.5)),
-                StrokeKind::Inside,
-            );
-            ctx.painter
-                .line_segment([screen_rect.left_top(), screen_rect.right_bottom()], stroke);
-            ctx.painter
-                .line_segment([screen_rect.right_top(), screen_rect.left_bottom()], stroke);
+            if fill_opacity > 0.0 {
+                painter.rect_filled(screen_rect, CornerRadius::ZERO, fill.gamma_multiply(0.35));
+            }
+            if has_smart_tile {
+                if let Some(def) = def {
+                    render_entity_tile_icon(
+                        painter,
+                        project,
+                        assets,
+                        def,
+                        fields,
+                        screen_rect,
+                        zoom,
+                        opacity,
+                    );
+                }
+            }
+            if line_opacity > 0.0 || is_selected || border_override.is_some() {
+                painter.rect_stroke(
+                    screen_rect,
+                    CornerRadius::ZERO,
+                    Stroke::new(1.0, border.gamma_multiply(0.5)),
+                    StrokeKind::Inside,
+                );
+                painter.line_segment([screen_rect.left_top(), screen_rect.right_bottom()], stroke);
+                painter.line_segment([screen_rect.right_top(), screen_rect.left_bottom()], stroke);
+            }
         }
     }
+
+    if is_selected {
+        if let Some(def) = def {
+            if def.render_mode == EntityRenderMode::Tile
+                && def.tile_render_mode == TileRenderMode::NineSlice
+            {
+                let [top, right, bottom, left] = def.nine_slice_borders;
+                let guide = Stroke::new(1.0, t.accent.gamma_multiply(0.65));
+                if top > 0 {
+                    painter.hline(
+                        screen_rect.x_range(),
+                        screen_rect.min.y + top as f32 * zoom,
+                        guide,
+                    );
+                }
+                if bottom > 0 {
+                    painter.hline(
+                        screen_rect.x_range(),
+                        screen_rect.max.y - bottom as f32 * zoom,
+                        guide,
+                    );
+                }
+                if left > 0 {
+                    painter.vline(
+                        screen_rect.min.x + left as f32 * zoom,
+                        screen_rect.y_range(),
+                        guide,
+                    );
+                }
+                if right > 0 {
+                    painter.vline(
+                        screen_rect.max.x - right as f32 * zoom,
+                        screen_rect.y_range(),
+                        guide,
+                    );
+                }
+            }
+        }
+    }
+
+    render_pivot_and_label(painter, t, def, screen_rect, zoom, opacity);
 }
 
+#[allow(clippy::too_many_arguments)]
 fn render_entity_tile_icon(
-    ctx: &LayerRenderCtx,
+    painter: &Painter,
+    project: &Project,
+    assets: &dyn AssetService,
     def: &EntityDef,
-    entity: &EntityInstance,
+    fields: &FieldValues,
     screen_rect: Rect,
+    zoom: f32,
+    opacity: f32,
 ) {
-    let Some(tile_src) = def.smart_tile(&entity.fields, &ctx.project.defs.enums) else {
+    let Some(tile_src) = def.smart_tile(fields, &project.defs.enums) else {
         return;
     };
     let (tileset_id, pixel_rect_opt, tile_id_opt) = match tile_src {
         mv_core::entity::SmartTileSource::Rect(r) => (r.tileset_id, Some(r), None),
         mv_core::entity::SmartTileSource::Ref(tr) => (tr.tileset_id, None, Some(tr)),
     };
-    let Some(ts) = ctx.project.defs.tileset(tileset_id) else {
+    let Some(ts) = project.defs.tileset(tileset_id) else {
         return;
     };
-    let Ok(tex) = ctx.assets.load_texture(ctx.painter.ctx(), &ts.path) else {
+    let Ok(tex) = assets.load_texture(painter.ctx(), &ts.path) else {
         return;
     };
     let tex_size = tex.size_vec2();
@@ -185,8 +304,8 @@ fn render_entity_tile_icon(
         return;
     }
 
-    let (px, py, pw, ph) = if let Some(r) = pixel_rect_opt {
-        (r.x as f32, r.y as f32, r.w.max(1) as f32, r.h.max(1) as f32)
+    let src_rect = if let Some(r) = pixel_rect_opt {
+        r
     } else if let Some(tr) = tile_id_opt {
         let tw = ts.tile_size.x.max(1);
         let th = ts.tile_size.y.max(1);
@@ -199,69 +318,58 @@ fn render_entity_tile_icon(
             .max(1);
         let col = tr.tile_id % cols;
         let row = tr.tile_id / cols;
-        (
-            (ts.padding + col * stride_x) as f32,
-            (ts.padding + row * stride_y) as f32,
-            tw as f32,
-            th as f32,
+        TilesetRect::new(
+            tileset_id,
+            ts.padding + col * stride_x,
+            ts.padding + row * stride_y,
+            tw,
+            th,
         )
     } else {
         return;
     };
 
-    let uv = Rect::from_min_max(
-        pos2(px / tex_size.x, py / tex_size.y),
-        pos2((px + pw) / tex_size.x, (py + ph) / tex_size.y),
-    );
-    let target_rect = match def.tile_render_mode {
-        mv_core::entity::TileRenderMode::FitInside => {
-            let scale = (screen_rect.width() / pw).min(screen_rect.height() / ph);
-            Rect::from_center_size(screen_rect.center(), vec2(pw * scale, ph * scale))
-        }
-        _ => screen_rect,
-    };
-    let alpha = (ctx.opacity * def.tile_opacity).clamp(0.0, 1.0);
-    ctx.painter.image(
-        tex.id(),
-        target_rect,
-        uv,
-        Color32::WHITE.gamma_multiply(alpha),
+    let alpha = (opacity * def.tile_opacity).clamp(0.0, 1.0);
+    paint_entity_tile(
+        painter,
+        &tex,
+        src_rect,
+        screen_rect,
+        def.tile_render_mode,
+        def.nine_slice_borders,
+        alpha,
+        zoom,
+        def.pivot,
     );
 }
 
 fn render_pivot_and_label(
-    ctx: &LayerRenderCtx,
+    painter: &Painter,
     t: &Tokens,
     def: Option<&EntityDef>,
-    entity: &EntityInstance,
-    entity_world_min: IVec2,
     screen_rect: Rect,
+    zoom: f32,
+    opacity: f32,
 ) {
     let pivot = def
         .map(|d| d.pivot)
         .unwrap_or_else(|| glam::Vec2::splat(0.5));
-    let pivot_world = entity_world_min
-        + IVec2::new(
-            (entity.size_px.x as f32 * pivot.x) as i32,
-            (entity.size_px.y as f32 * pivot.y) as i32,
-        );
-    let pivot_screen = ctx.viewport.world_to_screen(pivot_world);
-    ctx.painter.circle_filled(
-        pivot_screen,
-        2.5,
-        Color32::WHITE.gamma_multiply(ctx.opacity),
+    let pivot_screen = pos2(
+        screen_rect.min.x + screen_rect.width() * pivot.x.clamp(0.0, 1.0),
+        screen_rect.min.y + screen_rect.height() * pivot.y.clamp(0.0, 1.0),
     );
+    painter.circle_filled(pivot_screen, 2.5, Color32::WHITE.gamma_multiply(opacity));
 
     let show_name = def.is_none_or(|d| d.show_name);
-    if show_name && ctx.viewport.zoom >= 0.6 && screen_rect.width() >= 20.0 {
+    if show_name && zoom >= 0.5 && screen_rect.width() >= 14.0 {
         let label = def.map(|d| d.name.as_str()).unwrap_or("Entity");
-        let font = FontId::proportional((11.0 * ctx.viewport.zoom).clamp(8.0, 13.0));
-        ctx.painter.text(
-            screen_rect.center_top() + vec2(0.0, 2.0),
-            Align2::CENTER_TOP,
+        let font = FontId::proportional((11.0 * zoom).clamp(8.0, 13.0));
+        painter.text(
+            screen_rect.center_top() - vec2(0.0, 3.0),
+            Align2::CENTER_BOTTOM,
             label,
             font,
-            t.ink_strong.gamma_multiply(ctx.opacity),
+            t.ink_strong.gamma_multiply(opacity),
         );
     }
 }

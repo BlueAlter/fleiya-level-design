@@ -7,7 +7,7 @@ use mv_core::fields::{
     EditorDisplayMode, EditorDisplayPos, FieldDef, FieldType, FieldValue, FieldValues,
 };
 use mv_core::layer::TileRef;
-use mv_feature_entities::format_overlay_text;
+use mv_feature_entities::{format_overlay_text, paint_entity_tile};
 use mv_ui_api::AssetService;
 
 use crate::features::editor::shell_app::ShellApp;
@@ -161,6 +161,7 @@ pub(crate) fn paint_preview_field_badges(
                             [0; 4],
                             1.0,
                             1.0,
+                            glam::Vec2::splat(0.5),
                         );
                         rendered_any = true;
                     }
@@ -240,135 +241,6 @@ fn preview_tile_rects(
             })
             .collect(),
         _ => Vec::new(),
-    }
-}
-
-/// Paints an entity's tile texture inside `dest_rect` according to [`TileRenderMode`].
-#[allow(clippy::too_many_arguments)]
-pub fn paint_entity_tile(
-    painter: &Painter,
-    tex: &TextureHandle,
-    src_px: TilesetRect,
-    dest_rect: Rect,
-    mode: TileRenderMode,
-    nine_slice: [u32; 4],
-    opacity: f32,
-    zoom: f32,
-) {
-    let tex_sz = tex.size_vec2();
-    if tex_sz.x <= 0.0 || tex_sz.y <= 0.0 || src_px.w == 0 || src_px.h == 0 {
-        return;
-    }
-
-    let u0 = src_px.x as f32 / tex_sz.x;
-    let v0 = src_px.y as f32 / tex_sz.y;
-    let u1 = (src_px.x + src_px.w) as f32 / tex_sz.x;
-    let v1 = (src_px.y + src_px.h) as f32 / tex_sz.y;
-    let full_uv = Rect::from_min_max(pos2(u0, v0), pos2(u1, v1));
-    let tint = Color32::from_white_alpha((opacity.clamp(0.0, 1.0) * 255.0).round() as u8);
-
-    match mode {
-        TileRenderMode::Stretch => {
-            painter.image(tex.id(), dest_rect, full_uv, tint);
-        }
-        TileRenderMode::FitInside => {
-            let aspect = src_px.w as f32 / src_px.h as f32;
-            let dest_aspect = dest_rect.width() / dest_rect.height().max(1.0);
-            let fitted = if dest_aspect > aspect {
-                let w = dest_rect.height() * aspect;
-                Rect::from_center_size(dest_rect.center(), vec2(w, dest_rect.height()))
-            } else {
-                let h = dest_rect.width() / aspect.max(0.001);
-                Rect::from_center_size(dest_rect.center(), vec2(dest_rect.width(), h))
-            };
-            painter.image(tex.id(), fitted, full_uv, tint);
-        }
-        TileRenderMode::Cover => {
-            let clipped = painter.with_clip_rect(dest_rect);
-            let aspect = src_px.w as f32 / src_px.h as f32;
-            let dest_aspect = dest_rect.width() / dest_rect.height().max(1.0);
-            let covered = if dest_aspect > aspect {
-                let h = dest_rect.width() / aspect.max(0.001);
-                Rect::from_center_size(dest_rect.center(), vec2(dest_rect.width(), h))
-            } else {
-                let w = dest_rect.height() * aspect;
-                Rect::from_center_size(dest_rect.center(), vec2(w, dest_rect.height()))
-            };
-            clipped.image(tex.id(), covered, full_uv, tint);
-        }
-        TileRenderMode::FullSizeUncropped => {
-            let native = Rect::from_center_size(
-                dest_rect.center(),
-                vec2(src_px.w as f32 * zoom, src_px.h as f32 * zoom),
-            );
-            painter.image(tex.id(), native, full_uv, tint);
-        }
-        TileRenderMode::FullSizeCropped => {
-            let clipped = painter.with_clip_rect(dest_rect);
-            let native = Rect::from_min_size(
-                dest_rect.min,
-                vec2(src_px.w as f32 * zoom, src_px.h as f32 * zoom),
-            );
-            clipped.image(tex.id(), native, full_uv, tint);
-        }
-        TileRenderMode::Repeat => {
-            let clipped = painter.with_clip_rect(dest_rect);
-            let step_x = (src_px.w as f32 * zoom).max(4.0);
-            let step_y = (src_px.h as f32 * zoom).max(4.0);
-            let cols = (dest_rect.width() / step_x).ceil() as usize;
-            let rows = (dest_rect.height() / step_y).ceil() as usize;
-            for r in 0..rows.min(64) {
-                for c in 0..cols.min(64) {
-                    let tile_dest = Rect::from_min_size(
-                        pos2(
-                            dest_rect.min.x + c as f32 * step_x,
-                            dest_rect.min.y + r as f32 * step_y,
-                        ),
-                        vec2(step_x, step_y),
-                    );
-                    clipped.image(tex.id(), tile_dest, full_uv, tint);
-                }
-            }
-        }
-        TileRenderMode::NineSlice => {
-            let [top_px, right_px, bottom_px, left_px] = nine_slice;
-            let sw = src_px.w as f32;
-            let sh = src_px.h as f32;
-            let l = (left_px as f32).min(sw * 0.49);
-            let r = (right_px as f32).min(sw * 0.49);
-            let t_px = (top_px as f32).min(sh * 0.49);
-            let b = (bottom_px as f32).min(sh * 0.49);
-            let dl = (l * zoom).min(dest_rect.width() * 0.49);
-            let dr = (r * zoom).min(dest_rect.width() * 0.49);
-            let dt = (t_px * zoom).min(dest_rect.height() * 0.49);
-            let db = (b * zoom).min(dest_rect.height() * 0.49);
-            let xs = [
-                dest_rect.min.x,
-                dest_rect.min.x + dl,
-                dest_rect.max.x - dr,
-                dest_rect.max.x,
-            ];
-            let ys = [
-                dest_rect.min.y,
-                dest_rect.min.y + dt,
-                dest_rect.max.y - db,
-                dest_rect.max.y,
-            ];
-            let us = [u0, u0 + l / tex_sz.x, u1 - r / tex_sz.x, u1];
-            let vs = [v0, v0 + t_px / tex_sz.y, v1 - b / tex_sz.y, v1];
-            for row in 0..3 {
-                for col in 0..3 {
-                    let sub_dest =
-                        Rect::from_min_max(pos2(xs[col], ys[row]), pos2(xs[col + 1], ys[row + 1]));
-                    if sub_dest.width() <= 0.0 || sub_dest.height() <= 0.0 {
-                        continue;
-                    }
-                    let sub_uv =
-                        Rect::from_min_max(pos2(us[col], vs[row]), pos2(us[col + 1], vs[row + 1]));
-                    painter.image(tex.id(), sub_dest, sub_uv, tint);
-                }
-            }
-        }
     }
 }
 

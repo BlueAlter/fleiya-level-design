@@ -54,4 +54,23 @@ impl CanvasTool for LevelCanvasToolRouter {
             _ => self.tiles.on_input(cv, cx),
         }
     }
+
+    fn render_overlay(
+        &self,
+        painter: &egui::Painter,
+        cv: &CanvasCtx,
+        cx: &EditorCtx,
+        clipped_level_rect: egui::Rect,
+    ) {
+        let kind = self.active_kind(cx, cv.active_layer_id);
+        match kind {
+            Some(LayerKind::Entities) => {
+                self.entities
+                    .render_overlay(painter, cv, cx, clipped_level_rect);
+            }
+            _ => self
+                .tiles
+                .render_overlay(painter, cv, cx, clipped_level_rect),
+        }
+    }
 }

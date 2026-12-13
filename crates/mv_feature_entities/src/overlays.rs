@@ -25,7 +25,11 @@ pub(crate) fn render_field_overlays(
         .layer(ctx.layer.def_id)
         .map(|l| l.grid_size.x.max(1) as f32)
         .unwrap_or(16.0);
-    let mut above_y = screen_rect.min.y - 4.0;
+    let mut above_y = if def.show_name && ctx.viewport.zoom >= 0.5 && screen_rect.width() >= 14.0 {
+        screen_rect.min.y - 17.0
+    } else {
+        screen_rect.min.y - 4.0
+    };
     let mut beneath_y = screen_rect.max.y + 4.0;
 
     for field in &def.fields {

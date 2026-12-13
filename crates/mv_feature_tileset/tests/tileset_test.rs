@@ -722,6 +722,7 @@ fn test_canvas_copy_paste_shortcuts_emit_commands() {
                 response: &response,
                 active_layer_id: Some(layer_def_id),
                 active_level_id: level_id,
+                grid_snap: true,
             };
             tool.on_input(&mut cv, &mut cx);
         });
@@ -767,6 +768,7 @@ fn test_canvas_copy_paste_shortcuts_emit_commands() {
                 response: &response,
                 active_layer_id: Some(layer_def_id),
                 active_level_id: level_id,
+                grid_snap: true,
             };
             tool.on_input(&mut cv, &mut cx);
         });
@@ -868,6 +870,7 @@ fn test_select_tool_emits_region_selection_on_click() {
                     response: &response,
                     active_layer_id: Some(layer_def_id),
                     active_level_id: level_id,
+                    grid_snap: true,
                 };
                 tool.on_input(&mut cv, &mut cx);
             });
@@ -965,6 +968,7 @@ fn test_eyedropper_tool_emits_tile_selection() {
             response: &response,
             active_layer_id: Some(layer_def_id),
             active_level_id: level_id,
+            grid_snap: true,
         };
 
         // Eyedropper on_input executes safely

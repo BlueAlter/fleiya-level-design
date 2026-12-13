@@ -424,3 +424,105 @@ impl Command for SetEntitySizesCommand {
 fn same_ids<T>(a: &[(EntityId, T)], b: &[(EntityId, T)]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(left, right)| left.0 == right.0)
 }
+
+/// Atomically updates both position and size of entity instances (used for drag-resize).
+#[derive(Debug, Clone)]
+pub struct SetEntityBoundsCommand {
+    level_id: LevelId,
+    bounds: Vec<(EntityId, IVec2, UVec2)>,
+    previous: Vec<(EntityId, IVec2, UVec2)>,
+    stroke_id: Option<u64>,
+}
+
+impl SetEntityBoundsCommand {
+    /// Creates a command setting `(pos_px, size_px)` for each entity.
+    pub fn new(level_id: LevelId, bounds: Vec<(EntityId, IVec2, UVec2)>) -> Self {
+        Self {
+            level_id,
+            bounds,
+            previous: Vec::new(),
+            stroke_id: None,
+        }
+    }
+
+    /// Creates a command that merges consecutive resizes sharing `stroke_id`.
+    pub fn with_stroke(
+        level_id: LevelId,
+        bounds: Vec<(EntityId, IVec2, UVec2)>,
+        stroke_id: u64,
+    ) -> Self {
+        Self {
+            stroke_id: Some(stroke_id),
+            ..Self::new(level_id, bounds)
+        }
+    }
+}
+
+impl Command for SetEntityBoundsCommand {
+    fn apply(&mut self, p: &mut Project) -> Result<(), CoreError> {
+        let level = p
+            .level_mut(self.level_id)
+            .ok_or(CoreError::LevelNotFound(self.level_id))?;
+        if self.previous.is_empty() {
+            for (id, _, _) in &self.bounds {
+                if let Some(entity) = level.entity(*id) {
+                    self.previous.push((*id, entity.pos_px, entity.size_px));
+                }
+            }
+        }
+        for (id, pos, size) in &self.bounds {
+            if let Some(entity) = level.entity_mut(*id) {
+                entity.pos_px = *pos;
+                entity.size_px = *size;
+            }
+        }
+        Ok(())
+    }
+
+    fn revert(&mut self, p: &mut Project) {
+        let Some(level) = p.level_mut(self.level_id) else {
+            return;
+        };
+        for (id, pos, size) in &self.previous {
+            if let Some(entity) = level.entity_mut(*id) {
+                entity.pos_px = *pos;
+                entity.size_px = *size;
+            }
+        }
+    }
+
+    fn merge(&mut self, next: &dyn Command) -> bool {
+        let Some(other) = next.as_any().downcast_ref::<Self>() else {
+            return false;
+        };
+        if self.level_id == other.level_id
+            && self.stroke_id.is_some()
+            && self.stroke_id == other.stroke_id
+            && self.bounds.len() == other.bounds.len()
+            && self
+                .bounds
+                .iter()
+                .zip(&other.bounds)
+                .all(|(a, b)| a.0 == b.0)
+        {
+            self.bounds = other.bounds.clone();
+            return true;
+        }
+        false
+    }
+
+    fn label(&self) -> String {
+        match self.bounds.len() {
+            1 => "Resize Entity".to_string(),
+            n => format!("Resize {n} Entities"),
+        }
+    }
+
+    fn focus(&self) -> Option<DocKind> {
+        Some(DocKind::Level(self.level_id))
+    }
+
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}

@@ -18,6 +18,7 @@ pub mod overlays;
 pub mod panel;
 pub mod refs;
 pub mod stroke;
+pub mod tile_paint;
 pub mod tool_helpers;
 pub mod tools;
 pub mod view;
@@ -47,8 +48,8 @@ pub use helpers::{
 };
 pub use inspector::EntityInspectorSection;
 pub use instance_commands::{
-    AddEntityInstancesCommand, RemoveEntityInstancesCommand, SetEntityPositionsCommand,
-    SetEntitySizesCommand,
+    AddEntityInstancesCommand, RemoveEntityInstancesCommand, SetEntityBoundsCommand,
+    SetEntityPositionsCommand, SetEntitySizesCommand,
 };
 pub use limits::{
     can_place_with_limits, instances_in_limit_scope, PlaceEntityWithLimitsCommand,
@@ -57,6 +58,7 @@ pub use limits::{
 pub use overlays::{paint_diamond_marker, paint_link_line};
 pub use panel::EntitiesPanel;
 pub use stroke::{next_stroke_id, FocusStrokeTracker, StrokeTracker};
+pub use tile_paint::paint_entity_tile;
 pub use tools::{
     active_entities_layer, clamp_position, grid_size, local_pos, pick_entity_at, placement_def_id,
     selected_in_level, snap_to_grid, EntityCanvasTool,

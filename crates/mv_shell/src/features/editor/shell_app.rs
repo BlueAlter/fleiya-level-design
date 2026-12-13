@@ -1496,6 +1496,14 @@ impl ShellApp {
                     self.session.active_layer = id;
                 }
                 EditorEvent::SetActiveTool(name) => {
+                    if let Some(raw) = name.strip_prefix("Place #") {
+                        if let Ok(uid) = raw.trim().parse::<u64>() {
+                            let id = mv_core::id::EntityDefId::new(uid);
+                            if self.project.defs.entity(id).is_some() {
+                                self.selected_entity_def = Some(id);
+                            }
+                        }
+                    }
                     self.session.active_tool_name = name;
                 }
                 EditorEvent::SetTileSelection(ts) => {

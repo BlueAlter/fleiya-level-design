@@ -670,6 +670,7 @@ fn click_canvas(
                 response: &response,
                 active_layer_id: Some(layer_def_id),
                 active_level_id: level_id,
+                grid_snap: true,
             };
             tool.on_input(&mut cv, &mut cx);
         });
@@ -855,6 +856,7 @@ fn active_layer_and_local_position_helpers() {
             response: &response,
             active_layer_id: Some(fixture.layer_def_id),
             active_level_id: fixture.level_id,
+            grid_snap: true,
         };
 
         assert_eq!(
@@ -974,6 +976,7 @@ fn run_shortcut(
                 response: &response,
                 active_layer_id: Some(layer_def_id),
                 active_level_id: level_id,
+                grid_snap: true,
             };
             tool.on_input(&mut cv, &mut cx);
         });
@@ -1420,4 +1423,124 @@ fn hidden_entity_layer_renders_no_shapes() {
         shapes_for(true) > 0,
         "a visible entity layer must draw its entities"
     );
+}
+
+#[test]
+fn pivot_placement_anchors_correctly() {
+    use mv_feature_entities::geometry::position_from_pointer_with_pivot;
+
+    let grid = IVec2::splat(16);
+    // 16x16 on 16x16 grid: always lands inside cell (2, 2) = (32, 32) regardless of pivot.
+    assert_eq!(
+        position_from_pointer_with_pivot(
+            IVec2::new(35, 35),
+            UVec2::splat(16),
+            GlamVec2::new(0.5, 1.0),
+            grid,
+            true
+        ),
+        IVec2::new(32, 32)
+    );
+
+    // 32x32 with bottom-center pivot (0.5, 1.0) on cell (2, 2):
+    // pivot anchor = (40, 48), top_left = (40 - 16, 48 - 32) = (24, 16)
+    assert_eq!(
+        position_from_pointer_with_pivot(
+            IVec2::new(35, 35),
+            UVec2::splat(32),
+            GlamVec2::new(0.5, 1.0),
+            grid,
+            true
+        ),
+        IVec2::new(24, 16)
+    );
+
+    // Grid snap off: cursor sits directly at pivot.
+    assert_eq!(
+        position_from_pointer_with_pivot(
+            IVec2::new(50, 60),
+            UVec2::splat(32),
+            GlamVec2::new(0.5, 1.0),
+            grid,
+            false
+        ),
+        IVec2::new(34, 28)
+    );
+}
+
+#[test]
+fn resize_keep_aspect_and_bounds_work() {
+    use mv_feature_entities::geometry::ResizeHandle;
+    use mv_feature_entities::tool_helpers::compute_resized_rect;
+
+    let grid = IVec2::splat(16);
+    let level_size = UVec2::splat(128);
+
+    // North handle with keep_aspect_ratio scales both width & height proportionally
+    let (pos, size) = compute_resized_rect(
+        IVec2::new(32, 48),
+        UVec2::splat(32),
+        ResizeHandle::North,
+        IVec2::new(0, -16),
+        grid,
+        true,
+        true,
+        false,
+        level_size,
+    );
+    assert_eq!(size, UVec2::splat(48));
+    assert_eq!(pos, IVec2::new(32, 32));
+
+    // Out-of-bounds clamped on East without shifting left edge
+    let (pos_clamped, size_clamped) = compute_resized_rect(
+        IVec2::new(96, 32),
+        UVec2::splat(16),
+        ResizeHandle::East,
+        IVec2::new(64, 0),
+        grid,
+        true,
+        false,
+        false,
+        level_size,
+    );
+    assert_eq!(pos_clamped, IVec2::new(96, 32));
+    assert_eq!(size_clamped, UVec2::new(32, 16));
+}
+
+#[test]
+fn set_entity_bounds_merges_and_undoes() {
+    use mv_feature_entities::SetEntityBoundsCommand;
+
+    let fixture = fixture();
+    let mut project = fixture.project.clone();
+    let snapshot = project.clone();
+
+    let mut stack = UndoStack::new();
+    stack
+        .execute(
+            Box::new(SetEntityBoundsCommand::with_stroke(
+                fixture.level_id,
+                vec![(EntityId::new(1), IVec2::new(0, 16), UVec2::splat(32))],
+                42,
+            )),
+            &mut project,
+        )
+        .expect("first resize");
+    stack
+        .execute(
+            Box::new(SetEntityBoundsCommand::with_stroke(
+                fixture.level_id,
+                vec![(EntityId::new(1), IVec2::new(0, 0), UVec2::splat(48))],
+                42,
+            )),
+            &mut project,
+        )
+        .expect("merged resize");
+
+    let e = entity(&project, &fixture, 1);
+    assert_eq!(e.pos_px, IVec2::new(0, 0));
+    assert_eq!(e.size_px, UVec2::splat(48));
+
+    stack.undo(&mut project).expect("single undo");
+    assert_eq!(project, snapshot);
 }
