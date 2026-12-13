@@ -1,4 +1,4 @@
-//! Small editor widgets in the Level Craft visual language.
+//! Small editor widgets in the Mapveil visual language.
 
 pub mod controls;
 pub mod floating_window;

@@ -9,7 +9,7 @@
 ## Workspace lints (set in root Cargo.toml `[workspace.lints]`)
 - rust: `unsafe_code = "forbid"`
 - clippy (deny): `dbg_macro`, `todo`, `unimplemented`, `print_stdout`, `print_stderr` -> use `tracing`
-- clippy (deny in lc_core, lc_io): `unwrap_used`, `expect_used`, `panic`, `indexing_slicing` (use `get`)
+- clippy (deny in mv_core, mv_io): `unwrap_used`, `expect_used`, `panic`, `indexing_slicing` (use `get`)
 
 ## Anti-cheating rules
 - `#[allow(...)]` / `#[ignore]` / `cfg(not(test))` tricks need a one-line reason plus a task or ADR reference, and the reviewer must check them.
@@ -25,7 +25,7 @@
 - Tests are deterministic: no sleeps, no wall-clock, no network, seeded randomness.
 
 ## Code
-- Errors: `thiserror` in libraries, `anyhow` only in `lc_app` and `xtask`. No `String` errors.
+- Errors: `thiserror` in libraries, `anyhow` only in `mv_app` and `xtask`. No `String` errors.
 - Logging: `tracing` only. Levels: error = user-visible failure, warn = recoverable oddity, info = user actions (save/open/command), debug/trace = internals.
   Every Command application logs at `debug`. Every failed IO logs at `error`.
 - Public items have doc comments. Modules > 500 lines get split.

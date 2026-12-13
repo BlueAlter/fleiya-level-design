@@ -216,7 +216,7 @@ pub enum ThemePreference {
 /// palette value and now acts as the dark/light/system mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum ThemeFamilyPreference {
-    /// Level Craft Studio palette (default).
+    /// Mapveil Studio palette (default).
     #[default]
     Studio,
     /// Catppuccin (Mocha / Latte).

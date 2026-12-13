@@ -1,6 +1,6 @@
 # Workspace Layout & Spacing Standards
 
-Pedoman standardisasi tata letak (layout), skala spasi (spacing), ukuran kontrol, dan pengujian geometri (*rect testing*) untuk seluruh workspace editor di Level Craft (Enums, Tileset, Entities, Layers, Worlds).
+Pedoman standardisasi tata letak (layout), skala spasi (spacing), ukuran kontrol, dan pengujian geometri (*rect testing*) untuk seluruh workspace editor di Mapveil (Enums, Tileset, Entities, Layers, Worlds).
 
 Dokumen ini berfungsi sebagai acuan agar setiap pembuatan atau perombakan workspace baru menghasilkan tampilan yang konsisten, rapi, dan terkunci dari regresi visual.
 
@@ -118,8 +118,8 @@ Setiap workspace baru wajib dilengkapi tes integrasi headless (misalnya `tests/<
    - Pasang font dan tema proyek:
      ```rust
      let ctx = Context::default();
-     lc_canvas::theme::install_fonts(&ctx);
-     lc_canvas::theme::apply(&ctx, lc_canvas::theme::ThemeChoice::Dark);
+     mv_canvas::theme::install_fonts(&ctx);
+     mv_canvas::theme::apply(&ctx, mv_canvas::theme::ThemeChoice::Dark);
      ```
    - Render pada resolusi target standar (1366x768) dan kondisi scrolling (misal: 12 item pada tinggi 500 px).
 2. **Koleksi Shape**:

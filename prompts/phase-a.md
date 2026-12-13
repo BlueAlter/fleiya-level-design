@@ -1,4 +1,4 @@
-You are the sole agent for Phase A of Level Craft. Work autonomously from T-0000 to T-0011, then STOP. Never ask me anything; I am away.
+You are the sole agent for Phase A of Mapveil. Work autonomously from T-0000 to T-0011, then STOP. Never ask me anything; I am away.
 Read AGENTS.md first (including "Autopilot mode") and follow it.
 
 LOOP until T-0011 is `done`:

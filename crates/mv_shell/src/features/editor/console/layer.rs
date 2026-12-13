@@ -12,7 +12,7 @@ use tracing::{Event, Subscriber};
 use tracing_subscriber::layer::Context;
 use tracing_subscriber::Layer;
 
-/// Custom tracing subscriber layer capturing log events for the Level Craft console.
+/// Custom tracing subscriber layer capturing log events for the Mapveil console.
 #[derive(Clone)]
 pub struct ConsoleSubscriberLayer {
     buffer: SharedRingBuffer,

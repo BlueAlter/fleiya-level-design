@@ -5,7 +5,7 @@
     clippy::indexing_slicing
 )]
 
-//! `mv_core`: Core data model, identifiers, and grid storage for Level Craft.
+//! `mv_core`: Core data model, identifiers, and grid storage for Mapveil.
 //! No egui dependency. No filesystem access.
 
 pub mod auto_rules;

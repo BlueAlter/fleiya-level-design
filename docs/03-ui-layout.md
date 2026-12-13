@@ -38,7 +38,7 @@
 - Tab title shows `*` when dirty. Tab closes automatically when its target is deleted (`DocumentView::is_valid`).
 - Per-tab `ViewState`: zoom, pan, active tool, selection, floating window position. Never stored in `Project`.
   Current status: canvases keep zoom/pan in their document state, but active tool and selection still live in the global `SessionState`
-  (see `docs/QUESTIONS.md`); `lc_ui_api::ViewState` is defined but not adopted yet.
+  (see `docs/QUESTIONS.md`); `mv_ui_api::ViewState` is defined but not adopted yet.
 
 ## Floating properties (inside the level canvas)
 - An egui `Area` (order `Middle`) positioned inside the canvas rect and clamped to it on resize/drag.

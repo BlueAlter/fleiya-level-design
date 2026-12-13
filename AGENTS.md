@@ -1,6 +1,6 @@
-# AGENTS.md (Level Craft) — read this first, every session
+# AGENTS.md (Mapveil) — read this first, every session
 
-Project: LEVEL CRAFT, a level editor in Rust + egui (binary: `levelcraft`, app name: Mapveil Level Design, project file: `project.mvproj`). Data model from LDtk (Project > World > Level > Layer / Entity / Enum / Tileset, world depth),
+Project: MAPVEIL, a level editor in Rust + egui (binary: `mapveil`, app name: Mapveil Level Design, project file: `project.mvproj`). Data model from LDtk (Project > World > Level > Layer / Entity / Enum / Tileset, world depth),
 UI from Tiled (project panel + tabbed content area). Everything (levels, worlds, entity defs, enums, tilesets) opens as a TAB in the
 central editor area. Side panels are movable docks. A collapsible console sits at the bottom. Entity properties float INSIDE the level canvas.
 
@@ -11,11 +11,11 @@ Docs are in English. Code, comments, commit messages in English.
    (`docs/01-data-model.md`, `docs/02-architecture.md`, `docs/03-ui-layout.md`, `docs/04-multi-agent-workflow.md`, `docs/decisions/*`)
 
 ## Golden rules
-1. `lc_core` never depends on egui and never touches the filesystem.
+1. `mv_core` never depends on egui and never touches the filesystem.
 2. All project mutations go through a `Command` (apply/revert/merge). UI code never mutates `Project` directly.
 3. References between objects use stable IDs, never Vec indices.
 4. The `Project` is the single source of truth. Tabs/panels hold only view state (zoom, pan, selection, tool).
-5. Feature crates never depend on each other. Cross-feature needs go through `lc_core` types or `lc_ui_api` events/traits.
+5. Feature crates never depend on each other. Cross-feature needs go through `mv_core` types or `mv_ui_api` events/traits.
 6. Edit only the files inside your task `scope`. Need a change outside it? Write it in `docs/QUESTIONS.md` (contract change) and continue with what you can.
 7. Do not guess egui / egui_dock / eframe APIs. They change between versions. Check the version in `Cargo.lock` and read its docs.rs page
    or source in `~/.cargo/registry` before writing the call. If unverified, say so in the PR description.
@@ -49,11 +49,11 @@ Not applicable (web-specific): `browser-testing-with-devtools`, `performance-opt
 
 ## Blocked or unsure
 Do not stop and wait. Low-risk ambiguity: pick the simplest option, record it as a short ADR, continue.
-Contract-level ambiguity (traits in `lc_core` / `lc_ui_api`, file format): append to `docs/QUESTIONS.md` and work on the unblocked part.
+Contract-level ambiguity (traits in `mv_core` / `mv_ui_api`, file format): append to `docs/QUESTIONS.md` and work on the unblocked part.
 
 ## Folder layout on disk (created by bootstrap)
 ```
-level-craft/
+mapveil/
   main/      <- this git repo (branch main)
   _ref/      <- READ-ONLY references: ldtk/, tiled/ (shallow clones, not part of the repo)
   wt-T-XXXX/ <- one git worktree per claimed task (created by scripts/claim.sh)

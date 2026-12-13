@@ -1,4 +1,4 @@
-//! Unified context menu theme and component for Level Craft / Fleiya.
+//! Unified context menu theme and component for Mapveil / Fleiya.
 //!
 //! Provides a single theme ([`ContextMenuTheme`]) and shared functions ([`show_context_menu`])
 //! so that all context menus, dropdown frames, and action menus have consistent styling,

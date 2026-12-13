@@ -11,12 +11,12 @@ Each language lives in its own folder: `assets/localization/<lang>/`.
 
 ## Registration
 
-`lc_ui_api::i18n` owns the lookup and embeds only `editor/common.ron` (labels
+`mv_ui_api::i18n` owns the lookup and embeds only `editor/common.ron` (labels
 shared by more than one domain, such as the search picker's empty result). A
 domain owns its own files and registers them from its feature crate at startup:
 
 ```rust
-use lc_ui_api::i18n::{register_catalog, CatalogFile, CatalogKind, DEFAULT_LANGUAGE};
+use mv_ui_api::i18n::{register_catalog, CatalogFile, CatalogKind, DEFAULT_LANGUAGE};
 
 pub const CATALOG: &[CatalogFile] = &[
     CatalogFile {

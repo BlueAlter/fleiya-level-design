@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Level Craft autopilot: a DETERMINISTIC orchestrator (plain bash, no LLM).
+# Mapveil autopilot: a DETERMINISTIC orchestrator (plain bash, no LLM).
 # The human is replaced by this script; agents never call other agents (ADR-0003).
 #
 #   export AGENT_CMD='agy -p'          # implementer. The prompt is appended as the last argument.

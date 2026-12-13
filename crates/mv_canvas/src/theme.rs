@@ -1,4 +1,4 @@
-//! Level Craft visual design system.
+//! Mapveil visual design system.
 //!
 //! The visual language is adapted from ArtCraft Launcher: hard edges, 1 px
 //! hairlines, Archivo display type, Inter body text, and Geist Mono HUD labels.
@@ -152,7 +152,7 @@ impl ThemeMode {
 /// Bundled theme families. Each family ships a dark and a light palette.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ThemeFamily {
-    /// Level Craft's own Studio palette.
+    /// Mapveil's own Studio palette.
     #[default]
     Studio,
     /// Catppuccin (MIT).

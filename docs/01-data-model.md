@@ -1,4 +1,4 @@
-# 01 — Data model (lc_core)
+# 01 — Data model (mv_core)
 
 Definitions (templates) are separate from Instances (level content). IDs are stable (u64 newtypes or UUID), never Vec indices.
 All structs below are created in the CONTRACT phase (T-0004) for ALL domains, so feature agents only add Commands + UI + tests, not new fields
@@ -41,12 +41,12 @@ pub struct EntityInstance { id: EntityId, def_id: EntityDefId, pos_px: IVec2, si
 pub enum FieldType { Int, Float, Bool, String, Multilines, Color, Enum(Option<EnumDefId>), Point, EntityRef, FilePath, Tile, Array(Box<FieldType>) }
 ```
 
-Notes on LDtk Layer & Auto-Rule parity (`lc_core::defs::LayerDef`, `lc_core::auto_rules`, `lc_core::world::World`):
+Notes on LDtk Layer & Auto-Rule parity (`mv_core::defs::LayerDef`, `mv_core::auto_rules`, `mv_core::world::World`):
 - `LayerDef` carries full LDtk properties (`tags`, `doc`, `ui_color`, `display_opacity`, `inactive_opacity`, `px_offset`, `parallax_factor`, `parallax_scaling`, `guide_grid_size`, `hide_in_list`, `can_select_when_inactive`, `hide_fields_when_inactive`, `render_in_world_view`, `int_grid_value_groups`, `auto_source_layer_def_id`, `auto_tiles_killed_by_other_layer_id`, `biome_field_id`, `auto_rule_groups`, `required_tags`, `excluded_tags`), all using `serde(default, skip_serializing_if = ...)`.
-- `AutoLayerRuleGroup` and `AutoLayerRuleDef` support 1x1/3x3/5x5/7x7 patterns, `Single`/`Stamp` tile outputs, `break_on_match`, `flip_x`/`flip_y`, `chance`, `modulo`/`offset`, `checker`, `out_of_bounds_value`, Perlin noise, and biome filtering (`lc_core::auto_rules_eval::evaluate_auto_rules`).
+- `AutoLayerRuleGroup` and `AutoLayerRuleDef` support 1x1/3x3/5x5/7x7 patterns, `Single`/`Stamp` tile outputs, `break_on_match`, `flip_x`/`flip_y`, `chance`, `modulo`/`offset`, `checker`, `out_of_bounds_value`, Perlin noise, and biome filtering (`mv_core::auto_rules_eval::evaluate_auto_rules`).
 - `World::layer_matches(&LayerDef)` filters active layers per world via `included_layer_tags` (empty = allow all; non-empty = Any/OR match) and `excluded_layer_tags` (always overrides).
 
-Notes on LDtk Entity & Field parity (`lc_core::entity` & `lc_core::fields`):
+Notes on LDtk Entity & Field parity (`mv_core::entity` & `mv_core::fields`):
 - `EntityDef` carries full LDtk properties (`tags`, `doc`, `color`, `fill_opacity`, `line_opacity`, `hollow`, `render_mode`, `tile`, `tile_render_mode`, `nine_slice_borders`, `tile_opacity`, `ui_tile_rect`, `show_name`, `resizable_x`, `resizable_y`, `keep_aspect_ratio`, `allow_out_of_bounds`, `max_count`, `limit_scope`, `limit_behavior`, `export_to_toc`, `fields`), all using `serde(default, skip_serializing_if = ...)` for backwards compatibility.
 - `FieldDef` includes stable `id: FieldDefId`, `doc`, `is_array`, `can_be_null`, `default_value`, `min`/`max`, `regex`, `accept_file_types`, `text_language_mode`, `allowed_refs`, `allowed_ref_tags`, `allowed_refs_entity_def`, `tileset_id`, `symmetrical_ref`, `auto_chain_ref`, `array_min_length`/`array_max_length`, `editor_display_mode`, `editor_display_pos`, `editor_link_style`, `editor_display_scale`, `editor_always_show`, `editor_cut_long_values`, `editor_show_in_world`, and `editor_text_suffix`.
 
@@ -73,8 +73,8 @@ assets/...                         images (never written by the save)
 Definition files also carry `"format"` (`mapveil.entity|enum|tileset|layer`).
 File names are cosmetic; identity is the stable id repeated in `def_refs`.
 Version 1 projects with inline `defs` still load and convert on their next save.
-Migration functions live in `lc_io::migrate`, one per version step, each with a test fixture.
+Migration functions live in `mv_io::migrate`, one per version step, each with a test fixture.
 
-## Session state (lc_ui_api::session, ADR-0009)
+## Session state (mv_ui_api::session, ADR-0009)
 Transient runtime editor state (active document `DocKind`, active level `LevelId`, active layer `LayerDefId`, canvas `Selection`, active tool name, tile palette `TileSelection`) is managed in `SessionState` and exposed read-only via `EditorCtx`. It is never serialized into the project files and never stored on the command undo stack.
 

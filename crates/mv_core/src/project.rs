@@ -23,7 +23,7 @@ impl Default for ProjectSettings {
     }
 }
 
-/// The single source of truth for all Level Craft workspace data.
+/// The single source of truth for all Mapveil workspace data.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Project {
     /// Schema format version number.

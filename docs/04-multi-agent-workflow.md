@@ -33,7 +33,7 @@ Integrator prompt:
 
 ## Cross-checking so output stays consistent (three layers)
 1. Mechanical (cannot be argued with): `cargo xtask check` — fmt, clippy -D warnings, tests, architecture lint on the dependency matrix, golden file test.
-2. Contract in code: traits in `lc_core` and `lc_ui_api` are the only agreed interface. Features implement them; they do not invent parallel ones.
+2. Contract in code: traits in `mv_core` and `mv_ui_api` are the only agreed interface. Features implement them; they do not invent parallel ones.
 3. Review by a different agent: consistency checklist below, using `code-review-and-quality`. For contract-touching changes, also `doubt-driven-development`
    (adversarial pass with fresh context).
 

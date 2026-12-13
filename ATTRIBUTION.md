@@ -2,7 +2,7 @@
 
 ## Fonts
 
-Level Craft bundles the following variable fonts:
+Mapveil bundles the following variable fonts:
 
 - **Inter** — SIL Open Font License 1.1. See `assets/fonts/OFL-Inter.txt`.
 - **Archivo** — SIL Open Font License 1.1. See `assets/fonts/OFL-Archivo.txt`.
@@ -20,12 +20,12 @@ under MIT OR Apache-2.0. See:
 - `assets/fonts/LICENSE-egui-phosphor.txt`
 
 Only the regular weight is currently embedded. Semantic names live in
-`lc_canvas::icons`; feature crates should use those instead of upstream
+`mv_canvas::icons`; feature crates should use those instead of upstream
 codepoints.
 
 ## Visual design and widget patterns
 
-The Level Craft editor design system is adapted from **ArtCraft Launcher**,
+The Mapveil editor design system is adapted from **ArtCraft Launcher**,
 which is licensed under MIT OR Apache-2.0. The adaptation covers colour tokens,
 typography choices, square/hairline controls, and a small number of widget
 drawing patterns. No ArtCraft brand assets (logo, wordmark, app icons) are

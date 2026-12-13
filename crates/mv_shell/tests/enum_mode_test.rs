@@ -144,7 +144,7 @@ fn test_save_clears_dirty_and_syncs_saved() {
 #[test]
 fn test_render_enum_mode_frame() {
     let ctx = Context::default();
-    let mut app = ShellApp::new(Project::new("Fleiya Level Design Project"));
+    let mut app = ShellApp::new(Project::new("Mapveil Level Design Project"));
     app.active_mode = AppMode::Enums;
 
     let mut output = ctx.run_ui(Default::default(), |ui| {
@@ -158,7 +158,7 @@ fn test_render_enum_mode_frame() {
 #[test]
 fn test_render_editor_mode_frame() {
     let ctx = Context::default();
-    let mut app = ShellApp::new(Project::new("Fleiya Level Design Project"));
+    let mut app = ShellApp::new(Project::new("Mapveil Level Design Project"));
     app.active_mode = AppMode::Editor;
 
     let mut output = ctx.run_ui(Default::default(), |ui| {

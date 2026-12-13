@@ -25,7 +25,7 @@ pub enum IoError {
         source: serde_json::Error,
     },
 
-    /// The file schema version is newer than this version of Level Craft can handle.
+    /// The file schema version is newer than this version of Mapveil can handle.
     #[error("Unsupported project version {version} in {path} (maximum supported version: {max_supported})")]
     UnsupportedVersion {
         /// Version found in file.

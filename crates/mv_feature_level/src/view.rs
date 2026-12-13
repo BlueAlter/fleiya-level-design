@@ -1,4 +1,4 @@
-//! DocumentView implementation for levels in Level Craft.
+//! DocumentView implementation for levels in Mapveil.
 
 use egui::Ui;
 use mv_core::command::DocKind;

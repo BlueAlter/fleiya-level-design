@@ -1,4 +1,4 @@
-//! Rotating file logger utility for Level Craft.
+//! Rotating file logger utility for Mapveil.
 //!
 //! Provides a thread-safe rotating file writer that appends to `logs/editor.log`
 //! and rotates when the file exceeds a maximum byte limit.

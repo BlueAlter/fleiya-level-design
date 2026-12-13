@@ -1,4 +1,4 @@
-//! Console subsystem for Level Craft.
+//! Console subsystem for Mapveil.
 //!
 //! Provides in-memory ring-buffered logging, Godot-style console UI panel,
 //! and subscriber layer connecting `tracing` to the shell.

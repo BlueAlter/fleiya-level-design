@@ -1,4 +1,4 @@
-//! Stable identifier types and deterministic ID generation for Level Craft.
+//! Stable identifier types and deterministic ID generation for Mapveil.
 
 use serde::{Deserialize, Serialize};
 

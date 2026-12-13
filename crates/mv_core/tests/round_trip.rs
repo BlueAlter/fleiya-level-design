@@ -193,7 +193,7 @@ fn test_core_model_serde_round_trip() {
         ..Default::default()
     };
 
-    let mut project = Project::new("LevelCraft_Demo");
+    let mut project = Project::new("Mapveil_Demo");
     project.defs.tilesets.push(tileset);
     project.defs.enums.push(enum_def);
     project.defs.entities.push(entity_def);
@@ -291,7 +291,7 @@ fn test_core_model_serde_round_trip() {
 
     assert_eq!(project, deserialized);
     assert_eq!(deserialized.version, Project::CURRENT_VERSION);
-    assert_eq!(deserialized.name, "LevelCraft_Demo");
+    assert_eq!(deserialized.name, "Mapveil_Demo");
 
     // Verify lookup helpers still work on deserialized object
     assert!(deserialized.world(world_id).is_some());

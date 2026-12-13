@@ -1,4 +1,4 @@
-//! Tests verifying Fleiya Level Design Project features:
+//! Tests verifying Mapveil Level Design Project features:
 //! 1. Project panel displays worlds as asset tree without collapsible levels.
 //! 2. Double-clicking a world directly opens that world.
 //! 3. Layer, Entities, Tileset, and Enum open as windows, not in the central tab bar.
@@ -22,7 +22,7 @@ use mv_ui_api::EditorCtx;
 
 #[test]
 fn test_world_double_click_opens_world_tab() {
-    let mut shell = ShellApp::new(Project::new("Fleiya Level Design Project"));
+    let mut shell = ShellApp::new(Project::new("Mapveil Level Design Project"));
     let world_id = WorldId(1);
     let mut world = World::new(world_id, "Overworld");
     world
@@ -47,7 +47,7 @@ fn test_world_double_click_opens_world_tab() {
 
 #[test]
 fn test_definition_tabs_and_windows_behavior() {
-    let mut shell = ShellApp::new(Project::new("Fleiya Level Design Project"));
+    let mut shell = ShellApp::new(Project::new("Mapveil Level Design Project"));
 
     // Add sample definitions so documents are valid
     shell.project.defs.tilesets.push(TilesetDef {
@@ -116,7 +116,7 @@ fn test_definition_tabs_and_windows_behavior() {
 
 #[test]
 fn test_add_tileset_command_and_persistence() {
-    let mut shell = ShellApp::new(Project::new("Fleiya Level Design Project"));
+    let mut shell = ShellApp::new(Project::new("Mapveil Level Design Project"));
     assert_eq!(shell.project.defs.tilesets.len(), 0);
 
     let tileset_def = TilesetDef {
@@ -167,7 +167,7 @@ fn test_combined_tileset_panel_renders_per_layer_type() {
     assert_eq!(panel.id().as_str(), "tileset");
     assert_eq!(panel.title(), "Tileset");
 
-    let mut project = Project::new("Fleiya Level Design Project");
+    let mut project = Project::new("Mapveil Level Design Project");
 
     // Add a Tileset
     project.defs.tilesets.push(TilesetDef {

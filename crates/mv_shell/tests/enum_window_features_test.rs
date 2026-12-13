@@ -32,7 +32,7 @@ fn test_tileset_dialog_pan_and_zoom() {
 
 #[test]
 fn test_enum_delete_cascade_command() {
-    let mut app = ShellApp::new(Project::new("Fleiya Level Design Project"));
+    let mut app = ShellApp::new(Project::new("Mapveil Level Design Project"));
     let enum_id = EnumDefId(1);
     app.project.defs.enums.push(EnumDef {
         id: enum_id,
@@ -59,7 +59,7 @@ fn test_enum_delete_cascade_command() {
 
 #[test]
 fn test_enum_window_closed_by_default_on_launch() {
-    let app = ShellApp::new(Project::new("Fleiya Level Design Project"));
+    let app = ShellApp::new(Project::new("Mapveil Level Design Project"));
     assert!(
         !app.show_enum_window,
         "Enum window must NOT open automatically when the app is launched"
@@ -68,7 +68,7 @@ fn test_enum_window_closed_by_default_on_launch() {
 
 #[test]
 fn test_enum_window_renders_when_opened() {
-    let mut app = ShellApp::new(Project::new("Fleiya Level Design Project"));
+    let mut app = ShellApp::new(Project::new("Mapveil Level Design Project"));
     app.project.defs.tilesets.push(TilesetDef {
         id: TilesetDefId(1),
         name: "Dungeon_16".to_string(),
@@ -125,7 +125,7 @@ fn test_enum_window_renders_when_opened() {
 
 #[test]
 fn test_bound_tile_delete_command() {
-    let mut app = ShellApp::new(Project::new("Fleiya Level Design Project"));
+    let mut app = ShellApp::new(Project::new("Mapveil Level Design Project"));
     let enum_id = EnumDefId(1);
     app.project.defs.enums.push(EnumDef {
         id: enum_id,
@@ -155,7 +155,7 @@ fn test_bound_tile_delete_command() {
 
 #[test]
 fn test_enum_add_value_and_sort() {
-    let mut app = ShellApp::new(Project::new("Fleiya Level Design Project"));
+    let mut app = ShellApp::new(Project::new("Mapveil Level Design Project"));
     let enum_id = EnumDefId(1);
     app.project.defs.enums.push(EnumDef {
         id: enum_id,
@@ -226,7 +226,7 @@ fn test_tileset_dialog_lifecycle() {
 
 #[test]
 fn test_enum_defs_reorder_command() {
-    let mut app = ShellApp::new(Project::new("Fleiya Level Design Project"));
+    let mut app = ShellApp::new(Project::new("Mapveil Level Design Project"));
     app.project.defs.enums.push(EnumDef {
         id: EnumDefId(1),
         name: "First".to_string(),
@@ -278,7 +278,7 @@ fn test_tileset_dialog_grid_toggle() {
 fn test_enum_delete_modal_flow() {
     use mv_shell::features::enums::window::PendingDeleteModal;
 
-    let mut app = ShellApp::new(Project::new("Fleiya Level Design Project"));
+    let mut app = ShellApp::new(Project::new("Mapveil Level Design Project"));
     let enum_id = EnumDefId(10);
     app.project.defs.enums.push(EnumDef {
         id: enum_id,
@@ -335,7 +335,7 @@ fn test_enum_delete_modal_flow() {
 fn test_enum_value_delete_modal_flow() {
     use mv_shell::features::enums::window::PendingDeleteModal;
 
-    let mut app = ShellApp::new(Project::new("Fleiya Level Design Project"));
+    let mut app = ShellApp::new(Project::new("Mapveil Level Design Project"));
     let enum_id = EnumDefId(20);
     app.project.defs.enums.push(EnumDef {
         id: enum_id,
