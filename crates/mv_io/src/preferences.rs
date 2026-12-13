@@ -111,6 +111,7 @@ impl Default for AppPreferences {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum WorkspaceStartupMode {
     /// Open directly into the level and world Editor workspace.
+    #[default]
     Editor,
     /// Open directly into the Layer Definitions workspace.
     Layers,
@@ -119,7 +120,6 @@ pub enum WorkspaceStartupMode {
     /// Open directly into the Tilesets workspace.
     Tilesets,
     /// Open directly into the Enum Definitions workspace.
-    #[default]
     Enums,
     /// Open directly into the Settings workspace.
     Settings,
@@ -179,7 +179,7 @@ impl Default for GeneralPreferences {
             last_project_path: None,
             confirm_before_exit_unsaved: true,
             enable_editor_workspace: true,
-            default_workspace: WorkspaceStartupMode::Enums,
+            default_workspace: WorkspaceStartupMode::Editor,
             show_launcher_on_startup: true,
             recent_projects: Vec::new(),
         }

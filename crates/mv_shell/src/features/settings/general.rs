@@ -88,28 +88,8 @@ pub fn render_general_section(
             if styled_checkbox(
                 ui,
                 t,
-                &mut app.preferences.general.show_launcher_on_startup,
-                "Show project launcher on startup",
-            )
-            .changed()
-            {
-                changed = true;
-            }
-            if styled_checkbox(
-                ui,
-                t,
                 &mut app.preferences.general.auto_open_last_project,
                 "Auto-open last project on startup",
-            )
-            .changed()
-            {
-                changed = true;
-            }
-            if styled_checkbox(
-                ui,
-                t,
-                &mut app.preferences.general.show_launcher_on_startup,
-                "Show project launcher on startup",
             )
             .changed()
             {

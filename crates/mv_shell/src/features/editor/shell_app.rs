@@ -265,7 +265,7 @@ impl ShellApp {
             file_dialogs: Arc::new(NativeFileDialogService::new()),
             pending_file_dialogs: Vec::new(),
             pending_new_project_name: None,
-            active_mode: crate::features::editor::app_mode::AppMode::Enums,
+            active_mode: crate::features::editor::app_mode::AppMode::Editor,
             launcher: crate::features::project::launcher::LauncherState::default(),
             enum_drafts,
             enum_saved_defs,
@@ -686,6 +686,7 @@ impl ShellApp {
         self.assets
             .set_project_dir(path.parent().map(|p| p.to_path_buf()));
         self.is_dirty = false;
+        self.launcher.opened_settings_from_launcher = false;
         self.preferences.general.last_project_path = Some(path.display().to_string());
         self.record_recent_project(path);
         self.save_preferences();
@@ -712,6 +713,7 @@ impl ShellApp {
         self.open_project_from_path(path)?;
         self.open_first_level();
         self.active_mode = crate::features::editor::app_mode::AppMode::Editor;
+        self.launcher.opened_settings_from_launcher = false;
         self.launcher.close();
         Ok(())
     }
@@ -772,6 +774,7 @@ impl ShellApp {
         self.open_documents.clear();
         self.dock_state = DockState::new(Vec::new());
         self.is_dirty = false;
+        self.launcher.opened_settings_from_launcher = false;
         self.preferences.general.last_project_path = Some(path.display().to_string());
         self.record_recent_project(path);
         self.save_preferences();
@@ -844,6 +847,7 @@ impl ShellApp {
         self.open_documents.clear();
         self.save_project_to_path(path)?;
         self.active_mode = crate::features::editor::app_mode::AppMode::Editor;
+        self.launcher.opened_settings_from_launcher = false;
         self.launcher.close();
         Ok(())
     }
@@ -905,6 +909,10 @@ impl ShellApp {
                             "Failed to open project from dialog"
                         );
                         self.status_message = format!("Failed to open project: {error}");
+                    } else {
+                        self.open_first_level();
+                        self.active_mode = crate::features::editor::app_mode::AppMode::Editor;
+                        self.launcher.close();
                     }
                 }
                 FileDialogAction::SaveProjectAs => {
@@ -1178,23 +1186,28 @@ impl ShellApp {
         }
 
         // 2b. Vertical left workspace rail (Editor, Layers, Entities, Tilesets, Enums)
-        Panel::left("workspace_rail")
-            .exact_size(crate::features::editor::app_mode::WORKSPACE_RAIL_WIDTH)
-            .resizable(false)
-            .frame(
-                egui::Frame::new()
-                    .fill(tokens.panel)
-                    .inner_margin(egui::Margin::ZERO),
-            )
-            .show(ui, |ui| {
-                crate::features::editor::app_mode::render_workspace_rail(
-                    ui,
-                    &mut self.active_mode,
-                    self.enum_unsaved,
-                    self.preferences.general.enable_editor_workspace,
-                    &tokens,
-                );
-            });
+        let hide_rail_for_launcher_settings = self.active_mode
+            == crate::features::editor::app_mode::AppMode::Settings
+            && self.launcher.opened_settings_from_launcher;
+        if !hide_rail_for_launcher_settings {
+            Panel::left("workspace_rail")
+                .exact_size(crate::features::editor::app_mode::WORKSPACE_RAIL_WIDTH)
+                .resizable(false)
+                .frame(
+                    egui::Frame::new()
+                        .fill(tokens.panel)
+                        .inner_margin(egui::Margin::ZERO),
+                )
+                .show(ui, |ui| {
+                    crate::features::editor::app_mode::render_workspace_rail(
+                        ui,
+                        &mut self.active_mode,
+                        self.enum_unsaved,
+                        self.preferences.general.enable_editor_workspace,
+                        &tokens,
+                    );
+                });
+        }
         match self.active_mode {
             crate::features::editor::app_mode::AppMode::Editor => {
                 let mut dock_geometry =
@@ -1401,6 +1414,7 @@ impl ShellApp {
         DockArea::new(&mut self.dock_state)
             .id(Id::new("central_document_dock_area"))
             .style(dock_style)
+            .show_leaf_collapse_buttons(false)
             .show_inside(ui, &mut tab_viewer);
 
         // Prune any documents that were closed or became invalid, or that should not be tabs
@@ -1497,6 +1511,7 @@ impl ShellApp {
                             self.status_message = format!("Failed to save project: {e}");
                         } else {
                             self.is_dirty = false;
+                            self.launcher.opened_settings_from_launcher = false;
                             self.status_message = format!("Saved project to {}", path.display());
                         }
                     } else {

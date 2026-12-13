@@ -18,13 +18,13 @@ pub const WORKSPACE_RAIL_WIDTH: f32 = 44.0;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum AppMode {
     /// Level and world editor with dock panels.
+    #[default]
     Editor,
     /// Dedicated layer definitions management mode.
     Layers,
     /// Dedicated entity definitions management mode.
     Entities,
     /// Dedicated enum definitions management mode.
-    #[default]
     Enums,
     /// Dedicated tileset definitions and atlas management mode.
     Tilesets,

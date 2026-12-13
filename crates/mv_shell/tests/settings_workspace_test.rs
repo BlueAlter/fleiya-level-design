@@ -35,7 +35,7 @@ fn ctrl_6_and_ctrl_comma_switch_to_settings_workspace() {
     theme::apply(&ctx, ThemeChoice::Dark);
 
     let mut app = ShellApp::new(Project::new("Settings Nav"));
-    assert_eq!(app.active_mode, AppMode::Enums);
+    assert_eq!(app.active_mode, AppMode::Editor);
     assert_eq!(AppMode::Settings.workspace_title(), "SETTINGS WORKSPACE");
 
     run_key_frame(&ctx, Key::Num6, Modifiers::CTRL);
@@ -188,7 +188,7 @@ fn custom_keybinding_dispatch_uses_rebound_shortcut() {
     // Old Ctrl+6 must no longer trigger Settings
     run_key_frame(&ctx, Key::Num6, Modifiers::CTRL);
     handle_global_shortcuts(&mut app, &ctx);
-    assert_eq!(app.active_mode, AppMode::Enums);
+    assert_eq!(app.active_mode, AppMode::Editor);
 
     // New F9 must switch to Settings
     run_key_frame(&ctx, Key::F9, Modifiers::NONE);

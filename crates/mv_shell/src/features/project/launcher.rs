@@ -20,6 +20,7 @@ pub struct LauncherState {
     pub new_project_name: String,
     pub discard_unsaved: bool,
     pub error: Option<String>,
+    pub opened_settings_from_launcher: bool,
 }
 
 impl LauncherState {
@@ -28,6 +29,7 @@ impl LauncherState {
         self.visible = true;
         self.discard_unsaved = false;
         self.error = None;
+        self.opened_settings_from_launcher = false;
     }
 
     /// Closes the launcher and clears transient confirmation/error state.
@@ -216,6 +218,7 @@ pub fn render_launcher(app: &mut ShellApp, ui: &mut Ui) {
 
     if go_settings {
         app.launcher.close();
+        app.launcher.opened_settings_from_launcher = true;
         app.active_mode = AppMode::Settings;
     } else if create_new {
         let name = app.launcher.new_project_name.clone();

@@ -71,6 +71,8 @@ pub fn render_menu_bar(app: &mut ShellApp, ui: &mut Ui) {
                         app.undo_stack.clear();
                         app.open_documents.clear();
                         app.dock_state = DockState::new(Vec::new());
+                        app.active_mode = AppMode::Editor;
+                        app.launcher.opened_settings_from_launcher = false;
                         app.is_dirty = false;
                         app.status_message = "New project created".to_string();
                         ui.close();

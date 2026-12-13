@@ -96,8 +96,8 @@ pub fn render_level_canvas(
     let response = ui.allocate_rect(available_rect, Sense::click_and_drag());
     let painter = ui.painter().with_clip_rect(available_rect);
 
-    // Fill background
-    painter.rect_filled(available_rect, 0.0, t.canvas);
+    // Fill outer workspace well (matches atlas canvas background)
+    painter.rect_filled(available_rect, 0.0, t.sunken);
 
     // 1. Pan & Zoom Input Handling
     let is_space = ui.input(|i| i.key_down(Key::Space));

@@ -70,7 +70,7 @@ fn test_workspace_rail_order_and_unique_icons() {
 #[test]
 fn test_mode_shortcuts_ctrl_4_ctrl_5_and_enabled_ctrl_1() {
     let mut app = ShellApp::new(Project::new("Test Mode Shortcuts"));
-    assert_eq!(app.active_mode, AppMode::Enums);
+    assert_eq!(app.active_mode, AppMode::Editor);
     let ctx = Context::default();
 
     // 1. Ctrl+4 switches to Tilesets
@@ -148,7 +148,7 @@ fn test_shows_unsaved_only_for_enums() {
 #[test]
 fn test_ctrl_2_switches_to_layers_workspace_and_dockind_focuses() {
     let mut app = ShellApp::new(Project::new("Test Layers Mode"));
-    assert_eq!(app.active_mode, AppMode::Enums);
+    assert_eq!(app.active_mode, AppMode::Editor);
     let ctx = Context::default();
 
     let mut raw_input = RawInput::default();
@@ -175,7 +175,7 @@ fn test_ctrl_2_switches_to_layers_workspace_and_dockind_focuses() {
 #[test]
 fn test_ctrl_3_switches_to_entities_workspace_and_dockind_focuses() {
     let mut app = ShellApp::new(Project::new("Test Entities Mode"));
-    assert_eq!(app.active_mode, AppMode::Enums);
+    assert_eq!(app.active_mode, AppMode::Editor);
     let ctx = Context::default();
 
     let mut raw_input = RawInput::default();
@@ -219,7 +219,7 @@ fn test_headless_frame_tilesets_mode_renders_cleanly() {
 #[test]
 fn test_dockind_tileset_def_switches_mode_and_selects_tileset() {
     let mut app = ShellApp::new(Project::new("Test DocKind"));
-    assert_eq!(app.active_mode, AppMode::Enums);
+    assert_eq!(app.active_mode, AppMode::Editor);
     assert_eq!(app.selected_tileset_def, None);
 
     app.open_document(DocKind::TilesetDef(TilesetDefId(42)));
@@ -297,7 +297,7 @@ fn test_navigation_switching_and_active_highlight() {
 
     // 2. Switching modes via Ctrl+4 and Ctrl+5
     let mut app = ShellApp::new(Project::new("Navigation Test"));
-    assert_eq!(app.active_mode, AppMode::Enums);
+    assert_eq!(app.active_mode, AppMode::Editor);
 
     for (key, mode) in [
         (Key::Num4, AppMode::Tilesets),
@@ -330,8 +330,8 @@ fn test_top_header_displays_active_workspace_title_and_rail_renders() {
     mv_canvas::theme::apply(&ctx, mv_canvas::theme::ThemeChoice::Dark);
 
     let mut app = ShellApp::new(Project::new("Header Title Test"));
-    assert_eq!(app.active_mode, AppMode::Enums);
-    assert_eq!(app.active_mode.workspace_title(), "ENUM WORKSPACE");
+    assert_eq!(app.active_mode, AppMode::Editor);
+    assert_eq!(app.active_mode.workspace_title(), "EDITOR WORKSPACE");
 
     let mut out_enum = ctx.run_ui(RawInput::default(), |ui| {
         app.ui(ui);
@@ -341,14 +341,14 @@ fn test_top_header_displays_active_workspace_title_and_rail_renders() {
     let mut found_enum_title = false;
     for clipped in &out_enum.shapes {
         if let egui::Shape::Text(t) = &clipped.shape {
-            if t.galley.text() == "ENUM WORKSPACE" {
+            if t.galley.text() == "EDITOR WORKSPACE" {
                 found_enum_title = true;
             }
         }
     }
     assert!(
         found_enum_title,
-        "Top header must display active workspace title 'ENUM WORKSPACE'"
+        "Top header must display active workspace title 'EDITOR WORKSPACE'"
     );
 
     app.active_mode = AppMode::Tilesets;

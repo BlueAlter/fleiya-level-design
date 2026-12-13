@@ -10,7 +10,7 @@ use mv_shell::ShellApp;
 #[test]
 fn test_app_mode_default_and_switching() {
     let mut app = ShellApp::new(Project::new("Test Project"));
-    assert_eq!(app.active_mode, AppMode::Enums);
+    assert_eq!(app.active_mode, AppMode::Editor);
 
     // Switch to Tilesets mode
     app.active_mode = AppMode::Tilesets;
