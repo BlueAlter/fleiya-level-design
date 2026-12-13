@@ -645,6 +645,9 @@ pub fn render_auto_rule_tile_picker(
 
     let mut close = false;
     let current_sel = picker_state.picker.selected_tile_rect;
+    picker_state
+        .picker
+        .set_project_root(app.project_path.as_deref().and_then(|p| p.parent()));
     match picker_state.picker.show(ui.ctx(), &ts_data, current_sel) {
         TilePickerEvent::Selected(tile_rect) => {
             if let Some(rule) = def

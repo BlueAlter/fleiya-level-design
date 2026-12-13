@@ -145,6 +145,8 @@ pub struct TilePicker {
     pub project_tilesets: Vec<(TilesetDefId, String)>,
     /// Last rendered screen rect of the floating top-left tileset ComboBox.
     floating_combo_rect: Option<Rect>,
+    /// Project root directory for resolving relative tileset paths.
+    pub project_root: Option<PathBuf>,
 }
 
 impl Default for TilePicker {
@@ -169,6 +171,7 @@ impl Default for TilePicker {
             available_tilesets: Vec::new(),
             project_tilesets: Vec::new(),
             floating_combo_rect: None,
+            project_root: None,
         }
     }
 }
@@ -700,24 +703,36 @@ impl TilePicker {
             return cached.clone();
         }
 
-        let res = Self::load_image_to_texture(ctx, tileset);
+        let res = Self::load_image_to_texture(ctx, tileset, self.project_root.as_deref());
         self.textures.insert(tileset.id, res.clone());
         res
+    }
+
+    /// Sets the project root directory for resolving relative tileset paths.
+    pub fn set_project_root(&mut self, root: Option<&std::path::Path>) {
+        let next = root.map(std::path::Path::to_path_buf);
+        if self.project_root != next {
+            self.project_root = next;
+            self.textures.clear();
+        }
     }
 
     /// Reads tileset image file bytes and uploads them as a NEAREST TextureHandle.
     fn load_image_to_texture(
         ctx: &egui::Context,
         tileset: &TilesetData,
+        project_root: Option<&std::path::Path>,
     ) -> Result<CachedTextureInfo, String> {
-        let candidate_paths = [
-            PathBuf::from(&tileset.path),
-            PathBuf::from("examples/sample_project").join(&tileset.path),
-            PathBuf::from("examples").join(&tileset.path),
-            PathBuf::from("../../").join(&tileset.path),
-            PathBuf::from("../../examples/sample_project").join(&tileset.path),
-            PathBuf::from("../../examples").join(&tileset.path),
-        ];
+        let raw_path = PathBuf::from(&tileset.path);
+        let mut candidate_paths = Vec::new();
+        if raw_path.is_absolute() {
+            candidate_paths.push(raw_path);
+        } else {
+            if let Some(root) = project_root {
+                candidate_paths.push(root.join(&raw_path));
+            }
+            candidate_paths.push(raw_path);
+        }
 
         let mut loaded_bytes = None;
         let mut last_err = String::new();

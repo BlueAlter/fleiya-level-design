@@ -597,6 +597,7 @@ fn render_group_icon_picker(
     let ts_data = TilesetData::from(&ts);
     let current_sel = picker.selected_tile_rect;
     let mut close = false;
+    picker.set_project_root(app.project_path.as_deref().and_then(|p| p.parent()));
     match picker.show(ui.ctx(), &ts_data, current_sel) {
         TilePickerEvent::Selected(tile_rect) => {
             if let Some(grp) = def.rule_group(gid).cloned() {

@@ -51,6 +51,9 @@ pub fn render_tile_picker_modal(app: &mut ShellApp, ctx: &Context, state: &mut E
         None
     };
 
+    state
+        .tile_picker
+        .set_project_root(app.project_path.as_deref().and_then(|p| p.parent()));
     match state
         .tile_picker
         .show(ctx, &active_tileset_data, current_bound_tile_rect)

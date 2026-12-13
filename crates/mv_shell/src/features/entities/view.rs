@@ -250,6 +250,7 @@ fn render_entity_tile_picker(
 
     let mut close_picker = false;
     let current_sel = picker.selected_tile_rect;
+    picker.set_project_root(app.project_path.as_deref().and_then(|p| p.parent()));
     match picker.show(ui.ctx(), &ts_data, current_sel) {
         TilePickerEvent::Selected(tile_rect) => {
             if let Some(def) = app.project.defs.entity(entity_id).cloned() {

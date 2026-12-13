@@ -472,6 +472,7 @@ fn render_intgrid_tile_picker(
     let current_sel = picker.selected_tile_rect;
     let mut keep_open = true;
 
+    picker.set_project_root(app.project_path.as_deref().and_then(|p| p.parent()));
     match picker.show(ui.ctx(), &ts_data, current_sel) {
         TilePickerEvent::Selected(rect) => {
             if let Some(val) = def.int_grid_values.get(val_idx) {
