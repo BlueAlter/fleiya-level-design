@@ -1,7 +1,7 @@
----
+﻿---
 id: T-0213
 title: Write definition files on project save
-status: todo
+status: done
 owner: -
 role: integrator
 scope: [crates/lc_io/src, crates/lc_io/tests, crates/lc_io/examples, examples/sample_project]
@@ -11,10 +11,15 @@ skills: [incremental-implementation, test-driven-development, source-driven-deve
 
 # Write definition files on project save (ADR-0021, stage 1/3)
 
+> **Delivered 2026-12-13.** Implemented together with T-0214 and T-0215 in one
+> change (`crates/lc_io/src/def_files.rs`): the writer already emits version 2,
+> so the planned dual-write step was not needed. `project.mvproj` and the
+> `.lcproj` → `.mvproj` rename are included.
+
 ## Goal
 
 `save_project` writes `entity.mve`, `enum.mvn`, `tilesets/<slug>.mvt` and
-`layers/<slug>.mvl`, records them as ordered references in `project.lcproj`,
+`layers/<slug>.mvl`, records them as ordered references in `project.mvproj`,
 and still writes the inline `defs` block so a build without T-0214 keeps
 opening the project. Orphaned def files are pruned; images never are.
 
@@ -118,14 +123,14 @@ two layers, one entity, one enum):
 - `.mvt` `tileset.path` starts with `../assets/`;
 - `.mvt` `image_size` equals the real PNG size for an existing test PNG and is
   `null` for a missing one;
-- `project.lcproj` contains both the inline `defs` block and `def_refs`, and
+- `project.mvproj` contains both the inline `defs` block and `def_refs`, and
   `def_refs` order equals `project.defs` order;
 - `load_project` still returns a `Project` equal to the one saved (inline path,
   unchanged reader).
 
 ### 4. Prune
 
-After `project.lcproj` is written:
+After `project.mvproj` is written:
 
 ```rust
 def_files::prune_orphans(project_dir, &def_refs)?;
@@ -144,8 +149,8 @@ still exist. Delete a layer, save → its `.mvl` is gone. Run the same save twic
 ### 5. Convert the sample project
 
 New `crates/lc_io/examples/rewrite_project.rs`: `rewrite_project <path to
-project.lcproj>` loads and saves in place, prints the path it rewrote. Run it on
-`examples/sample_project/project.lcproj`. The result must keep every current
+project.mvproj>` loads and saves in place, prints the path it rewrote. Run it on
+`examples/sample_project/project.mvproj`. The result must keep every current
 value (the sample has uncommitted user edits — preserve them, do not regenerate
 from `create_sample_project()`), plus the new def files and `def_refs`.
 
@@ -163,7 +168,7 @@ in the same commit with a one-line explanation.
 
 - [ ] `entity.mve`, `enum.mvn`, `tilesets/*.mvt`, `layers/*.mvl` written on every
       save, each with `format` + `version`
-- [ ] `project.lcproj` keeps inline `defs` and gains ordered `def_refs`
+- [ ] `project.mvproj` keeps inline `defs` and gains ordered `def_refs`
 - [ ] `.mvt` stores the PNG path relative to the `.mvt`, plus `image_size`
 - [ ] Rename/delete leaves no stale `.mvt`/`.mvl`; no `.png` ever deleted
 - [ ] Invalid names, reserved stems and case-only collisions produce distinct,

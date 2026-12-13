@@ -74,7 +74,8 @@ pub fn render_entity_live_preview(
             zoom = (zoom * (1.0 + scroll_y * 0.0025)).clamp(0.25, 6.0);
         }
     }
-    if resp.dragged() {
+    if resp.dragged_by(egui::PointerButton::Primary) || resp.dragged_by(egui::PointerButton::Middle)
+    {
         pan += resp.drag_delta();
     }
     if resp.double_clicked() {

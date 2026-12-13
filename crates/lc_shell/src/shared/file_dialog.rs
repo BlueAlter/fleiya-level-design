@@ -132,12 +132,12 @@ enum DialogRequest {
 }
 
 fn run_dialog(request: DialogRequest) -> FileDialogOutcome {
-    let dialog = rfd::FileDialog::new().add_filter("Mapveil Level Design", &["lcproj"]);
+    let dialog = rfd::FileDialog::new().add_filter("Mapveil Level Design", &["mvproj", "lcproj"]);
     let picked = match request {
         DialogRequest::OpenProject => dialog.set_title("Open Mapveil Level Design").pick_file(),
         DialogRequest::SaveProjectAs => dialog
             .set_title("Save Mapveil Level Design As")
-            .set_file_name("project.lcproj")
+            .set_file_name("project.mvproj")
             .save_file(),
     };
 
@@ -147,12 +147,12 @@ fn run_dialog(request: DialogRequest) -> FileDialogOutcome {
     }
 }
 
-/// Adds the `.lcproj` extension when the user omits it in the save dialog.
+/// Adds the `.mvproj` extension when the user omits it in the save dialog.
 pub(crate) fn normalize_project_path(path: PathBuf) -> PathBuf {
     if path.extension().is_some() {
         path
     } else {
-        path.with_extension("lcproj")
+        path.with_extension("mvproj")
     }
 }
 
@@ -225,11 +225,11 @@ mod tests {
     fn normalize_project_path_adds_missing_extension() {
         assert_eq!(
             normalize_project_path(PathBuf::from("/tmp/my_game")),
-            PathBuf::from("/tmp/my_game.lcproj")
+            PathBuf::from("/tmp/my_game.mvproj")
         );
         assert_eq!(
-            normalize_project_path(PathBuf::from("/tmp/my_game.lcproj")),
-            PathBuf::from("/tmp/my_game.lcproj")
+            normalize_project_path(PathBuf::from("/tmp/my_game.mvproj")),
+            PathBuf::from("/tmp/my_game.mvproj")
         );
         assert_eq!(
             normalize_project_path(PathBuf::from("/tmp/archive.backup")),

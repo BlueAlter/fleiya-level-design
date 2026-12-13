@@ -1,0 +1,19 @@
+{
+  "format": "mapveil.tileset",
+  "version": 1,
+  "image_size": [
+    512,
+    1024
+  ],
+  "tileset": {
+    "id": 2,
+    "name": "Icons",
+    "path": "../assets/tilesets/finalbossblues-icons_full_16.png",
+    "tile_size": [
+      16,
+      16
+    ],
+    "spacing": 0,
+    "padding": 0
+  }
+}

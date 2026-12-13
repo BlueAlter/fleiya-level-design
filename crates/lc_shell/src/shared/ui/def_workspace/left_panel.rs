@@ -8,7 +8,7 @@ use lc_canvas::icons::Icon;
 use lc_canvas::theme::Tokens;
 
 use super::tag_groups::{group_items_by_tag, tag_group_container};
-use super::{DEF_PANEL_PADDING, DEF_PANEL_WIDTH, DEF_SEARCH_HEIGHT};
+use super::{DEF_PANEL_PADDING, DEF_SEARCH_HEIGHT};
 use crate::shared::ui::drag_list::DragListState;
 use crate::shared::ui::icon_button::{icon_button, IconButtonStyle};
 use crate::shared::ui::reorder_list::{reorder_list, ListItem};

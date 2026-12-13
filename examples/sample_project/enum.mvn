@@ -1,0 +1,787 @@
+{
+  "format": "mapveil.enum",
+  "version": 1,
+  "enums": [
+    {
+      "id": 2,
+      "name": "ItemRarity",
+      "tileset_id": 2,
+      "values": [
+        {
+          "id": "Uncommon",
+          "name": "Uncommon Item",
+          "color": [
+            61,
+            214,
+            184,
+            255
+          ],
+          "tile": null
+        },
+        {
+          "id": "Common",
+          "name": "Common Item",
+          "color": [
+            156,
+            163,
+            175,
+            255
+          ],
+          "tile": {
+            "tileset_id": 2,
+            "tile_id": 566,
+            "flip_x": false,
+            "flip_y": false
+          }
+        },
+        {
+          "id": "Rare",
+          "name": "Rare Item",
+          "color": [
+            45,
+            129,
+            255,
+            255
+          ],
+          "tile": null
+        },
+        {
+          "id": "Epic",
+          "name": "Epic Artifact",
+          "color": [
+            168,
+            85,
+            247,
+            255
+          ],
+          "tile": null
+        },
+        {
+          "id": "Legendary",
+          "name": "Legendary Relic",
+          "color": [
+            255,
+            193,
+            77,
+            255
+          ],
+          "tile": null
+        }
+      ]
+    },
+    {
+      "id": 1,
+      "name": "BiomeType",
+      "tileset_id": 1,
+      "values": [
+        {
+          "id": "Forest",
+          "name": "Deep Forest",
+          "color": [
+            46,
+            139,
+            87,
+            255
+          ],
+          "tile": null
+        },
+        {
+          "id": "Desert",
+          "name": "Arid Desert",
+          "color": [
+            237,
+            201,
+            175,
+            255
+          ],
+          "tile": null
+        },
+        {
+          "id": "Tundra",
+          "name": "Frozen Tundra",
+          "color": [
+            176,
+            224,
+            230,
+            255
+          ],
+          "tile": null
+        },
+        {
+          "id": "Volcanic",
+          "name": "Volcano",
+          "color": [
+            178,
+            34,
+            34,
+            255
+          ],
+          "tile": null
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "WeaponType",
+      "tileset_id": 2,
+      "values": [
+        {
+          "id": "Bow",
+          "name": "Hunting Bow",
+          "color": [
+            139,
+            69,
+            19,
+            255
+          ],
+          "tile": {
+            "tileset_id": 2,
+            "tile_id": 1062,
+            "flip_x": false,
+            "flip_y": false
+          }
+        },
+        {
+          "id": "Staff",
+          "name": "Magic Staff",
+          "color": [
+            147,
+            112,
+            219,
+            255
+          ],
+          "tile": {
+            "tileset_id": 2,
+            "tile_id": 967,
+            "flip_x": false,
+            "flip_y": false
+          }
+        },
+        {
+          "id": "Dagger",
+          "name": "Rogue Dagger",
+          "color": [
+            70,
+            130,
+            180,
+            255
+          ],
+          "tile": {
+            "tileset_id": 2,
+            "tile_id": 864,
+            "flip_x": false,
+            "flip_y": false
+          }
+        },
+        {
+          "id": "Sword",
+          "name": "Iron Sword",
+          "color": [
+            160,
+            160,
+            160,
+            255
+          ],
+          "tile": {
+            "tileset_id": 2,
+            "tile_id": 867,
+            "flip_x": false,
+            "flip_y": false
+          }
+        },
+        {
+          "id": "Axe",
+          "name": "Battleaxe",
+          "color": [
+            205,
+            92,
+            92,
+            255
+          ],
+          "tile": {
+            "tileset_id": 2,
+            "tile_id": 903,
+            "flip_x": false,
+            "flip_y": false
+          }
+        },
+        {
+          "id": "Spear",
+          "name": "Pike",
+          "color": [
+            218,
+            165,
+            32,
+            255
+          ],
+          "tile": {
+            "tileset_id": 2,
+            "tile_id": 939,
+            "flip_x": false,
+            "flip_y": false
+          }
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Enum_4",
+      "values": [
+        {
+          "id": "Common",
+          "name": "Common",
+          "color": [
+            156,
+            163,
+            175,
+            255
+          ],
+          "tile": null
+        },
+        {
+          "id": "Uncommon",
+          "name": "Uncommon",
+          "color": [
+            61,
+            214,
+            184,
+            255
+          ],
+          "tile": null
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Enum_5",
+      "values": [
+        {
+          "id": "Common",
+          "name": "Common",
+          "color": [
+            156,
+            163,
+            175,
+            255
+          ],
+          "tile": null
+        },
+        {
+          "id": "Uncommon",
+          "name": "Uncommon",
+          "color": [
+            61,
+            214,
+            184,
+            255
+          ],
+          "tile": null
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Enum_6",
+      "values": [
+        {
+          "id": "Common",
+          "name": "Common",
+          "color": [
+            156,
+            163,
+            175,
+            255
+          ],
+          "tile": null
+        },
+        {
+          "id": "Uncommon",
+          "name": "Uncommon",
+          "color": [
+            61,
+            214,
+            184,
+            255
+          ],
+          "tile": null
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "name": "Enum_7",
+      "values": [
+        {
+          "id": "Common",
+          "name": "Common",
+          "color": [
+            156,
+            163,
+            175,
+            255
+          ],
+          "tile": null
+        },
+        {
+          "id": "Uncommon",
+          "name": "Uncommon",
+          "color": [
+            61,
+            214,
+            184,
+            255
+          ],
+          "tile": null
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "name": "Enum_8",
+      "values": [
+        {
+          "id": "Common",
+          "name": "Common",
+          "color": [
+            156,
+            163,
+            175,
+            255
+          ],
+          "tile": null
+        },
+        {
+          "id": "Uncommon",
+          "name": "Uncommon",
+          "color": [
+            61,
+            214,
+            184,
+            255
+          ],
+          "tile": null
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "name": "Enum_9",
+      "values": [
+        {
+          "id": "Common",
+          "name": "Common",
+          "color": [
+            156,
+            163,
+            175,
+            255
+          ],
+          "tile": null
+        },
+        {
+          "id": "Uncommon",
+          "name": "Uncommon",
+          "color": [
+            61,
+            214,
+            184,
+            255
+          ],
+          "tile": null
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "name": "Enum_10",
+      "values": [
+        {
+          "id": "Common",
+          "name": "Common",
+          "color": [
+            156,
+            163,
+            175,
+            255
+          ],
+          "tile": null
+        },
+        {
+          "id": "Uncommon",
+          "name": "Uncommon",
+          "color": [
+            61,
+            214,
+            184,
+            255
+          ],
+          "tile": null
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "name": "Enum_11",
+      "values": [
+        {
+          "id": "Common",
+          "name": "Common",
+          "color": [
+            156,
+            163,
+            175,
+            255
+          ],
+          "tile": null
+        },
+        {
+          "id": "Uncommon",
+          "name": "Uncommon",
+          "color": [
+            61,
+            214,
+            184,
+            255
+          ],
+          "tile": null
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "name": "Enum_12",
+      "values": [
+        {
+          "id": "Common",
+          "name": "Common",
+          "color": [
+            156,
+            163,
+            175,
+            255
+          ],
+          "tile": null
+        },
+        {
+          "id": "Uncommon",
+          "name": "Uncommon",
+          "color": [
+            61,
+            214,
+            184,
+            255
+          ],
+          "tile": null
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "name": "Enum_13",
+      "values": [
+        {
+          "id": "Common",
+          "name": "Common",
+          "color": [
+            156,
+            163,
+            175,
+            255
+          ],
+          "tile": null
+        },
+        {
+          "id": "Uncommon",
+          "name": "Uncommon",
+          "color": [
+            61,
+            214,
+            184,
+            255
+          ],
+          "tile": null
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "name": "Enum_14",
+      "values": [
+        {
+          "id": "Common",
+          "name": "Common",
+          "color": [
+            156,
+            163,
+            175,
+            255
+          ],
+          "tile": null
+        },
+        {
+          "id": "Uncommon",
+          "name": "Uncommon",
+          "color": [
+            61,
+            214,
+            184,
+            255
+          ],
+          "tile": null
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "name": "Enum_15",
+      "values": [
+        {
+          "id": "Common",
+          "name": "Common",
+          "color": [
+            156,
+            163,
+            175,
+            255
+          ],
+          "tile": null
+        },
+        {
+          "id": "Uncommon",
+          "name": "Uncommon",
+          "color": [
+            61,
+            214,
+            184,
+            255
+          ],
+          "tile": null
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "name": "Enum_16",
+      "values": [
+        {
+          "id": "Common",
+          "name": "Common",
+          "color": [
+            156,
+            163,
+            175,
+            255
+          ],
+          "tile": null
+        },
+        {
+          "id": "Uncommon",
+          "name": "Uncommon",
+          "color": [
+            61,
+            214,
+            184,
+            255
+          ],
+          "tile": null
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "name": "Enum_17",
+      "values": [
+        {
+          "id": "Common",
+          "name": "Common",
+          "color": [
+            156,
+            163,
+            175,
+            255
+          ],
+          "tile": null
+        },
+        {
+          "id": "Uncommon",
+          "name": "Uncommon",
+          "color": [
+            61,
+            214,
+            184,
+            255
+          ],
+          "tile": null
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "name": "Enum_18",
+      "values": [
+        {
+          "id": "Common",
+          "name": "Common",
+          "color": [
+            156,
+            163,
+            175,
+            255
+          ],
+          "tile": null
+        },
+        {
+          "id": "Uncommon",
+          "name": "Uncommon",
+          "color": [
+            61,
+            214,
+            184,
+            255
+          ],
+          "tile": null
+        }
+      ]
+    },
+    {
+      "id": 19,
+      "name": "Enum_19",
+      "values": [
+        {
+          "id": "Common",
+          "name": "Common",
+          "color": [
+            156,
+            163,
+            175,
+            255
+          ],
+          "tile": null
+        },
+        {
+          "id": "Uncommon",
+          "name": "Uncommon",
+          "color": [
+            61,
+            214,
+            184,
+            255
+          ],
+          "tile": null
+        }
+      ]
+    },
+    {
+      "id": 20,
+      "name": "Enum_20",
+      "values": [
+        {
+          "id": "Common",
+          "name": "Common",
+          "color": [
+            156,
+            163,
+            175,
+            255
+          ],
+          "tile": null
+        },
+        {
+          "id": "Uncommon",
+          "name": "Uncommon",
+          "color": [
+            61,
+            214,
+            184,
+            255
+          ],
+          "tile": null
+        }
+      ]
+    },
+    {
+      "id": 21,
+      "name": "Enum_21",
+      "values": [
+        {
+          "id": "Common",
+          "name": "Common",
+          "color": [
+            156,
+            163,
+            175,
+            255
+          ],
+          "tile": null
+        },
+        {
+          "id": "Uncommon",
+          "name": "Uncommon",
+          "color": [
+            61,
+            214,
+            184,
+            255
+          ],
+          "tile": null
+        }
+      ]
+    },
+    {
+      "id": 22,
+      "name": "Enum_22",
+      "values": [
+        {
+          "id": "Common",
+          "name": "Common",
+          "color": [
+            156,
+            163,
+            175,
+            255
+          ],
+          "tile": null
+        },
+        {
+          "id": "Uncommon",
+          "name": "Uncommon",
+          "color": [
+            61,
+            214,
+            184,
+            255
+          ],
+          "tile": null
+        }
+      ]
+    },
+    {
+      "id": 23,
+      "name": "Enum_23",
+      "values": [
+        {
+          "id": "Common",
+          "name": "Common",
+          "color": [
+            156,
+            163,
+            175,
+            255
+          ],
+          "tile": null
+        },
+        {
+          "id": "Uncommon",
+          "name": "Uncommon",
+          "color": [
+            61,
+            214,
+            184,
+            255
+          ],
+          "tile": null
+        }
+      ]
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 # AGENTS.md (Level Craft) — read this first, every session
 
-Project: LEVEL CRAFT, a level editor in Rust + egui (binary: `levelcraft`, project file: `project.lcproj`). Data model from LDtk (Project > World > Level > Layer / Entity / Enum / Tileset, world depth),
+Project: LEVEL CRAFT, a level editor in Rust + egui (binary: `levelcraft`, app name: Mapveil Level Design, project file: `project.mvproj`). Data model from LDtk (Project > World > Level > Layer / Entity / Enum / Tileset, world depth),
 UI from Tiled (project panel + tabbed content area). Everything (levels, worlds, entity defs, enums, tilesets) opens as a TAB in the
 central editor area. Side panels are movable docks. A collapsible console sits at the bottom. Entity properties float INSIDE the level canvas.
 

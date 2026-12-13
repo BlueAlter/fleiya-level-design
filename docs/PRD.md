@@ -4,7 +4,7 @@
 **Status:** Approved for Phase A Foundation  
 **Project Name:** Level Craft  
 **Binary Name:** `levelcraft`  
-**Project File Format:** `project.lcproj` (Multi-file JSON workspace)  
+**Project File Format:** `project.mvproj` (Multi-file JSON workspace)  
 
 ---
 
@@ -44,7 +44,7 @@ Per ADR-0001:
 - **Sam (Level Designer on a Team)**: Works in git branches, merges level changes frequently. Needs git-diffable multi-file project files so level edits do not produce merge conflicts with definition edits.
 
 ### 3.2 User Stories
-- **US-01 (Project & Asset Management)**: As a designer, I can open, create, and save `.lcproj` workspaces containing multiple worlds, levels, tilesets, layers, and entity definitions.
+- **US-01 (Project & Asset Management)**: As a designer, I can open, create, and save `.mvproj` workspaces containing multiple worlds, levels, tilesets, layers, and entity definitions.
 - **US-02 (Tabbed Document Editing)**: As a designer, I can open any world, level, or definition in its own tab, split tabs side-by-side, and switch between them seamlessly.
 - **US-03 (World Layout & Depth)**: As a designer, I can position levels in 2D space (Free, GridVania, Linear layouts) and organize them across discrete z-depths.
 - **US-04 (Tile & IntGrid Painting)**: As a designer, I can paint, erase, fill, and eyedrop tiles and integer collision grids with viewport culling and undoable strokes.
@@ -204,7 +204,11 @@ pub trait Command: std::fmt::Debug + Send + Sync {
 ### 7.1 Directory Layout
 ```
 <project_dir>/
-  project.lcproj                      # Definitions, project metadata, world list
+  project.mvproj                      # Settings, ordered definition refs, world list
+  entity.mve                          # Entity definitions
+  enum.mvn                            # Enum definitions
+  tilesets/<name>.mvt                 # One tileset definition + image size
+  layers/<name>.mvl                   # One layer definition
   worlds/
     <world_id>/
       world.json                      # World settings, layout, level placement/depth
@@ -214,8 +218,10 @@ pub trait Command: std::fmt::Debug + Send + Sync {
 ```
 
 ### 7.2 Format Rules
-- Every JSON file contains a `"version": 1` field.
+- Project file version is 2; definition files carry `"format"` and `"version": 1`.
+- Definition names drive cosmetic file names; identity is always the stable id.
 - Missing files or format mismatches yield typed errors (`IoError`), never panics.
+- Version 1 projects with inline `defs` still load and convert on save.
 - Forward migration is supported via `lc_io::migrate::migrate_project`.
 - Golden fixture round-trip tests guarantee format stability.
 

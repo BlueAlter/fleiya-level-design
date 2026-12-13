@@ -1,7 +1,7 @@
 //! Right panel content for managing tile animations (anchors and frames).
 
 use egui::{
-    vec2, Align, Align2, CornerRadius, CursorIcon, FontId, Frame, Margin, Pos2, Rect, RichText,
+    vec2, Align2, CornerRadius, CursorIcon, FontId, Frame, Margin, Pos2, Rect, RichText,
     ScrollArea, Sense, Stroke, StrokeKind, Ui,
 };
 use lc_canvas::icons::Icon;
@@ -287,16 +287,15 @@ fn render_frames_panel(
         },
         |ui| {
             if let Some(anchor_id) = state.selected_animation_anchor {
-                if tileset.animations.contains_key(&anchor_id) {
-                    if icon_button(ui, Icon::Add, 20.0, IconButtonStyle::bordered().square())
+                if tileset.animations.contains_key(&anchor_id)
+                    && icon_button(ui, Icon::Add, 20.0, IconButtonStyle::bordered().square())
                         .on_hover_text("Add selected tile as frame")
                         .clicked()
-                    {
-                        let frame_tile = state.selected_tile.unwrap_or(anchor_id);
-                        commands.push(Box::new(AddAnimationFrameCommand::new(
-                            tileset.id, anchor_id, frame_tile,
-                        )));
-                    }
+                {
+                    let frame_tile = state.selected_tile.unwrap_or(anchor_id);
+                    commands.push(Box::new(AddAnimationFrameCommand::new(
+                        tileset.id, anchor_id, frame_tile,
+                    )));
                 }
             }
         },
@@ -457,7 +456,7 @@ fn render_frames_list(
                             t.muted
                         };
                         draw_drag_handle(ui.painter(), handle_rect, handle_color);
-                        if handle_resp.drag_started() {
+                        if handle_resp.drag_started_by(egui::PointerButton::Primary) {
                             state.animation_frame_drag.begin(ui.ctx(), idx, row_rect);
                         }
 

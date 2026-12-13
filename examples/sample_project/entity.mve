@@ -1,0 +1,364 @@
+{
+  "format": "mapveil.entity",
+  "version": 1,
+  "entities": [
+    {
+      "id": 3,
+      "name": "SpawnPoint",
+      "size_px": [
+        16,
+        16
+      ],
+      "color": [
+        0,
+        100,
+        255,
+        255
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "tile": {
+        "tileset_id": 2,
+        "tile_id": 393,
+        "flip_x": false,
+        "flip_y": false
+      },
+      "fields": [
+        {
+          "name": "checkpoint_id",
+          "field_type": "Int",
+          "default_value": {
+            "Int": 1
+          }
+        },
+        {
+          "name": "active",
+          "field_type": "Bool",
+          "default_value": {
+            "Bool": true
+          }
+        },
+        {
+          "name": "field_3",
+          "field_type": {
+            "Array": "Multilines"
+          },
+          "default_value": null
+        }
+      ],
+      "render_mode": "Tile",
+      "tileset_id": 2,
+      "tile_rect": {
+        "tileset_id": 2,
+        "x": 144,
+        "y": 192,
+        "w": 16,
+        "h": 16
+      },
+      "fill_opacity": 0.08,
+      "line_opacity": 0.0
+    },
+    {
+      "id": 4,
+      "name": "Entity_4",
+      "size_px": [
+        16,
+        16
+      ],
+      "color": [
+        192,
+        132,
+        252,
+        255
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "tile": null,
+      "fields": []
+    },
+    {
+      "id": 5,
+      "name": "Entity_5",
+      "size_px": [
+        16,
+        16
+      ],
+      "color": [
+        244,
+        114,
+        182,
+        255
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "tile": null,
+      "fields": []
+    },
+    {
+      "id": 6,
+      "name": "Entity_6",
+      "size_px": [
+        16,
+        16
+      ],
+      "color": [
+        52,
+        211,
+        153,
+        255
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "tile": null,
+      "fields": []
+    },
+    {
+      "id": 7,
+      "name": "Entity_7",
+      "size_px": [
+        16,
+        16
+      ],
+      "color": [
+        148,
+        200,
+        120,
+        255
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "tile": null,
+      "fields": []
+    },
+    {
+      "id": 8,
+      "name": "Entity_8",
+      "size_px": [
+        16,
+        16
+      ],
+      "color": [
+        240,
+        160,
+        60,
+        255
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "tile": null,
+      "fields": []
+    },
+    {
+      "id": 9,
+      "name": "Entity_9",
+      "size_px": [
+        16,
+        16
+      ],
+      "color": [
+        96,
+        165,
+        250,
+        255
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "tile": null,
+      "fields": []
+    },
+    {
+      "id": 10,
+      "name": "Entity_10",
+      "size_px": [
+        16,
+        16
+      ],
+      "color": [
+        192,
+        132,
+        252,
+        255
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "tile": null,
+      "fields": []
+    },
+    {
+      "id": 11,
+      "name": "Entity_11",
+      "size_px": [
+        16,
+        16
+      ],
+      "color": [
+        244,
+        114,
+        182,
+        255
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "tile": null,
+      "fields": []
+    },
+    {
+      "id": 12,
+      "name": "Entity_12",
+      "size_px": [
+        16,
+        16
+      ],
+      "color": [
+        52,
+        211,
+        153,
+        255
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "tile": null,
+      "fields": []
+    },
+    {
+      "id": 13,
+      "name": "Entity_13",
+      "size_px": [
+        16,
+        16
+      ],
+      "color": [
+        148,
+        200,
+        120,
+        255
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "tile": null,
+      "fields": []
+    },
+    {
+      "id": 14,
+      "name": "Entity_14",
+      "size_px": [
+        16,
+        16
+      ],
+      "color": [
+        240,
+        160,
+        60,
+        255
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "tile": null,
+      "fields": []
+    },
+    {
+      "id": 15,
+      "name": "Entity_15",
+      "size_px": [
+        16,
+        16
+      ],
+      "color": [
+        96,
+        165,
+        250,
+        255
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "tile": null,
+      "fields": []
+    },
+    {
+      "id": 16,
+      "name": "Entity_16",
+      "size_px": [
+        16,
+        16
+      ],
+      "color": [
+        192,
+        132,
+        252,
+        255
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "tile": null,
+      "fields": []
+    },
+    {
+      "id": 17,
+      "name": "Entity_17",
+      "size_px": [
+        16,
+        16
+      ],
+      "color": [
+        244,
+        114,
+        182,
+        255
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "tile": null,
+      "fields": []
+    },
+    {
+      "id": 18,
+      "name": "Entity_18",
+      "size_px": [
+        16,
+        16
+      ],
+      "color": [
+        52,
+        211,
+        153,
+        255
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "tile": null,
+      "fields": []
+    }
+  ]
+}

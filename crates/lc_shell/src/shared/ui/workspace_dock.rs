@@ -308,7 +308,7 @@ pub fn render_scoped_tab_strip(
                 );
                 tab_rects.push((pid.clone(), btn.rect));
 
-                if draggable && btn.drag_started() {
+                if draggable && btn.drag_started_by(egui::PointerButton::Primary) {
                     pending_drag = Some(pid.clone());
                 }
                 if btn.clicked() {

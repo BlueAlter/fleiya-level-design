@@ -1,19 +1,26 @@
 //! Load and save logic for multi-file project workspaces.
 
+use crate::def_files::{prune_def_files, read_def_files, write_def_files};
 use crate::error::IoError;
-use crate::format::{LevelFile, LevelManifestEntry, ProjectFile, WorldFile, WorldManifestEntry};
+use crate::format::{
+    LevelFile, LevelManifestEntry, ProjectFile, WorldFile, WorldManifestEntry, PROJECT_FORMAT,
+};
 use lc_core::{Level, Project, World};
 use std::fs;
 use std::path::Path;
 
 /// Version currently supported by this binary.
-pub const SUPPORTED_VERSION: u32 = 1;
+pub const SUPPORTED_VERSION: u32 = 2;
+
+/// Version written to `world.json` and level files. Their schema did not change
+/// when the project file moved definitions out, so they stay at version 1.
+const WORLD_LEVEL_VERSION: u32 = 1;
 
 /// Loads a multi-file project workspace from disk.
 pub fn load_project(project_file: &Path) -> Result<Project, IoError> {
     let project_dir = project_file.parent().unwrap_or_else(|| Path::new("."));
 
-    // 1. Read project.lcproj
+    // 1. Read project.mvproj
     let proj_content = fs::read_to_string(project_file).map_err(|e| {
         tracing::error!(path = %project_file.display(), error = %e, "Failed to read project file");
         IoError::Fs {
@@ -39,6 +46,28 @@ pub fn load_project(project_file: &Path) -> Result<Project, IoError> {
         tracing::error!(%err, "Unsupported project version");
         return Err(err);
     }
+
+    if let Some(format) = project_file_data.format.as_deref() {
+        if format != PROJECT_FORMAT {
+            return Err(IoError::Corrupt {
+                path: project_file.to_path_buf(),
+                details: format!("expected format {PROJECT_FORMAT}, found {format}"),
+            });
+        }
+    }
+
+    // Version 2 stores definitions in their own files; version 1 keeps them
+    // inline. A ref list wins when both are present.
+    let defs = match (&project_file_data.def_refs, &project_file_data.defs) {
+        (Some(refs), _) => read_def_files(project_dir, refs)?,
+        (None, Some(defs)) => defs.clone(),
+        (None, None) => {
+            return Err(IoError::Corrupt {
+                path: project_file.to_path_buf(),
+                details: "project file has neither def_refs nor defs".to_string(),
+            });
+        }
+    };
 
     let mut worlds = Vec::with_capacity(project_file_data.worlds.len());
 
@@ -130,7 +159,7 @@ pub fn load_project(project_file: &Path) -> Result<Project, IoError> {
     Ok(Project {
         version: project_file_data.version,
         name: project_file_data.name,
-        defs: project_file_data.defs,
+        defs,
         worlds,
         settings: project_file_data.settings,
         next_entity_id: project_file_data.next_entity_id,
@@ -177,7 +206,7 @@ pub fn save_project(project: &Project, project_file: &Path) -> Result<(), IoErro
             let abs_level_file = abs_world_dir.join(&rel_level_file);
 
             let level_file_data = LevelFile {
-                version: SUPPORTED_VERSION,
+                version: WORLD_LEVEL_VERSION,
                 id: level.id,
                 name: level.name.clone(),
                 world_pos: level.world_pos,
@@ -200,7 +229,7 @@ pub fn save_project(project: &Project, project_file: &Path) -> Result<(), IoErro
         }
 
         let world_file_data = WorldFile {
-            version: SUPPORTED_VERSION,
+            version: WORLD_LEVEL_VERSION,
             id: world.id,
             name: world.name.clone(),
             layout: world.layout,
@@ -220,18 +249,27 @@ pub fn save_project(project: &Project, project_file: &Path) -> Result<(), IoErro
         });
     }
 
-    // 2. Save project.lcproj
+    // 2. Save definitions in their own files
+    let def_refs = write_def_files(project, project_dir)?;
+
+    // 3. Save project.mvproj
     let project_file_data = ProjectFile {
+        format: Some(PROJECT_FORMAT.to_string()),
         version: SUPPORTED_VERSION,
         name: project.name.clone(),
         settings: project.settings.clone(),
-        defs: project.defs.clone(),
+        defs: None,
+        def_refs: Some(def_refs.clone()),
         worlds: world_manifest_entries,
         next_entity_id: project.next_entity_id,
     };
 
     let project_json = format_json(&project_file_data, project_file)?;
     write_file_atomic(project_file, project_json)?;
+
+    // 4. Remove definition files nothing references any more. Runs last so a
+    // crash leaves the previous project file pointing at existing files.
+    prune_def_files(project_dir, &def_refs);
 
     Ok(())
 }

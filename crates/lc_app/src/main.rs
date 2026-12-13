@@ -131,7 +131,7 @@ fn main() -> eframe::Result {
                     }
                 })
                 .or_else(|| {
-                    let sample = std::path::PathBuf::from("examples/sample_project/project.lcproj");
+                    let sample = std::path::PathBuf::from("examples/sample_project/project.mvproj");
                     if sample.exists() {
                         Some(sample)
                     } else {

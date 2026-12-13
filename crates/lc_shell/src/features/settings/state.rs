@@ -73,7 +73,7 @@ impl SettingsCategory {
                 "Manage auto-save intervals, console defaults, undo history, and reset actions."
             }
             Self::Project => {
-                "Edit active project title and default grid dimensions stored in project.lcproj."
+                "Edit active project title and default grid dimensions stored in project.mvproj."
             }
         }
     }

@@ -1,22 +1,33 @@
 //! File schema format definitions for multi-file JSON storage.
 
 use glam::{IVec2, UVec2};
+use lc_core::id::{EntityDefId, EnumDefId, LayerDefId, TilesetDefId};
 use lc_core::{
     Definitions, FieldValues, LayerInstance, LevelId, ProjectSettings, WorldId, WorldLayout,
 };
 use serde::{Deserialize, Serialize};
 
-/// Root file representation: `project.lcproj`.
+/// Value written to `format` in the project file.
+pub const PROJECT_FORMAT: &str = "mapveil.project";
+
+/// Root file representation: `project.mvproj`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ProjectFile {
+    /// File identity. Absent in version 1 files.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format: Option<String>,
     /// Schema format version.
     pub version: u32,
     /// Project title.
     pub name: String,
     /// Project-wide global settings.
     pub settings: ProjectSettings,
-    /// Definitions and templates (tilesets, enums, entities, layers).
-    pub defs: Definitions,
+    /// Inline definitions (version 1 only; version 2 stores them in def files).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub defs: Option<Definitions>,
+    /// Ordered references to the per-kind definition files (version 2+).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub def_refs: Option<DefRefs>,
     /// Manifest of worlds contained in this project.
     pub worlds: Vec<WorldManifestEntry>,
     /// Monotonic high-water mark for allocating non-reusable `EntityId` values.
@@ -24,7 +35,34 @@ pub struct ProjectFile {
     pub next_entity_id: Option<u64>,
 }
 
-/// World reference entry stored inside `project.lcproj`.
+/// One definition stored in an external file. `file` is relative to the
+/// project root and always uses `/`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DefRef<T> {
+    /// Stable identifier of the definition inside the file.
+    pub id: T,
+    /// Path to the file holding it.
+    pub file: String,
+}
+
+/// Ordered definition references. List order is display order.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DefRefs {
+    /// Entity definitions, all stored in `entity.mve`.
+    #[serde(default)]
+    pub entities: Vec<DefRef<EntityDefId>>,
+    /// Enum definitions, all stored in `enum.mvn`.
+    #[serde(default)]
+    pub enums: Vec<DefRef<EnumDefId>>,
+    /// Tileset definitions, one file per tileset.
+    #[serde(default)]
+    pub tilesets: Vec<DefRef<TilesetDefId>>,
+    /// Layer definitions, one file per layer.
+    #[serde(default)]
+    pub layers: Vec<DefRef<LayerDefId>>,
+}
+
+/// World reference entry stored inside `project.mvproj`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorldManifestEntry {
     /// World ID.

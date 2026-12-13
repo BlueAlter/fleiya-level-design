@@ -199,10 +199,28 @@ fn collect_files(dir: &Path, results: &mut Vec<PathBuf>) {
         let path = entry.path();
         if path.is_dir() {
             collect_files(&path, results);
-        } else if path.extension().and_then(|s| s.to_str()) == Some("json")
-            || path.extension().and_then(|s| s.to_str()) == Some("lcproj")
-        {
+        } else if is_project_file(&path) {
             results.push(path);
+        }
+    }
+}
+
+fn is_project_file(path: &Path) -> bool {
+    matches!(
+        path.extension().and_then(|s| s.to_str()),
+        Some("json" | "mvproj" | "lcproj" | "mve" | "mvn" | "mvt" | "mvl")
+    )
+}
+
+fn copy_dir_all(source: &Path, destination: &Path) {
+    fs::create_dir_all(destination).expect("create copied directory");
+    for entry in fs::read_dir(source).expect("read source directory") {
+        let entry = entry.expect("entry");
+        let target = destination.join(entry.file_name());
+        if entry.path().is_dir() {
+            copy_dir_all(&entry.path(), &target);
+        } else {
+            fs::copy(entry.path(), &target).expect("copy file");
         }
     }
 }
@@ -210,7 +228,7 @@ fn collect_files(dir: &Path, results: &mut Vec<PathBuf>) {
 #[test]
 fn test_golden_sample_project_round_trip() {
     let sample_dir = sample_project_dir();
-    let sample_proj_file = sample_dir.join("project.lcproj");
+    let sample_proj_file = sample_dir.join("project.mvproj");
 
     // Ensure golden sample project is written and valid
     if !sample_proj_file.exists() {
@@ -226,7 +244,11 @@ fn test_golden_sample_project_round_trip() {
     // 2. Save loaded project to a temporary directory
     let temp_dir = std::env::temp_dir().join(format!("golden_test_{}", std::process::id()));
     let _ = fs::remove_dir_all(&temp_dir);
-    let temp_proj_file = temp_dir.join("project.lcproj");
+    let temp_proj_file = temp_dir.join("project.mvproj");
+
+    // Definition files record image sizes read from the PNG, so the assets must
+    // be present next to the temporary project too.
+    copy_dir_all(&sample_dir.join("assets"), &temp_dir.join("assets"));
 
     save_project(&loaded, &temp_proj_file).expect("Failed to save loaded project to temp dir");
 
@@ -239,7 +261,7 @@ fn test_golden_sample_project_round_trip() {
 
 #[test]
 fn test_missing_file_typed_error() {
-    let missing_path = PathBuf::from("/nonexistent/dir/project.lcproj");
+    let missing_path = PathBuf::from("/nonexistent/dir/project.mvproj");
     let err = load_project(&missing_path);
     assert!(err.is_err());
     match err {
@@ -256,7 +278,7 @@ fn test_corrupt_json_typed_error() {
     let _ = fs::remove_dir_all(&temp_dir);
     fs::create_dir_all(&temp_dir).expect("create dir");
 
-    let corrupt_file = temp_dir.join("project.lcproj");
+    let corrupt_file = temp_dir.join("project.mvproj");
     fs::write(&corrupt_file, "{ this is not valid json }").expect("write corrupt");
 
     let err = load_project(&corrupt_file);
@@ -277,7 +299,7 @@ fn test_unknown_newer_version_rejected() {
     let _ = fs::remove_dir_all(&temp_dir);
     fs::create_dir_all(&temp_dir).expect("create dir");
 
-    let future_file = temp_dir.join("project.lcproj");
+    let future_file = temp_dir.join("project.mvproj");
     let content = r#"{
   "version": 999,
   "name": "FutureProject",

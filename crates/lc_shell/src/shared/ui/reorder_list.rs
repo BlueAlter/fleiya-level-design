@@ -18,13 +18,13 @@
 //! });
 //! ```
 
-use egui::{vec2, CornerRadius, Id, Pos2, Rect, Sense, Stroke, Ui};
+use egui::{vec2, CornerRadius, Id, Pos2, Rect, Sense, Ui};
 use lc_canvas::icons::paint_icon;
 use lc_canvas::theme::Tokens;
 
 use super::drag_list::{
     draw_drag_handle, drop_index as shared_drop_index, paint_placeholder, DragListState,
-    DragOutcome, DragTheme, GhostCardStyle, Slot as DragSlot,
+    DragOutcome, DragTheme, Slot as DragSlot,
 };
 use super::reorder::final_index;
 use super::reorder_row::{

@@ -1,0 +1,268 @@
+{
+  "format": "mapveil.project",
+  "version": 2,
+  "name": "GoldenSample",
+  "settings": {
+    "default_grid_size": [
+      16,
+      16
+    ]
+  },
+  "def_refs": {
+    "entities": [
+      {
+        "id": 3,
+        "file": "entity.mve"
+      },
+      {
+        "id": 4,
+        "file": "entity.mve"
+      },
+      {
+        "id": 5,
+        "file": "entity.mve"
+      },
+      {
+        "id": 6,
+        "file": "entity.mve"
+      },
+      {
+        "id": 7,
+        "file": "entity.mve"
+      },
+      {
+        "id": 8,
+        "file": "entity.mve"
+      },
+      {
+        "id": 9,
+        "file": "entity.mve"
+      },
+      {
+        "id": 10,
+        "file": "entity.mve"
+      },
+      {
+        "id": 11,
+        "file": "entity.mve"
+      },
+      {
+        "id": 12,
+        "file": "entity.mve"
+      },
+      {
+        "id": 13,
+        "file": "entity.mve"
+      },
+      {
+        "id": 14,
+        "file": "entity.mve"
+      },
+      {
+        "id": 15,
+        "file": "entity.mve"
+      },
+      {
+        "id": 16,
+        "file": "entity.mve"
+      },
+      {
+        "id": 17,
+        "file": "entity.mve"
+      },
+      {
+        "id": 18,
+        "file": "entity.mve"
+      }
+    ],
+    "enums": [
+      {
+        "id": 2,
+        "file": "enum.mvn"
+      },
+      {
+        "id": 1,
+        "file": "enum.mvn"
+      },
+      {
+        "id": 3,
+        "file": "enum.mvn"
+      },
+      {
+        "id": 4,
+        "file": "enum.mvn"
+      },
+      {
+        "id": 5,
+        "file": "enum.mvn"
+      },
+      {
+        "id": 6,
+        "file": "enum.mvn"
+      },
+      {
+        "id": 7,
+        "file": "enum.mvn"
+      },
+      {
+        "id": 8,
+        "file": "enum.mvn"
+      },
+      {
+        "id": 9,
+        "file": "enum.mvn"
+      },
+      {
+        "id": 10,
+        "file": "enum.mvn"
+      },
+      {
+        "id": 11,
+        "file": "enum.mvn"
+      },
+      {
+        "id": 12,
+        "file": "enum.mvn"
+      },
+      {
+        "id": 13,
+        "file": "enum.mvn"
+      },
+      {
+        "id": 14,
+        "file": "enum.mvn"
+      },
+      {
+        "id": 15,
+        "file": "enum.mvn"
+      },
+      {
+        "id": 16,
+        "file": "enum.mvn"
+      },
+      {
+        "id": 17,
+        "file": "enum.mvn"
+      },
+      {
+        "id": 18,
+        "file": "enum.mvn"
+      },
+      {
+        "id": 19,
+        "file": "enum.mvn"
+      },
+      {
+        "id": 20,
+        "file": "enum.mvn"
+      },
+      {
+        "id": 21,
+        "file": "enum.mvn"
+      },
+      {
+        "id": 22,
+        "file": "enum.mvn"
+      },
+      {
+        "id": 23,
+        "file": "enum.mvn"
+      }
+    ],
+    "tilesets": [
+      {
+        "id": 1,
+        "file": "tilesets/DungeonTiles.mvt"
+      },
+      {
+        "id": 2,
+        "file": "tilesets/Icons.mvt"
+      }
+    ],
+    "layers": [
+      {
+        "id": 4,
+        "file": "layers/Collisions.mvl"
+      },
+      {
+        "id": 5,
+        "file": "layers/Entities.mvl"
+      },
+      {
+        "id": 6,
+        "file": "layers/Layer_6.mvl"
+      },
+      {
+        "id": 8,
+        "file": "layers/IntGrid_8.mvl"
+      },
+      {
+        "id": 9,
+        "file": "layers/IntGrid_7_copy.mvl"
+      },
+      {
+        "id": 10,
+        "file": "layers/IntGrid_7_copy_2.mvl"
+      },
+      {
+        "id": 11,
+        "file": "layers/IntGrid_7_copy_3.mvl"
+      },
+      {
+        "id": 12,
+        "file": "layers/IntGrid_7_copy_4.mvl"
+      },
+      {
+        "id": 13,
+        "file": "layers/IntGrid_7_copy_5.mvl"
+      },
+      {
+        "id": 14,
+        "file": "layers/IntGrid_7_copy_6.mvl"
+      },
+      {
+        "id": 15,
+        "file": "layers/IntGrid_8_copy.mvl"
+      },
+      {
+        "id": 16,
+        "file": "layers/IntGrid_8_copy_2.mvl"
+      },
+      {
+        "id": 17,
+        "file": "layers/IntGrid_8_copy_3.mvl"
+      },
+      {
+        "id": 18,
+        "file": "layers/IntGrid_8_copy_4.mvl"
+      },
+      {
+        "id": 19,
+        "file": "layers/IntGrid_8_copy_5.mvl"
+      },
+      {
+        "id": 20,
+        "file": "layers/IntGrid_8_copy_6.mvl"
+      },
+      {
+        "id": 21,
+        "file": "layers/IntGrid_8_copy_7.mvl"
+      },
+      {
+        "id": 22,
+        "file": "layers/IntGrid_8_copy_8.mvl"
+      },
+      {
+        "id": 23,
+        "file": "layers/IntGrid_8_copy_9.mvl"
+      }
+    ]
+  },
+  "worlds": [
+    {
+      "id": 6,
+      "name": "SampleWorld",
+      "file": "worlds/world_6/world.json"
+    }
+  ]
+}

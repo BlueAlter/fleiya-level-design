@@ -1,0 +1,143 @@
+{
+  "format": "mapveil.layer",
+  "version": 1,
+  "layer": {
+    "id": 4,
+    "name": "Collisions",
+    "kind": "IntGrid",
+    "grid_size": [
+      16,
+      16
+    ],
+    "tileset_id": 1,
+    "int_grid_values": [
+      {
+        "value": 1,
+        "name": "SolidWall",
+        "color": [
+          128,
+          128,
+          128,
+          255
+        ]
+      }
+    ],
+    "biome_enum_id": 1,
+    "auto_rule_groups": [
+      {
+        "id": 1,
+        "name": "SolidWall",
+        "icon": {
+          "tileset_id": 2,
+          "x": 272,
+          "y": 32,
+          "w": 16,
+          "h": 16
+        },
+        "biome_requirement_mode": "Require",
+        "rules": [
+          {
+            "id": 1,
+            "size": 7,
+            "pattern": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              -1,
+              0,
+              0,
+              0,
+              0,
+              0,
+              -1,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "tile_rects": [
+              {
+                "tiles": [
+                  4
+                ]
+              },
+              {
+                "tiles": [
+                  334
+                ],
+                "tileset_id": 2
+              }
+            ],
+            "tile_mode": "Single",
+            "checker": "None",
+            "out_of_bounds_value": 0,
+            "perlin_scale": 0.2,
+            "perlin_octaves": 2
+          },
+          {
+            "id": 2,
+            "size": 3,
+            "pattern": [
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            "tile_rects": [
+              {
+                "tiles": [
+                  9
+                ]
+              }
+            ],
+            "tile_mode": "Single",
+            "checker": "None",
+            "out_of_bounds_value": 0,
+            "perlin_scale": 0.2,
+            "perlin_octaves": 2
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,11 +1,14 @@
 # ADR-0021 — Definition data lives in its own files
 
-**Status:** PROPOSED (integrator approval pending; T-0213..T-0215 are `todo` and
-must not start before this ADR is accepted).
+**Status:** ACCEPTED (2026-12-13). Delivered in one change instead of the staged
+T-0213..T-0215 rollout: the project file now writes version 2 directly, and
+version 1 projects with inline `defs` still load and convert on save. The
+project file extension also moved from `.lcproj` to `.mvproj` (app name:
+Mapveil Level Design); the loader accepts both.
 
 ## Context
 
-`project.lcproj` currently carries every definition inline in one `defs` object:
+`project.mvproj` currently carries every definition inline in one `defs` object:
 tilesets, enums, entities and layers. On the golden sample that is ~1 700 of the
 file's ~1 800 lines, so a one-line change to a single enemy or layer rewrites the
 whole file and every branch that touches definitions conflicts hard.
@@ -27,7 +30,7 @@ Constraints that shape the answer:
 Four kinds, four file shapes, all JSON:
 
 ```
-project.lcproj                  format + version, settings, ordered def refs,
+project.mvproj                  format + version, settings, ordered def refs,
                                 world list, next_entity_id
 entity.mve                      all EntityDefs, always a list
 enum.mvn                        all EnumDefs, always a list
@@ -51,7 +54,7 @@ Every def file is an envelope with `format` and `version`:
 lost its identity; the loader reports it by path. `version` is per file so a
 future def-schema change does not have to bump the project file.
 
-### project.lcproj
+### project.mvproj
 
 `defs` (the inline block) becomes `def_refs`, an ordered reference list:
 
@@ -87,7 +90,7 @@ Rules:
 - The key stays `def_refs`, never `defs`: the loader can then tell inline legacy
   data from references without consulting the project version, and the
   transition needs no key rename.
-- `format` is added to project.lcproj in v2 (open question 3).
+- `format` is added to project.mvproj in v2 (open question 3).
 
 ### Tileset image paths
 
@@ -125,14 +128,11 @@ cost is a rename in git history; the gain is a directory a human can read.
 - **Read:** `def_refs` is used when present; otherwise the inline `defs` object is
   used. No user action, no error, no data loss.
 - **Write:** always the new layout. Opening a v1 project and saving it once
-  converts it. The old inline block is dropped in the same save (T-0215).
-- The work is staged so `main` never sits between a writer and a reader that
-  disagree:
-  - **T-0213** writes the def files and adds `def_refs`, and still writes the
-    inline `defs` block (version stays 1). Old builds keep opening the project.
-  - **T-0214** reads `def_refs` when present, falls back to inline `defs`.
-  - **T-0215** writes `version: 2` with `def_refs` only, drops inline `defs`,
-    and converts `examples/sample_project`.
+  converts it. The old inline block is dropped in the same save.
+- The planned three-step rollout (write plus dual-write, then read, then v2) was
+  collapsed into one change at the product owner's request. The writer already
+  emits version 2 and the reader accepts both shapes, so no intermediate state
+  exists on disk.
 - Old binaries opening a v2 project get the existing `UnsupportedVersion`
   error instead of a confusing "missing field" JSON error, because the version
   bump lands with the shape change.
@@ -140,8 +140,8 @@ cost is a rename in git history; the gain is a directory a human can read.
 ### Save order and pruning
 
 `save_project` writes: levels and worlds (unchanged) → def files →
-`project.lcproj` → prune orphaned `.mvt`/`.mvl`. A crash between steps leaves
-the old `project.lcproj` pointing at files that still exist, and extra files
+`project.mvproj` → prune orphaned `.mvt`/`.mvl`. A crash between steps leaves
+the old `project.mvproj` pointing at files that still exist, and extra files
 that the next save prunes. Pruning only ever removes `*.mvt` inside
 `tilesets/` and `*.mvl` inside `layers/` that no ref points at; a `.png`, a
 `.bak` or any other file in those folders is never touched. A failed delete is
@@ -172,7 +172,7 @@ error, never an empty project.
 
 ## Consequences
 
-- `project.lcproj` on the golden sample drops from ~1 800 lines to well under
+- `project.mvproj` on the golden sample drops from ~1 800 lines to well under
   100. Definition edits touch one small file.
 - `lc_core` is unchanged: `Definitions` keeps four `Vec`s in memory, so no
   feature crate changes. The split is entirely `lc_io`'s business.
@@ -189,13 +189,11 @@ error, never an empty project.
 
 ## Open questions
 
-1. Rename the def file when the definition is renamed (readable directory, git
-   rename churn) or keep the first assigned name (stable path, a file called
-   `OldName.mvt` holding `NewName`)? **Proposed:** rename on save.
-2. `image_size` as file-only metadata (proposed) or a new
-   `TilesetDef.image_size` in `lc_core` that the UI could use without opening
-   the PNG? **Proposed:** file-only for now; promote it if a consumer appears.
-3. Add `"format": "mapveil.project"` to `project.lcproj` v2 (proposed) or leave
-   that file with only `version`?
+All four were resolved on 2026-12-13 by taking the proposal:
+
+1. Rename the def file when the definition is renamed? **Decided:** rename on save.
+2. `image_size` as file-only metadata or a new `TilesetDef.image_size` in
+   `lc_core`? **Decided:** file-only for now; promote it if a consumer appears.
+3. Add `"format": "mapveil.project"` to the project file v2? **Decided:** yes.
 4. Create empty `entity.mve` / `enum.mvn` / `tilesets/` / `layers/` when a new
-   project is created, or only on the first save? **Proposed:** only on save.
+   project is created, or only on the first save? **Decided:** only on save.

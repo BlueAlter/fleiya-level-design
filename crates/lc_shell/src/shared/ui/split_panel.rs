@@ -62,7 +62,7 @@ impl ResizableSplitPanel {
             ui.ctx().set_cursor_icon(CursorIcon::ResizeHorizontal);
         }
 
-        if splitter_resp.dragged() {
+        if splitter_resp.dragged_by(egui::PointerButton::Primary) {
             let new_width =
                 (left_width + splitter_resp.drag_delta().x).clamp(self.min_left_width, max_left);
             ui.ctx()
@@ -220,13 +220,7 @@ impl SidePanelShell {
                     ui.set_max_width(panel_w);
                     if self.use_header {
                         let t = lc_canvas::theme::Tokens::get(ui.ctx());
-                        super::dock_tabs::craft_panel_title_header(
-                            ui,
-                            &t,
-                            fill,
-                            header_fn,
-                            |_| {},
-                        );
+                        super::dock_tabs::craft_panel_title_header(ui, &t, fill, header_fn, |_| {});
                         let _ = stroke_color;
                     }
 

@@ -1,0 +1,15 @@
+{
+  "format": "mapveil.layer",
+  "version": 1,
+  "layer": {
+    "id": 6,
+    "name": "Layer_6",
+    "kind": "Tiles",
+    "grid_size": [
+      16,
+      16
+    ],
+    "tileset_id": 1,
+    "int_grid_values": []
+  }
+}

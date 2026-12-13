@@ -62,8 +62,7 @@ pub fn render_animation_preview_card(
 
     let size_id = Id::new("tileset_anim_preview_thumb_size");
     let max_thumb_by_viewport = (viewport_rect.width().min(viewport_rect.height()) - 68.0)
-        .max(MIN_PREVIEW_THUMB_SIZE)
-        .min(MAX_PREVIEW_THUMB_SIZE);
+        .clamp(MIN_PREVIEW_THUMB_SIZE, MAX_PREVIEW_THUMB_SIZE);
     let mut thumb_size = ui
         .ctx()
         .data_mut(|d| d.get_persisted::<f32>(size_id))
@@ -116,7 +115,7 @@ pub fn render_animation_preview_card(
                 thumb_size = DEFAULT_PREVIEW_THUMB_SIZE;
                 ui.ctx()
                     .data_mut(|d| d.insert_persisted(size_id, thumb_size));
-            } else if handle_resp.dragged() {
+            } else if handle_resp.dragged_by(egui::PointerButton::Primary) {
                 let delta = handle_resp.drag_delta();
                 let delta_size = if delta.x.abs() >= delta.y.abs() {
                     delta.x

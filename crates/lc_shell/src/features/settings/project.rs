@@ -1,21 +1,15 @@
 //! Project settings tab.
 
-use egui::{ComboBox, DragValue, RichText, Slider, Ui};
-use lc_canvas::theme::{ThemeFamily, ThemeMode, Tokens};
-use lc_canvas::widgets::{button, hud, meta_row, ButtonKind};
+use egui::{DragValue, RichText, Ui};
+use lc_canvas::theme::Tokens;
+use lc_canvas::widgets::{hud, meta_row};
 use lc_core::{ProjectSettings, RenameProjectCommand, UpdateProjectSettingsCommand};
-use lc_io::WorkspaceStartupMode;
 
 use super::state::SettingsViewState;
-use super::theme::{
-    theme_family_from_pref, theme_family_pref, theme_mode_from_pref, theme_pref_from_mode,
-};
 use crate::features::editor::shell_app::ShellApp;
-use crate::shared::ui::checkbox::styled_checkbox;
-use crate::shared::ui::icon_button::{icon_button, IconButtonStyle};
 use crate::shared::ui::section_container::SectionContainer;
 use crate::shared::ui::text_field::{text_field, FieldStyle};
-use crate::shared::ui::workspace_metrics::{card_label, CONTROL_HEIGHT_FORM};
+use crate::shared::ui::workspace_metrics::card_label;
 
 pub fn render_project_section(
     app: &mut ShellApp,

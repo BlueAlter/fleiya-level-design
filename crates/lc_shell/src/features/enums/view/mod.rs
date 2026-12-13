@@ -125,9 +125,9 @@ pub fn render_enum_view(app: &mut ShellApp, ui: &mut Ui) {
                     }
                     let def_label = crate::shared::i18n::tr(i18n::keys::ENUMS_TAB_DEFINITION);
                     let doc_label = crate::shared::i18n::tr(i18n::keys::ENUMS_TAB_DOCUMENT);
-                    let mut tabs: Vec<(usize, &str)> = vec![(0usize, &def_label)];
+                    let mut tabs: Vec<(usize, &str)> = vec![(0usize, def_label)];
                     if doc_mode == lc_io::DocumentationDisplayMode::TabBar {
-                        tabs.push((DOCUMENT_SUB_TAB, &doc_label));
+                        tabs.push((DOCUMENT_SUB_TAB, doc_label));
                     }
                     if let Some(picked) = crate::shared::ui::dock_tabs::dock_tab_header(
                         ui,

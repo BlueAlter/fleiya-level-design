@@ -279,7 +279,11 @@ pub fn render_values(app: &mut ShellApp, ui: &mut Ui, state: &mut EnumViewState,
                 if row_resp.handle.hovered() {
                     ui.ctx().set_cursor_icon(CursorIcon::Grab);
                 }
-                if row_resp.handle.drag_started() && !tag_input_active {
+                if row_resp
+                    .handle
+                    .drag_started_by(egui::PointerButton::Primary)
+                    && !tag_input_active
+                {
                     state.value_drag.begin(ui.ctx(), idx, row_resp.rect);
                     ui.memory_mut(|m| {
                         if let Some(fid) = m.focused() {

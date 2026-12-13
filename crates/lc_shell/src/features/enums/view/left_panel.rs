@@ -10,7 +10,6 @@ use lc_canvas::theme::Tokens;
 use lc_core::defs::{EnumDef, EnumValueDef};
 use lc_core::id::EnumDefId;
 
-use super::left_panel_preview::render_card_drag_preview;
 use super::types::{
     compute_enum_usage, draw_six_dot_handle, enum_card_menu_items, reorder_item, DeleteTarget,
     EnumListAction, EnumViewState, MoreMenuAction, DRAG_HANDLE_GAP, DRAG_HANDLE_WIDTH,
@@ -312,7 +311,9 @@ pub fn render_left_panel(
                             if handle_resp.hovered() {
                                 ui.ctx().set_cursor_icon(CursorIcon::Grab);
                             }
-                            if handle_resp.drag_started() && !tag_input_active {
+                            if handle_resp.drag_started_by(egui::PointerButton::Primary)
+                                && !tag_input_active
+                            {
                                 state.enum_drag.begin(ui.ctx(), order_idx, row_rect);
                                 ui.memory_mut(|m| {
                                     if let Some(fid) = m.focused() {

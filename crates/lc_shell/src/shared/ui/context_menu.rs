@@ -1165,7 +1165,7 @@ mod tests {
             ),
         ];
 
-        let mut run = |events: Vec<Event>| {
+        let run = |events: Vec<Event>| {
             let mut output = ctx.run_ui(
                 RawInput {
                     screen_rect: Some(screen),

@@ -439,7 +439,7 @@ fn render_enum_window_contents(app: &mut ShellApp, ui: &mut Ui, t: &Tokens) {
                                             .on_hover_cursor(egui::CursorIcon::Grab)
                                             .on_hover_text("Drag to reorder");
 
-                                        if drag_resp.drag_started() {
+                                        if drag_resp.drag_started_by(egui::PointerButton::Primary) {
                                             state.dragging_enum_idx = Some(idx);
                                             if let Some(pos) = ui.input(|i| i.pointer.interact_pos()) {
                                                 state.grab_enum_offset = pos - ui.max_rect().min;
@@ -610,8 +610,8 @@ fn render_enum_window_contents(app: &mut ShellApp, ui: &mut Ui, t: &Tokens) {
                         unique_entities.insert(*entity_id);
                     }
                 }
-                let entity_count = unique_entities.len();
-                let field_count = references.len();
+                let _entity_count = unique_entities.len();
+                let _field_count = references.len();
 
                 if state.selected_tileset_id.is_none() {
                     state.selected_tileset_id =
@@ -978,7 +978,7 @@ fn render_enum_window_contents(app: &mut ShellApp, ui: &mut Ui, t: &Tokens) {
                                                                 "Drag to reorder value",
                                                             );
 
-                                                        if drag_resp.drag_started() {
+                                                        if drag_resp.drag_started_by(egui::PointerButton::Primary) {
                                                             state.dragging_val_idx = Some(idx);
                                                             if let Some(pos) =
                                                                 ui.input(|i| i.pointer.interact_pos())

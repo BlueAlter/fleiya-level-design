@@ -8,6 +8,7 @@
 //! `lc_io`: Multi-file JSON serialization, migrations, and project I/O.
 //! The ONLY crate using `std::fs`.
 
+pub mod def_files;
 pub mod enum_file;
 pub mod error;
 pub mod format;
@@ -17,10 +18,14 @@ pub mod migrate;
 pub mod preferences;
 pub mod shortcuts;
 
+pub use def_files::{assign_stems, read_def_files, write_def_files};
 pub use enum_file::*;
 
 pub use error::IoError;
-pub use format::{LevelFile, LevelManifestEntry, ProjectFile, WorldFile, WorldManifestEntry};
+pub use format::{
+    DefRef, DefRefs, LevelFile, LevelManifestEntry, ProjectFile, WorldFile, WorldManifestEntry,
+    PROJECT_FORMAT,
+};
 pub use io::{load_project, read_bytes, save_project, SUPPORTED_VERSION};
 pub use log::{RotatingLogConfig, RotatingLogWriter};
 pub use preferences::{

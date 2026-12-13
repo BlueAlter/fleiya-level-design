@@ -1,6 +1,6 @@
 //! Enum identifier, attributes card, tileset selection, and tag management.
 
-use egui::{RichText, Ui};
+use egui::Ui;
 
 use lc_canvas::icons::Icon;
 use lc_canvas::theme::Tokens;
@@ -8,9 +8,7 @@ use lc_canvas::theme::Tokens;
 use super::types::{card_label, EnumViewState};
 use crate::features::editor::shell_app::ShellApp;
 use crate::features::enums::file::EnumFileDialogManager;
-use crate::features::enums::i18n::keys;
 use crate::features::enums::metrics::*;
-use crate::shared::i18n::tr;
 use crate::shared::ui::icon_button::{icon_button, IconButtonStyle};
 use crate::shared::ui::section_container::SectionContainer;
 use crate::shared::ui::tag_row::{tag_row, TagEvent};

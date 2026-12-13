@@ -96,7 +96,7 @@ fn temp_project_path(label: &str) -> PathBuf {
             "lc_shell_dialog_{label}_{}_{unique}",
             std::process::id()
         ))
-        .join("project.lcproj")
+        .join("project.mvproj")
 }
 
 #[test]
@@ -148,7 +148,7 @@ fn save_as_dialog_writes_project_and_sets_path() {
 }
 
 #[test]
-fn save_as_adds_missing_lcproj_extension() {
+fn save_as_adds_missing_mvproj_extension() {
     let chosen_path = temp_project_path("save_extension");
     let directory = chosen_path
         .parent()
@@ -164,7 +164,7 @@ fn save_as_adds_missing_lcproj_extension() {
     app.request_save_project_as_dialog();
     assert!(app.poll_file_dialogs());
 
-    let expected = directory.join("my_game.lcproj");
+    let expected = directory.join("my_game.mvproj");
     assert!(expected.exists());
     assert_eq!(app.project_path.as_deref(), Some(expected.as_path()));
 }

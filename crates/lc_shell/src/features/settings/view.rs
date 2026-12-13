@@ -14,7 +14,6 @@ use super::state::{SettingsCategory, SettingsViewState};
 use crate::features::editor::shell_app::ShellApp;
 use crate::shared::i18n::tr;
 use crate::shared::ui::def_workspace::{def_footer, def_panel_width, DEF_FOOTER_HEIGHT};
-use crate::shared::ui::dock_tabs::panel_header;
 use crate::shared::ui::text_field::{text_field, FieldStyle};
 use crate::shared::ui::workspace_metrics::{CONTROL_HEIGHT_COMPACT, WORKSPACE_PADDING};
 

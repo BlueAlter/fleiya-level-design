@@ -1,6 +1,6 @@
 //! Primary full-window Layer Definitions Workspace (`AppMode::Layers`, Ctrl+2).
 
-use egui::{Button, Color32, CornerRadius, Frame, Id, RichText, ScrollArea, Stroke, Ui};
+use egui::{Button, CornerRadius, Frame, Id, RichText, ScrollArea, Stroke, Ui};
 use lc_canvas::theme::Tokens;
 use lc_core::defs::LayerDef;
 use lc_core::layer::LayerKind;
@@ -10,7 +10,7 @@ use super::auto_tile_dock::render_auto_tile_workspace_docks;
 use super::auto_tile_tab::render_auto_tile_tab;
 use super::i18n::{self, keys};
 use super::int_grid_editor::render_intgrid_settings_section;
-use super::left_panel::{layer_kind_label, render_left_panel};
+use super::left_panel::render_left_panel;
 use super::state::LayerViewState;
 use super::type_settings_card::render_type_specific_section;
 use super::visuals_card::render_display_options_section;
@@ -19,8 +19,7 @@ use crate::shared::i18n::{doc, tr};
 use crate::shared::ui::def_workspace::def_panel_width;
 use crate::shared::ui::drag_list::DragListState;
 use crate::shared::ui::markdown_document::render_document_page;
-use crate::shared::ui::sub_tabs::sub_tabs;
-use crate::shared::ui::workspace_metrics::{CONTROL_HEIGHT_COMPACT, WORKSPACE_PADDING};
+use crate::shared::ui::workspace_metrics::WORKSPACE_PADDING;
 
 /// Sub-tab index for the layer definition editor (`LAYERS DEF`).
 pub const LAYER_DEF_SUB_TAB: usize = 0;
@@ -210,9 +209,9 @@ fn render_detail_area(
             let def_label = tr(keys::TAB_DEFINITION);
             let auto_label = tr(keys::TAB_AUTO_TILE);
             let doc_label = tr(keys::TAB_DOCUMENT);
-            let mut tabs: Vec<(usize, &str)> = vec![(0usize, &def_label), (1usize, &auto_label)];
+            let mut tabs: Vec<(usize, &str)> = vec![(0usize, def_label), (1usize, auto_label)];
             if doc_mode == lc_io::DocumentationDisplayMode::TabBar {
-                tabs.push((DOCUMENT_SUB_TAB, &doc_label));
+                tabs.push((DOCUMENT_SUB_TAB, doc_label));
             }
             if let Some(picked) = crate::shared::ui::dock_tabs::dock_tab_header(
                 ui,

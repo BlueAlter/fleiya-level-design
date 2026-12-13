@@ -22,7 +22,7 @@ fn preferences_round_trip_disk_persistence() {
     let mut prefs = AppPreferences::default();
     prefs.general.auto_open_last_project = false;
     prefs.general.default_workspace = WorkspaceStartupMode::Entities;
-    prefs.general.last_project_path = Some("C:/Projects/Demo/project.lcproj".to_string());
+    prefs.general.last_project_path = Some("C:/Projects/Demo/project.mvproj".to_string());
     prefs.appearance.theme = ThemePreference::SolarizedDark;
     prefs.appearance.theme_family = ThemeFamilyPreference::Catppuccin;
     prefs.appearance.ui_scale = 1.25;

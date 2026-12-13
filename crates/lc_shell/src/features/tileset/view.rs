@@ -3,7 +3,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use egui::{vec2, Button, Color32, CornerRadius, Frame, Id, Margin, Pos2, Rect, RichText, Ui};
+use egui::{vec2, Button, CornerRadius, Frame, Id, Margin, Rect, RichText, Ui};
 use lc_canvas::theme::{self, Tokens};
 use lc_core::defs::TilesetDef;
 use lc_core::id::TilesetDefId;
@@ -26,8 +26,7 @@ use crate::shared::ui::def_workspace::def_panel_width;
 use crate::shared::ui::drag_list::DragListState;
 use crate::shared::ui::markdown_document::render_document_page;
 use crate::shared::ui::section_container::SectionContainer;
-use crate::shared::ui::sub_tabs::sub_tabs;
-use crate::shared::ui::workspace_metrics::{CONTROL_HEIGHT_COMPACT, WORKSPACE_PADDING};
+use crate::shared::ui::workspace_metrics::WORKSPACE_PADDING;
 
 /// Sub-tab index for the tileset definition editor (Attributes + Custom Data atlas).
 pub const TILESET_DEF_SUB_TAB: usize = 0;
@@ -386,14 +385,14 @@ fn render_detail_area(
             let cd_label = tr(keys::TAB_CUSTOM_DATA);
             let doc_label = tr(keys::TAB_DOCUMENT);
             let mut tabs: Vec<(usize, &str)> = vec![
-                (TILESET_DEF_SUB_TAB, &def_label),
-                (MARKING_SUB_TAB, &mark_label),
-                (COLLISION_SUB_TAB, &col_label),
-                (ANIMATION_SUB_TAB, &anim_label),
-                (CUSTOM_DATA_SUB_TAB, &cd_label),
+                (TILESET_DEF_SUB_TAB, def_label),
+                (MARKING_SUB_TAB, mark_label),
+                (COLLISION_SUB_TAB, col_label),
+                (ANIMATION_SUB_TAB, anim_label),
+                (CUSTOM_DATA_SUB_TAB, cd_label),
             ];
             if doc_mode == lc_io::DocumentationDisplayMode::TabBar {
-                tabs.push((DOCUMENT_SUB_TAB, &doc_label));
+                tabs.push((DOCUMENT_SUB_TAB, doc_label));
             }
             let active = app.tileset_view_state.active_sub_tab;
             if let Some(picked) = crate::shared::ui::dock_tabs::dock_tab_header(
@@ -430,7 +429,7 @@ fn render_detail_area(
                         }
                     }
 
-                    let sections = sections_for(active_tab);
+                    let _sections = sections_for(active_tab);
 
                     // Content dispatch based on sub-tab with separate id_salt
                     if active_tab == DOCUMENT_SUB_TAB {

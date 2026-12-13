@@ -45,8 +45,8 @@ fn test_project_file_without_marking_is_byte_identical() {
 
     let tileset = parsed
         .defs
-        .tilesets
-        .first()
+        .as_ref()
+        .and_then(|defs| defs.tilesets.first())
         .expect("tileset should be present");
     assert!(tileset.tags.is_empty());
     assert!(tileset.marking.is_empty());
@@ -112,12 +112,14 @@ fn test_tileset_tags_and_marking_json_round_trip() {
     });
 
     let project_file = ProjectFile {
+        format: None,
         version: 1,
         name: "MarkingProject".to_string(),
         settings: ProjectSettings {
             default_grid_size: UVec2::new(16, 16),
         },
-        defs,
+        defs: Some(defs),
+        def_refs: None,
         worlds: Vec::new(),
         next_entity_id: None,
     };
@@ -199,7 +201,7 @@ fn test_tileset_marking_multi_file_disk_round_trip() {
         std::env::temp_dir().join(format!("lc_test_tileset_marking_{}", std::process::id()));
     let _ = fs::remove_dir_all(&temp_dir);
     fs::create_dir_all(&temp_dir).expect("create temp dir");
-    let proj_file_path = temp_dir.join("project.lcproj");
+    let proj_file_path = temp_dir.join("project.mvproj");
 
     save_project(&project, &proj_file_path).expect("save_project succeeds");
     let loaded_project = load_project(&proj_file_path).expect("load_project succeeds");

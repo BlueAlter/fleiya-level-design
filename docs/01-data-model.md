@@ -59,13 +59,20 @@ Rules
 - Cascades from enum removal, value deletion, and value renaming automatically update or clear bound tileset markings, with full command undo/revert parity.
 - `Grid<T>` is dense (`Vec<T>` + width/height). Sparse/chunked storage is a later ADR if needed (target v1: up to 1024x1024 cells per layer).
 
-## File format (ADR-0001): multi-file JSON, every file has `"version"`, asset paths relative
+## File format (ADR-0001, ADR-0021): multi-file JSON, every file has `"version"`, asset paths relative
 ```
-project.lcproj                      defs + world list
+project.mvproj                     project settings, ordered def refs, world list
+entity.mve                         entity definitions (one list)
+enum.mvn                           enum definitions (one list)
+tilesets/<name>.mvt                one tileset definition + image size
+layers/<name>.mvl                  one layer definition
 worlds/<world>/world.json          layout + level placement/depth
 worlds/<world>/levels/<lvl>.json   level content
-assets/...                         images
+assets/...                         images (never written by the save)
 ```
+Definition files also carry `"format"` (`mapveil.entity|enum|tileset|layer`).
+File names are cosmetic; identity is the stable id repeated in `def_refs`.
+Version 1 projects with inline `defs` still load and convert on their next save.
 Migration functions live in `lc_io::migrate`, one per version step, each with a test fixture.
 
 ## Session state (lc_ui_api::session, ADR-0009)

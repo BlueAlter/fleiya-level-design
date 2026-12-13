@@ -6,7 +6,7 @@ Since agents cannot view graphical UI output directly, this document enumerates 
 - [ ] **Window Launch**: Application launches with top menu bar, left dock, right dock, central document area, bottom dock, and bottom status bar.
 - [ ] **Menu Bar**:
   - [ ] `File > New`: Prompts/resets to a new empty project.
-  - [ ] `File > Open`: File dialog opens `.lcproj` file.
+  - [ ] `File > Open`: File dialog opens `.mvproj` file.
   - [ ] `File > Save`: Saves project to current path; status bar updates.
   - [ ] `Edit > Undo` (`Ctrl+Z`): Reverts last command when undo stack is not empty.
   - [ ] `Edit > Redo` (`Ctrl+Y` / `Ctrl+Shift+Z`): Re-applies undone command.
@@ -53,7 +53,7 @@ Since agents cannot view graphical UI output directly, this document enumerates 
 - [ ] Context menus on World: Open World Tab, Add Level, Rename World, Delete World.
 - [ ] Context menus on Level: Open Level, Rename Level, Duplicate Level, Move to Depth, Delete Level.
 - [ ] Drag-and-drop a level onto a depth group moves level depth and issues an undoable `MoveLevelCommand`.
-- [ ] Project save (`File > Save` or `Ctrl+S`) writes multi-file JSON hierarchy (`project.lcproj`, `worlds/world_X/world.json`, `levels/level_Y.json`) via `lc_io`.
+- [ ] Project save (`File > Save` or `Ctrl+S`) writes multi-file JSON hierarchy (`project.mvproj`, `entity.mve`, `enum.mvn`, `tilesets/*.mvt`, `layers/*.mvl`, `worlds/world_X/world.json`, `levels/level_Y.json`) via `lc_io`.
 
 ## Design System (T-0201)
 Visual pass captured from a headless Xvfb run; the dark-theme screenshot was inspected at `/tmp/opencode/levelcraft7.png`.
@@ -214,10 +214,10 @@ Headless Xvfb screenshots inspected at `/tmp/opencode/dock_reexpanded.png`,
 - [ ] Middle-drag or Space+drag pans, the wheel zooms at the pointer, and "Fit" frames every level including an empty world.
 
 ## Native File Dialogs (T-0109)
-- [ ] `File > Open...` opens the OS file picker filtered to `.lcproj`; choosing a project loads it and refreshes the project panel.
+- [ ] `File > Open...` opens the OS file picker filtered to `.mvproj`; choosing a project loads it and refreshes the project panel.
 - [ ] Cancelling the open picker leaves the current project unchanged and shows `File dialog cancelled`.
-- [ ] `File > Save As...` opens the OS save picker prefilled with `project.lcproj`; choosing a path writes the workspace and shows the saved path.
-- [ ] Omitting the extension in `Save As` writes `<name>.lcproj` and remembers the normalized path.
+- [ ] `File > Save As...` opens the OS save picker prefilled with `project.mvproj`; choosing a path writes the workspace and shows the saved path.
+- [ ] Omitting the extension in `Save As` writes `<name>.mvproj` and remembers the normalized path.
 - [ ] Launching with `LC_DISABLE_FILE_DIALOGS=1` and choosing Open/Save As shows the headless fallback status instead of a dialog, and the editor stays responsive.
 - [ ] While a native dialog is open, the editor window keeps repainting and cancelling returns control immediately.
 

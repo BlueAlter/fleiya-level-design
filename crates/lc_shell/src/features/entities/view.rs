@@ -1,8 +1,6 @@
 //! Primary full-window Entity Definitions Workspace (`AppMode::Entities`, Ctrl+3).
 
-use egui::{
-    Button, Color32, CornerRadius, Frame, Id, Pos2, Rect, RichText, ScrollArea, Stroke, Ui,
-};
+use egui::{Button, CornerRadius, Frame, Id, Rect, RichText, ScrollArea, Stroke, Ui};
 use lc_canvas::theme::{self, Tokens};
 use lc_core::defs::{EntityRenderMode, TilesetRect};
 use lc_core::fields::FieldValue;
@@ -21,9 +19,8 @@ use crate::shared::i18n::{doc, tr};
 use crate::shared::ui::def_workspace::def_panel_width;
 use crate::shared::ui::drag_list::DragListState;
 use crate::shared::ui::markdown_document::render_document_page;
-use crate::shared::ui::sub_tabs::sub_tabs;
 use crate::shared::ui::tile_picker::{TilePickerEvent, TilesetData};
-use crate::shared::ui::workspace_metrics::{CONTROL_HEIGHT_COMPACT, WORKSPACE_PADDING};
+use crate::shared::ui::workspace_metrics::WORKSPACE_PADDING;
 
 /// Sub-tab index for the entity definition editor.
 pub const ENTITY_DEF_SUB_TAB: usize = 0;
@@ -185,9 +182,9 @@ fn render_detail_area(
             }
             let def_label = tr(keys::TAB_DEFINITION);
             let doc_label = tr(keys::TAB_DOCUMENT);
-            let mut tabs: Vec<(usize, &str)> = vec![(0usize, &def_label)];
+            let mut tabs: Vec<(usize, &str)> = vec![(0usize, def_label)];
             if doc_mode == lc_io::DocumentationDisplayMode::TabBar {
-                tabs.push((DOCUMENT_SUB_TAB, &doc_label));
+                tabs.push((DOCUMENT_SUB_TAB, doc_label));
             }
             if let Some(picked) = crate::shared::ui::dock_tabs::dock_tab_header(
                 ui,

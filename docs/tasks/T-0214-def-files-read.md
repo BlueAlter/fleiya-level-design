@@ -1,7 +1,7 @@
----
+﻿---
 id: T-0214
 title: Load definitions from their files
-status: todo
+status: done
 owner: -
 role: integrator
 scope: [crates/lc_io/src, crates/lc_io/tests]
@@ -10,6 +10,10 @@ skills: [incremental-implementation, test-driven-development]
 ---
 
 # Load definitions from their files (ADR-0021, stage 2/3)
+
+> **Delivered 2026-12-13** together with T-0213/T-0215; see `def_files.rs` and
+> `tests/def_files_test.rs`. Version 1 inline `defs` still loads and converts
+> on the next save.
 
 ## Goal
 
@@ -69,13 +73,13 @@ Build every fixture in a temp dir; never edit `examples/` from a test.
   equal to the original and that `defs.layers`/`defs.tilesets` order equals the
   in-memory order (swap two tilesets before saving to make order observable).
 - **Legacy inline:** copy the sample to a temp dir, remove `def_refs` from
-  `project.lcproj`, delete the def files, load → succeeds, defs equal to the
+  `project.mvproj`, delete the def files, load → succeeds, defs equal to the
   sample's.
 - **Missing file:** delete one `.mvt`, load → `IoError::Fs`, and
   `err.to_string()` contains `tilesets/DungeonTiles.mvt`.
 - **Wrong format:** set `format: "mapveil.entity"` in `enum.mvn`, load →
   `IoError::Corrupt` whose message names `enum.mvn` and `mapveil.enum`.
-- **Id mismatch:** change a tileset ref id in `project.lcproj`, load →
+- **Id mismatch:** change a tileset ref id in `project.mvproj`, load →
   `Corrupt` naming the file and both ids.
 - **Duplicate ref:** repeat one layer ref, load → `Corrupt`.
 - **Neither source:** project with `def_refs` removed and `defs` removed →

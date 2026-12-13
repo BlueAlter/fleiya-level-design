@@ -157,7 +157,7 @@ pub fn floating_window<R>(
                     });
 
                     // Window drag interaction
-                    if header_response.dragged() && !state.pinned {
+                    if header_response.dragged_by(egui::PointerButton::Primary) && !state.pinned {
                         let delta = header_response.drag_delta();
                         state.drag(delta, parent_rect, approx_size);
                     }

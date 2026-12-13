@@ -153,8 +153,10 @@ impl DockSlotState {
 
         // Ensure every panel in `self.panels` appears in at least one group.
         if self.groups.is_empty() {
-            self.groups
-                .push(DockGroupState::new(self.panels.clone(), self.active.clone()));
+            self.groups.push(DockGroupState::new(
+                self.panels.clone(),
+                self.active.clone(),
+            ));
         } else {
             for p in &self.panels {
                 if !self.groups.iter().any(|g| g.panels.contains(p)) {

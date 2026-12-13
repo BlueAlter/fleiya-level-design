@@ -49,7 +49,12 @@ impl CanvasTool for SelectTool {
             return;
         }
 
-        if (cv.response.is_pointer_button_down_on() || cv.response.drag_started())
+        let primary_down = cv.response.is_pointer_button_down_on()
+            && cv
+                .response
+                .ctx
+                .input(|i| i.pointer.button_down(egui::PointerButton::Primary));
+        if (primary_down || cv.response.drag_started_by(egui::PointerButton::Primary))
             && self.start.is_none()
         {
             if let Some(pos) = cv.grid_pos {

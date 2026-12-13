@@ -10,7 +10,7 @@ use lc_core::defs::TilesetDef;
 use lc_core::id::EnumDefId;
 use lc_core::layer::TileRef;
 use lc_core::project::Project;
-use lc_feature_tileset::{compute_tileset_grid, SetMarkingSourceCommand, SetTileCustomDataCommand};
+use lc_feature_tileset::{compute_tileset_grid, SetMarkingSourceCommand};
 use lc_ui_api::AssetService;
 
 use super::i18n::keys;
@@ -560,7 +560,7 @@ fn render_custom_data_section(
     t: &Tokens,
     tileset: &TilesetDef,
     state: &mut TilesetViewState,
-    commands: &mut Vec<Box<dyn Command>>,
+    _commands: &mut Vec<Box<dyn Command>>,
     tile_id: u32,
 ) {
     let existing = tileset

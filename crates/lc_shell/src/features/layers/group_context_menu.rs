@@ -589,7 +589,6 @@ mod tests {
     }
 
     fn apply_pending_commands(app: &mut ShellApp) {
-        use lc_core::command::Command;
         for mut cmd in std::mem::take(&mut app.pending_commands) {
             cmd.apply(&mut app.project).expect("command should apply");
         }

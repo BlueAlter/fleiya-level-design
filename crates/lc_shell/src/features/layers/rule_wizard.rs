@@ -499,7 +499,9 @@ fn parse_svg_path_rects(d: &str, opacity: f32, out: &mut Vec<SvgFillRect>) {
             continue;
         };
         let xy = sub[..h_pos].trim();
-        let mut xy_parts = xy.split(|c: char| c.is_whitespace() || c == ',').filter(|s| !s.is_empty());
+        let mut xy_parts = xy
+            .split(|c: char| c.is_whitespace() || c == ',')
+            .filter(|s| !s.is_empty());
         let (Some(xs), Some(ys)) = (xy_parts.next(), xy_parts.next()) else {
             continue;
         };
@@ -514,12 +516,20 @@ fn parse_svg_path_rects(d: &str, opacity: f32, out: &mut Vec<SvgFillRect>) {
             continue;
         };
         let rest_v = &rest_h[v_pos + 1..];
-        let v_end = rest_v.find(|c: char| c.is_ascii_alphabetic()).unwrap_or(rest_v.len());
+        let v_end = rest_v
+            .find(|c: char| c.is_ascii_alphabetic())
+            .unwrap_or(rest_v.len());
         let Ok(h) = rest_v[..v_end].trim().parse::<f32>() else {
             continue;
         };
         if w > 0.0 && h > 0.0 {
-            out.push(SvgFillRect { x, y, w, h, opacity });
+            out.push(SvgFillRect {
+                x,
+                y,
+                w,
+                h,
+                opacity,
+            });
         }
     }
 }
@@ -560,7 +570,9 @@ fn parse_svg_fill_rects(svg: &str) -> Vec<SvgFillRect> {
         let g_tag = &after_g[..g_end];
         if g_tag.contains("class=\"tile-fill\"") {
             let opacity = svg_attr_f32(g_tag, "opacity").unwrap_or(1.0);
-            let inner_end = after_g[g_end + 1..].find("</g>").unwrap_or(after_g.len() - (g_end + 1));
+            let inner_end = after_g[g_end + 1..]
+                .find("</g>")
+                .unwrap_or(after_g.len() - (g_end + 1));
             let mut inner = &after_g[g_end + 1..g_end + 1 + inner_end];
             while let Some(p_pos) = inner.find("d=\"") {
                 let d_start = &inner[p_pos + 3..];
@@ -1091,8 +1103,8 @@ mod tests {
 
     #[test]
     fn all_47_svg_templates_parse_non_empty_fill_rects() {
-        use lc_feature_layers::wizard::AUTOTILE_ASSISTANT_SLOTS;
         use super::{auto_rule_svg_source, parse_svg_fill_rects};
+        use lc_feature_layers::wizard::AUTOTILE_ASSISTANT_SLOTS;
 
         assert_eq!(AUTOTILE_ASSISTANT_SLOTS.len(), 47);
         for slot in AUTOTILE_ASSISTANT_SLOTS {

@@ -1,6 +1,6 @@
 //! Persistent user preferences stored outside project files.
 //!
-//! Preferences live in the OS user configuration directory (outside `.lcproj`)
+//! Preferences live in the OS user configuration directory (outside `.mvproj`)
 //! so editor theme, shortcuts, canvas feel, and system options follow the user
 //! across projects.
 

@@ -58,7 +58,7 @@ mod tests {
         assert_eq!((icon.width, icon.height), (256, 256));
         assert_eq!(icon.rgba.len(), 256 * 256 * 4);
         assert!(
-            icon.rgba.chunks_exact(4).any(|px| px[3] > 0),
+            icon.rgba.as_chunks::<4>().0.iter().any(|px| px[3] > 0),
             "icon must not be fully transparent"
         );
     }

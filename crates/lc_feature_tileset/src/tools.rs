@@ -260,7 +260,7 @@ impl CanvasTool for RectTool {
             .map(|l| l.kind)
             .unwrap_or(self.kind);
 
-        if cv.response.drag_started() {
+        if cv.response.drag_started_by(egui::PointerButton::Primary) {
             if let Some(pos) = cv.grid_pos {
                 if pos.x >= 0 && pos.y >= 0 {
                     self.start_grid = Some(UVec2::new(pos.x as u32, pos.y as u32));

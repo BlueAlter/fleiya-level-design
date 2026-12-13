@@ -43,7 +43,7 @@ pub struct Project {
 
 impl Project {
     /// Current format version for new projects.
-    pub const CURRENT_VERSION: u32 = 1;
+    pub const CURRENT_VERSION: u32 = 2;
 
     /// Creates a new empty project with the specified name.
     pub fn new(name: impl Into<String>) -> Self {

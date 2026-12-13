@@ -1,8 +1,8 @@
 //! Panel dock rendering for side slots and collapsible bottom tray.
 
 use egui::{
-    pos2, vec2, CornerRadius, CursorIcon, FontId, Id, LayerId, Order, Panel, Pos2, Rect,
-    RichText, Sense, Stroke, StrokeKind, Ui,
+    pos2, vec2, CornerRadius, CursorIcon, FontId, Id, LayerId, Order, Panel, Pos2, Rect, RichText,
+    Sense, Stroke, StrokeKind, Ui,
 };
 use lc_canvas::icons::{paint_icon, Icon};
 use lc_canvas::theme::{self, Tokens};
@@ -167,7 +167,7 @@ pub fn render_bottom_dock(app: &mut ShellApp, ui: &mut Ui) -> Option<DockSlotGeo
                             idx == 0,
                         );
                         tab_rects.push((panel_id.clone(), btn.rect));
-                        if can_drag && btn.drag_started() {
+                        if can_drag && btn.drag_started_by(egui::PointerButton::Primary) {
                             app.dock_layout.start_drag(panel_id.clone());
                         }
                         if btn.clicked() {
@@ -429,7 +429,8 @@ pub fn render_dock_slot(
                     let left_chevron_w = if group_count > 1 { 22.0 } else { 0.0 };
                     let tabs_budget =
                         (ui.available_width() - right_controls_w - left_chevron_w).max(64.0);
-                    let tab_width = (tabs_budget / grp.panels.len().max(1) as f32).clamp(56.0, 132.0);
+                    let tab_width =
+                        (tabs_budget / grp.panels.len().max(1) as f32).clamp(56.0, 132.0);
 
                     if group_count > 1 {
                         let chev = chevron(ui, !grp.collapsed, t.muted);
@@ -465,7 +466,7 @@ pub fn render_dock_slot(
                         );
                         rects.push((panel_id.clone(), btn.rect));
 
-                        if can_drag && btn.drag_started() {
+                        if can_drag && btn.drag_started_by(egui::PointerButton::Primary) {
                             app.dock_layout.start_drag(panel_id.clone());
                         }
                         if btn.clicked() {
@@ -570,8 +571,10 @@ pub fn render_dock_slot(
                     // Grip ticks in remaining header room + right-aligned column controls
                     let rem_w = (ui.available_width() - right_controls_w).max(0.0);
                     if rem_w > 0.0 {
-                        let (grip_r, _) =
-                            ui.allocate_exact_size(vec2(rem_w, DOCK_TAB_HEADER_HEIGHT), Sense::hover());
+                        let (grip_r, _) = ui.allocate_exact_size(
+                            vec2(rem_w, DOCK_TAB_HEADER_HEIGHT),
+                            Sense::hover(),
+                        );
                         paint_craft_grip_ticks(ui, &t, grip_r);
                     }
                     if show_col_controls {
@@ -639,7 +642,7 @@ pub fn render_dock_slot(
                         t.hairline()
                     },
                 );
-                if sep_resp.dragged() {
+                if sep_resp.dragged_by(egui::PointerButton::Primary) {
                     let dy = sep_resp.drag_delta().y;
                     let slot = match location {
                         DockSlotLocation::Left => &mut app.dock_layout.left,
@@ -704,7 +707,8 @@ fn render_inline_column_controls(
         DockSlotLocation::Right => Icon::ChevronRight,
         DockSlotLocation::Bottom => Icon::ChevronDown,
     };
-    let (arrow_rect, arrow_resp) = ui.allocate_exact_size(vec2(24.0, DOCK_TAB_HEADER_HEIGHT), Sense::click());
+    let (arrow_rect, arrow_resp) =
+        ui.allocate_exact_size(vec2(24.0, DOCK_TAB_HEADER_HEIGHT), Sense::click());
     let arrow_resp = arrow_resp
         .on_hover_cursor(CursorIcon::PointingHand)
         .on_hover_text("Collapse to icons");
@@ -731,7 +735,8 @@ fn render_inline_column_controls(
         }
     }
 
-    let (menu_rect, menu_resp) = ui.allocate_exact_size(vec2(24.0, DOCK_TAB_HEADER_HEIGHT), Sense::click());
+    let (menu_rect, menu_resp) =
+        ui.allocate_exact_size(vec2(24.0, DOCK_TAB_HEADER_HEIGHT), Sense::click());
     let menu_resp = menu_resp
         .on_hover_cursor(CursorIcon::PointingHand)
         .on_hover_text("Column options");
@@ -976,12 +981,7 @@ fn render_column_bar(
     }
 }
 
-fn render_iconic_rail(
-    app: &mut ShellApp,
-    ui: &mut Ui,
-    t: &Tokens,
-    location: DockSlotLocation,
-) {
+fn render_iconic_rail(app: &mut ShellApp, ui: &mut Ui, t: &Tokens, location: DockSlotLocation) {
     let (groups, active_flyout) = match location {
         DockSlotLocation::Left => (
             app.dock_layout.left.groups.clone(),
@@ -1045,7 +1045,7 @@ fn render_iconic_rail(
                 .on_hover_cursor(CursorIcon::PointingHand)
                 .on_hover_text(&title);
 
-            if can_drag && cell_resp.drag_started() {
+            if can_drag && cell_resp.drag_started_by(egui::PointerButton::Primary) {
                 app.dock_layout.start_drag(panel_id.clone());
             }
 
@@ -1237,7 +1237,7 @@ pub fn render_side_flyout(
             if r.hovered() || r.dragged() {
                 ctx.set_cursor_icon(CursorIcon::ResizeHorizontal);
             }
-            if r.dragged() {
+            if r.dragged_by(egui::PointerButton::Primary) {
                 let dx = r.drag_delta().x;
                 let signed_dx = if location == DockSlotLocation::Left {
                     dx
@@ -1331,10 +1331,12 @@ pub fn render_floating_panels(app: &mut ShellApp, ctx: &egui::Context) {
                         // Draggable title/tab strip
                         let (hdr_rect, hdr_resp) =
                             ui.allocate_exact_size(vec2(w, theme::TAB_H), Sense::drag());
-                        ui.painter()
-                            .rect_filled(hdr_rect, CornerRadius::ZERO, t.bg);
-                        ui.painter()
-                            .hline(hdr_rect.x_range(), hdr_rect.bottom() - 0.5, t.hairline());
+                        ui.painter().rect_filled(hdr_rect, CornerRadius::ZERO, t.bg);
+                        ui.painter().hline(
+                            hdr_rect.x_range(),
+                            hdr_rect.bottom() - 0.5,
+                            t.hairline(),
+                        );
                         if hdr_resp.hovered() || hdr_resp.dragged() {
                             ctx.set_cursor_icon(if hdr_resp.dragged() {
                                 CursorIcon::Grabbing
@@ -1342,66 +1344,58 @@ pub fn render_floating_panels(app: &mut ShellApp, ctx: &egui::Context) {
                                 CursorIcon::Grab
                             });
                         }
-                        if hdr_resp.dragged() {
+                        if hdr_resp.dragged_by(egui::PointerButton::Primary) {
                             let d = hdr_resp.drag_delta();
                             fg.pos[0] += d.x;
                             fg.pos[1] += d.y;
                         }
 
                         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(hdr_rect));
-                        child.with_layout(
-                            egui::Layout::left_to_right(egui::Align::Center),
-                            |ui| {
-                                ui.add_space(8.0);
-                                paint_icon(
-                                    ui.painter(),
-                                    pos2(ui.cursor().min.x + 6.0, hdr_rect.center().y),
-                                    panel_icon_for_id(&active_id),
-                                    12.0,
-                                    t.accent_ink,
-                                );
-                                ui.add_space(16.0);
-                                let (title, _) = panel_title_and_drag(app, &active_id);
-                                ui.label(
-                                    RichText::new(title.to_uppercase())
-                                        .font(FontId::new(
-                                            theme::HUD_SIZE,
-                                            theme::mono_bold_for(ctx),
-                                        ))
-                                        .color(t.ink_strong),
-                                );
-                                ui.with_layout(
-                                    egui::Layout::right_to_left(egui::Align::Center),
-                                    |ui| {
-                                        ui.add_space(6.0);
-                                        if ui
-                                            .add(
-                                                egui::Button::new(
-                                                    Icon::Close.rich(ctx, 12.0, t.muted),
-                                                )
+                        child.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                            ui.add_space(8.0);
+                            paint_icon(
+                                ui.painter(),
+                                pos2(ui.cursor().min.x + 6.0, hdr_rect.center().y),
+                                panel_icon_for_id(&active_id),
+                                12.0,
+                                t.accent_ink,
+                            );
+                            ui.add_space(16.0);
+                            let (title, _) = panel_title_and_drag(app, &active_id);
+                            ui.label(
+                                RichText::new(title.to_uppercase())
+                                    .font(FontId::new(theme::HUD_SIZE, theme::mono_bold_for(ctx)))
+                                    .color(t.ink_strong),
+                            );
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    ui.add_space(6.0);
+                                    if ui
+                                        .add(
+                                            egui::Button::new(Icon::Close.rich(ctx, 12.0, t.muted))
                                                 .frame(false),
+                                        )
+                                        .on_hover_text("Close panel")
+                                        .clicked()
+                                    {
+                                        close_pid = Some(active_id.clone());
+                                    }
+                                    if ui
+                                        .add(
+                                            egui::Button::new(
+                                                Icon::Collapse.rich(ctx, 12.0, t.muted),
                                             )
-                                            .on_hover_text("Close panel")
-                                            .clicked()
-                                        {
-                                            close_pid = Some(active_id.clone());
-                                        }
-                                        if ui
-                                            .add(
-                                                egui::Button::new(
-                                                    Icon::Collapse.rich(ctx, 12.0, t.muted),
-                                                )
-                                                .frame(false),
-                                            )
-                                            .on_hover_text("Dock back")
-                                            .clicked()
-                                        {
-                                            dock_back = Some((active_id.clone(), fg.return_slot));
-                                        }
-                                    },
-                                );
-                            },
-                        );
+                                            .frame(false),
+                                        )
+                                        .on_hover_text("Dock back")
+                                        .clicked()
+                                    {
+                                        dock_back = Some((active_id.clone(), fg.return_slot));
+                                    }
+                                },
+                            );
+                        });
 
                         // Body
                         let body_h = (h - theme::TAB_H - 12.0).max(60.0);
@@ -1427,7 +1421,7 @@ pub fn render_floating_panels(app: &mut ShellApp, ctx: &egui::Context) {
                         if grip_resp.hovered() || grip_resp.dragged() {
                             ctx.set_cursor_icon(CursorIcon::ResizeNwSe);
                         }
-                        if grip_resp.dragged() {
+                        if grip_resp.dragged_by(egui::PointerButton::Primary) {
                             let d = grip_resp.drag_delta();
                             fg.size[0] = (fg.size[0] + d.x).max(220.0);
                             fg.size[1] = (fg.size[1] + d.y).max(180.0);

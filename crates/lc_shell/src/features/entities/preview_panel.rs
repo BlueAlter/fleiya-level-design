@@ -1,6 +1,6 @@
 //! Resizable right-hand `LIVE PREVIEW` and `ENTITY VALUES` panels for Entities.
 
-use egui::{Align, Frame, Margin, RichText, Stroke, Ui};
+use egui::{Frame, Margin, RichText, Stroke, Ui};
 use lc_canvas::theme::Tokens;
 use lc_core::defs::EntityDef;
 

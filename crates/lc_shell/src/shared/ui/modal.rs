@@ -506,7 +506,7 @@ where
             );
             clicked_button = shell.inner;
             dialog_size = ui.min_rect().size();
-            if shell.header.dragged() && !header_close {
+            if shell.header.dragged_by(egui::PointerButton::Primary) && !header_close {
                 next_offset = offset + shell.header.drag_delta();
             }
         });

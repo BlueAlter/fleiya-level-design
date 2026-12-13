@@ -1,0 +1,55 @@
+{
+  "format": "mapveil.tileset",
+  "version": 1,
+  "image_size": [
+    64,
+    64
+  ],
+  "tileset": {
+    "id": 1,
+    "name": "DungeonTiles",
+    "path": "../assets/tilesets/dungeon.png",
+    "tile_size": [
+      16,
+      16
+    ],
+    "spacing": 0,
+    "padding": 0,
+    "marking": {
+      "source_enum": 1
+    },
+    "custom_data": {
+      "1": "str\tprop_1\t",
+      "5": "arr:tile\tarr_1\t"
+    },
+    "animations": {
+      "1": {
+        "anchor_tile_id": 1,
+        "frames": [
+          1
+        ],
+        "frame_duration_ms": 100,
+        "mode": "Loop",
+        "random_start": false
+      }
+    },
+    "collisions": {
+      "5": {
+        "shapes": [
+          {
+            "id": 1,
+            "geometry": {
+              "type": "Rectangle",
+              "x": 0.0,
+              "y": 0.0,
+              "w": 16.0,
+              "h": 16.0
+            },
+            "tag": "solid",
+            "custom_data": "arr:str\tarr_1\t"
+          }
+        ]
+      }
+    }
+  }
+}

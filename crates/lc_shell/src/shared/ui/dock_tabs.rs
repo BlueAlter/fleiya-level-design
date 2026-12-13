@@ -57,7 +57,8 @@ pub fn craft_dock_tab(
     show_left_divider: bool,
 ) -> egui::Response {
     let w = width.max(48.0);
-    let (tab_rect, resp) = ui.allocate_exact_size(vec2(w, DOCK_TAB_HEADER_HEIGHT), Sense::click_and_drag());
+    let (tab_rect, resp) =
+        ui.allocate_exact_size(vec2(w, DOCK_TAB_HEADER_HEIGHT), Sense::click_and_drag());
     let resp = resp.on_hover_cursor(hovered_cursor);
     let _ = id;
 
@@ -73,8 +74,7 @@ pub fn craft_dock_tab(
             Stroke::new(2.0, t.accent),
         );
     } else if resp.hovered() {
-        ui.painter()
-            .rect_filled(tab_rect, CornerRadius::ZERO, t.bg);
+        ui.painter().rect_filled(tab_rect, CornerRadius::ZERO, t.bg);
     }
 
     let div_stroke = Stroke::new(1.0, t.line_strong);
@@ -128,7 +128,8 @@ pub fn craft_panel_title_header(
 ) {
     let total_w = ui.available_width().max(1.0);
     let (rect, _) = ui.allocate_exact_size(vec2(total_w, DOCK_TAB_HEADER_HEIGHT), Sense::hover());
-    ui.painter().rect_filled(rect, CornerRadius::ZERO, body_fill);
+    ui.painter()
+        .rect_filled(rect, CornerRadius::ZERO, body_fill);
     ui.painter()
         .hline(rect.x_range(), rect.min.y + 1.0, Stroke::new(2.0, t.accent));
     ui.painter().hline(
@@ -318,7 +319,7 @@ mod tests {
         let ctx = Context::default();
         let screen = Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0));
         let click_pos = std::cell::Cell::new(Pos2::ZERO);
-        let mut run = |events: Vec<Event>| {
+        let run = |events: Vec<Event>| {
             let raw_input = RawInput {
                 screen_rect: Some(screen),
                 events,

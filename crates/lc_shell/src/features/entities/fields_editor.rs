@@ -1,8 +1,6 @@
 //! LDtk-parity toggleable `ENTITY VALUES` 2-column fixed-height layout.
 
-use egui::{
-    vec2, Color32, CornerRadius, Frame, Id, Margin, Pos2, Rect, RichText, ScrollArea, Sense, Ui,
-};
+use egui::{vec2, Color32, CornerRadius, Frame, Id, Margin, Pos2, RichText, ScrollArea, Sense, Ui};
 use lc_canvas::icons::Icon;
 use lc_canvas::theme::{self, Tokens};
 use lc_core::defs::EntityDef;
@@ -26,7 +24,6 @@ use crate::shared::ui::reorder_row::{
     GhostPreview, MoveDirection, Slot as BodySlot, Trailing, ROW_LAYOUT_CARD,
 };
 use crate::shared::ui::section_container::SectionContainer;
-use crate::shared::ui::workspace_metrics::CONTROL_HEIGHT_COMPACT;
 
 const MIN_CARD_H: f32 = 320.0;
 const MAX_CARD_H: f32 = 560.0;

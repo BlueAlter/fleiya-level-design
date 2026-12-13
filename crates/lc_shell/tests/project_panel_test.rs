@@ -32,7 +32,7 @@ fn test_project_panel_create_add_save_reload() {
 
     // Save project to disk
     let save_path =
-        std::env::temp_dir().join(format!("lc_test_proj_{}.lcproj", std::process::id()));
+        std::env::temp_dir().join(format!("lc_test_proj_{}.mvproj", std::process::id()));
 
     shell
         .save_project_to_path(&save_path)

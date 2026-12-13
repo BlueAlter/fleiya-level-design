@@ -1,0 +1,26 @@
+{
+  "format": "mapveil.layer",
+  "version": 1,
+  "layer": {
+    "id": 9,
+    "name": "IntGrid_7_copy",
+    "kind": "IntGrid",
+    "grid_size": [
+      16,
+      16
+    ],
+    "tileset_id": null,
+    "int_grid_values": [
+      {
+        "value": 1,
+        "name": "Solid",
+        "color": [
+          96,
+          165,
+          250,
+          255
+        ]
+      }
+    ]
+  }
+}

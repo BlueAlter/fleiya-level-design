@@ -310,7 +310,7 @@ pub fn render_groups_and_rules_col(
                         );
                         group_slot_rects.push(blk_rect);
                         if let Some(hr) = handle_resp {
-                            if hr.drag_started() {
+                            if hr.drag_started_by(egui::PointerButton::Primary) {
                                 group_drag_start = Some((g_idx, blk_rect));
                             }
                         }
@@ -640,7 +640,7 @@ fn render_colored_group_block(
                                     );
                                     rule_slot_rects.push(card_rect);
                                     if let Some(hr) = handle_resp {
-                                        if hr.drag_started() {
+                                        if hr.drag_started_by(egui::PointerButton::Primary) {
                                             rule_drag_start = Some((r_idx, card_rect));
                                         }
                                     }

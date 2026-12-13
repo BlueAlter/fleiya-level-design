@@ -12,7 +12,6 @@ use lc_canvas::icons::Icon;
 use lc_canvas::theme::Tokens;
 use lc_canvas::widgets::{button, ButtonKind};
 use lc_core::fields::FieldType;
-use lc_core::id::EnumDefId;
 use lc_core::project::Project;
 
 use crate::shared::ui::drag_list::{paint_placeholder, DragListState, DragOutcome, DragTheme};
@@ -328,7 +327,10 @@ pub fn render_custom_data_card(
                                             handle_resp
                                         });
                                         let row_rect = row_resp.response.rect;
-                                        if row_resp.inner.drag_started() {
+                                        if row_resp
+                                            .inner
+                                            .drag_started_by(egui::PointerButton::Primary)
+                                        {
                                             arr_drag.begin(ui.ctx(), e_idx, row_rect);
                                         }
                                         elem_rects.push(row_rect);

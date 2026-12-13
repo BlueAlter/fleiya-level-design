@@ -280,7 +280,7 @@ impl PanelView for TilePalettePanel {
                             }
                         };
 
-                        if response.drag_started()
+                        if response.drag_started_by(egui::PointerButton::Primary)
                             || (response.clicked() && self.drag_start.is_none())
                         {
                             if let Some(pos) = response.interact_pointer_pos() {
@@ -291,7 +291,7 @@ impl PanelView for TilePalettePanel {
                             }
                         }
 
-                        if response.dragged() {
+                        if response.dragged_by(egui::PointerButton::Primary) {
                             if let Some(pos) = response.interact_pointer_pos() {
                                 if let Some((c, r)) = get_tile_at(pos) {
                                     self.drag_current = Some((c, r));

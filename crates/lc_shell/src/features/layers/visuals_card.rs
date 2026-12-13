@@ -18,7 +18,6 @@ use crate::shared::ui::info_banner::info_banner;
 use crate::shared::ui::section_container::SectionContainer;
 use crate::shared::ui::swatch::color_swatch;
 use crate::shared::ui::tag_row::{tag_row, TagEvent};
-use crate::shared::ui::tileset_select::{tileset_select_full_width, TilesetSelectItem};
 use crate::shared::ui::workspace_metrics::{CONTROL_HEIGHT_COMPACT, CONTROL_HEIGHT_FORM};
 
 /// Renders Section 2 (`DISPLAY OPTIONS`) matching LDtk Screenshots 1–8.

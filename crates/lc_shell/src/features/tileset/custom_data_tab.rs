@@ -8,10 +8,8 @@ use std::borrow::Cow;
 use std::sync::{Arc, OnceLock};
 
 use egui::load::Bytes;
-use egui::{vec2, CornerRadius, Image, ImageSource, Pos2, Rect, RichText, ScrollArea, Sense, Ui};
-use lc_canvas::icons::Icon;
+use egui::{vec2, CornerRadius, ImageSource, Pos2, RichText, ScrollArea, Sense, Ui};
 use lc_canvas::theme::Tokens;
-use lc_canvas::widgets::{button, ButtonKind};
 use lc_core::defs::TilesetDef;
 use lc_core::fields::FieldType;
 use lc_core::id::EnumDefId;
@@ -218,7 +216,10 @@ pub(super) fn render_entries_scroll(
                         if let Some(elem_opt) = outcome.pick_tile {
                             *tile_pick_req = Some((idx, elem_opt));
                         }
-                        if outcome.drag_handle_resp.drag_started() {
+                        if outcome
+                            .drag_handle_resp
+                            .drag_started_by(egui::PointerButton::Primary)
+                        {
                             drag.begin(ui.ctx(), idx, outcome.card_rect);
                         }
                         slot_rects.push(outcome.card_rect);

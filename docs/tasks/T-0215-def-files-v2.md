@@ -1,7 +1,7 @@
----
+﻿---
 id: T-0215
 title: Project file version 2 without inline definitions
-status: todo
+status: done
 owner: -
 role: integrator
 scope: [crates/lc_io/src, crates/lc_io/tests, examples/sample_project, docs/01-data-model.md, docs/MANUAL_CHECKS.md]
@@ -11,9 +11,15 @@ skills: [incremental-implementation, test-driven-development, documentation-and-
 
 # Project file version 2 without inline definitions (ADR-0021, stage 3/3)
 
+> **Delivered 2026-12-13** together with T-0213/T-0214. `SUPPORTED_VERSION = 2`,
+> inline `defs` is gone from new saves, `examples/sample_project` was converted
+> in place (`project.mvproj` plus one `entity.mve`, `enum.mvn`, two `tilesets/`
+> and twenty `layers/` files), and `docs/01-data-model.md` / `docs/PRD.md` /
+> `docs/MANUAL_CHECKS.md` describe the new layout.
+
 ## Goal
 
-`project.lcproj` stops carrying definitions: version 2 holds `def_refs` only.
+`project.mvproj` stops carrying definitions: version 2 holds `def_refs` only.
 A version 1 project (inline `defs`) still opens and is written as version 2 on
 the next save. `examples/sample_project` is converted, the golden test starts
 comparing the definition files, and the docs describe the layout that now
@@ -53,7 +59,7 @@ pub struct ProjectFile {
 `save_project` sets `version: SUPPORTED_VERSION` (now 2), `defs: None`,
 `def_refs: Some(...)`. Nothing else in the save path changes.
 
-Test: save → `project.lcproj` has `version: 2`, no `defs` key, has `def_refs`;
+Test: save → `project.mvproj` has `version: 2`, no `defs` key, has `def_refs`;
 `load_project` returns an equal `Project`; saving the loaded project again
 produces byte-identical files (idempotent, including def files).
 
@@ -94,8 +100,8 @@ The interchange file itself is unchanged; only the storage target moves.
 In `crates/lc_io/tests/golden_test.rs`, `collect_files` also accepts `mve`,
 `mvn`, `mvt` and `mvl`, so the byte comparison covers them. Then convert
 `examples/sample_project` in place with
-`cargo run -p lc_io --example rewrite_project -- examples/sample_project/project.lcproj`
-(the example lands in T-0213) and commit the result: `project.lcproj` under 100
+`cargo run -p lc_io --example rewrite_project -- examples/sample_project/project.mvproj`
+(the example lands in T-0213) and commit the result: `project.mvproj` under 100
 lines with `version: 2` and `def_refs`, plus `entity.mve`, `enum.mvn`,
 `tilesets/*.mvt`, `layers/*.mvl`. Keep everything currently in the sample,
 including the uncommitted local edits; do not regenerate from
@@ -109,7 +115,7 @@ save-to-temp round trip, with the def files included in the comparison.
 `docs/01-data-model.md`, replace the file-layout block with:
 
 ```
-project.lcproj                      format + version, settings, ordered def refs, world list
+project.mvproj                      format + version, settings, ordered def refs, world list
 entity.mve                          all entity definitions
 enum.mvn                            all enum definitions
 tilesets/<slug>.mvt                 one tileset definition + image_size
@@ -121,7 +127,7 @@ worlds/<world>/levels/<lvl>.json    level content
 
 and add one line: every file has `version`, every definition file also has
 `format`; references between files are stable ids, ordering comes from
-`project.lcproj`, and a `.mvt` stores its image path relative to itself.
+`project.mvproj`, and a `.mvt` stores its image path relative to itself.
 
 `docs/MANUAL_CHECKS.md`, new section "Definition files (ADR-0021)":
 
@@ -167,5 +173,5 @@ converted sample plus docs.
 - Books the transition: `main` after T-0213/T-0214 wrote v1 + refs; this task is
   the first to write v2. That is why the version bump lands here and not with
   the writer.
-- Deleting the inline block makes `project.lcproj` small enough to review in a
+- Deleting the inline block makes `project.mvproj` small enough to review in a
   PR; that is the point of the whole change.
