@@ -1,10 +1,8 @@
 //! Central workspace empty state shown when no document tabs are open.
 
-use egui::{Align, CornerRadius, Layout, Margin, Rect, Ui, Vec2};
+use egui::{CornerRadius, Ui};
 use mv_canvas::grid::draw_grid;
-use mv_canvas::theme::{self, Tokens};
-use mv_canvas::widgets::{button, hline, hud, hud_elided, ButtonKind};
-use mv_core::command::DocKind;
+use mv_canvas::theme::Tokens;
 use mv_ui_api::viewport::Viewport;
 
 use crate::features::editor::shell_app::ShellApp;
@@ -29,58 +27,7 @@ pub fn render_workspace_empty(app: &mut ShellApp, ui: &mut Ui) {
         ..t
     };
     draw_grid(ui.painter(), rect, &viewport, 32, &grid_tokens);
-
-    let card_size = Vec2::new(
-        (rect.width() - 48.0).clamp(320.0, 520.0),
-        (rect.height() - 48.0).clamp(220.0, 240.0),
-    );
-    let card_rect = Rect::from_center_size(rect.center(), card_size);
-
-    ui.scope_builder(egui::UiBuilder::new().max_rect(card_rect), |ui| {
-        egui::Frame::new()
-            .fill(t.canvas)
-            .stroke(t.hairline())
-            .inner_margin(Margin::same(24))
-            .show(ui, |ui| {
-                ui.set_min_width(ui.available_width());
-                ui.set_min_height(card_size.y - 48.0);
-
-                hud(ui, "WORKSPACE / NO DOCUMENT", t.accent_ink);
-                ui.add_space(10.0);
-                ui.label(
-                    egui::RichText::new("Open a document")
-                        .font(egui::FontId::new(26.0, theme::display_for(ui.ctx())))
-                        .color(t.ink_strong),
-                );
-                ui.add_space(8.0);
-                ui.label(
-                    egui::RichText::new(
-                        "Choose a world, level, definition or project settings from the project panel.",
-                    )
-                    .font(egui::FontId::new(13.0, egui::FontFamily::Proportional))
-                    .color(t.muted),
-                );
-                ui.add_space(16.0);
-                if button(ui, "OPEN PROJECT SETTINGS", ButtonKind::Primary, true).clicked() {
-                    app.open_document(DocKind::ProjectSettings);
-                }
-                ui.add_space(12.0);
-                hline(ui);
-                ui.add_space(8.0);
-                hud(ui, "CTRL+S SAVE  ·  CTRL+` CONSOLE  ·  CTRL+Z UNDO", t.faint);
-                ui.add_space(10.0);
-                hline(ui);
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    hud(ui, "PROJECT", t.faint);
-                    ui.add_space(6.0);
-                    hud_elided(ui, &app.project.name, t.muted, 240.0);
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        hud(ui, &format!("VERSION {}", app.project.version), t.faint);
-                    });
-                });
-            });
-    });
+    let _ = app;
 }
 
 #[cfg(test)]

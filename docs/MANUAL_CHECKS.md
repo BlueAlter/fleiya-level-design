@@ -297,3 +297,23 @@ Headless Xvfb screenshots inspected at `/tmp/opencode/dock_reexpanded.png`,
 - [ ] The content card has an inner margin of 16 px on every side, and its controls fill the content width instead of leaving an asymmetric strip.
 - [ ] Dialog action rows split evenly across the content width with an 8 px gap: one button is full width, two buttons are 50/50, and three buttons share the row equally.
 - [ ] The tile picker header reads `SELECT TILE` with its close X in the header, while its floating tileset dropdown stays inside the content card's top-left corner.
+
+## Project Launcher, Startup Policy & Banner
+- [ ] With no CLI argument and `show_launcher_on_startup` enabled, Mapveil starts on the launcher instead of an empty workspace; the top bar and status bar stay visible.
+- [ ] The banner touches the left, right and top edges of the launcher area with no margin, padding, rounded corner or letterbox bar, and no text is painted over the art.
+- [ ] Resizing the window very wide, very tall or narrow keeps the banner cover-cropped with its aspect ratio intact (no stretch); the launcher content stays centred at up to 860 px wide.
+- [ ] A clean profile with no history shows `No recent projects yet.` and the actions remain usable.
+- [ ] `Continue` opens the newest existing recent project, focuses its first level, and enters the Editor workspace.
+- [ ] Clicking a recent row opens that project; a row whose file was moved or deleted is not listed, and the rest of the list still works.
+- [ ] `Open project…` uses the native Open dialog; cancelling leaves the launcher as it was, and `Unavailable` (headless) reports a status message without hanging.
+- [ ] `Create project…` with a name asks for a destination through the Save dialog, writes `<name>/project.mvproj` (extension added automatically), opens the Editor, and adds the project to the recent list.
+- [ ] `Create project…` with an empty or whitespace-only name shows `Project name is required` and does not open a dialog.
+- [ ] A corrupt `.mvproj` chosen from the launcher shows the error inside the launcher, keeps the current in-memory project, and leaves the window responsive.
+- [ ] With unsaved changes, every project-switching control except `Settings` is disabled until `Discard unsaved changes` is checked; checking it enables them without discarding anything by itself.
+- [ ] `Sample project` appears only when `examples/sample_project/project.mvproj` exists and opens that project in the Editor.
+- [ ] `Settings` closes the launcher, opens the Settings workspace without the workspace rail, and `Back to Launcher` returns to the start screen.
+- [ ] `FILE > PROJECT LAUNCHER…` opens the launcher from any workspace; `FILE > New` and `Open…` still behave as before.
+- [ ] With `auto_open_last_project` enabled and an existing last path, startup opens that project directly; with it disabled, startup uses the launcher (or the empty Editor when the launcher is disabled).
+- [ ] A CLI path such as `mapveil path/to/project.mvproj` still wins over preferences; an unreadable path falls back to the launcher instead of blocking startup.
+- [ ] `Settings > STARTUP & WORKFLOW` shows `Show project launcher on startup` and `CLEAR RECENT PROJECTS` (disabled when the list is empty); both changes persist across restarts.
+- [ ] An older `preferences.json` without the launcher fields loads with the launcher enabled, an empty recent list, and no parse error.

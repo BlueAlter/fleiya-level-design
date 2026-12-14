@@ -77,8 +77,15 @@ impl UnifiedLevelWorldView {
     /// a tile would zoom the view back out to the world framing.
     pub fn enter_level(&mut self, level_id: LevelId, cx: &mut EditorCtx) {
         if self.active_level_id != level_id {
+            let prev_init = self.level_view.state().initialized;
+            let prev_vp = self.level_view.state().viewport.clone();
             self.active_level_id = level_id;
             self.level_view = build_level_document_view(level_id);
+            if !self.in_world_mode && prev_init {
+                let level_state = self.level_view.state_mut();
+                sync_viewport(&prev_vp, &mut level_state.viewport);
+                level_state.initialized = true;
+            }
         }
         if self.in_world_mode {
             if self.world_view.state().initialized {
@@ -151,9 +158,9 @@ impl DocumentView for UnifiedLevelWorldView {
             }
         } else {
             self.level_view.ui(ui, cx);
-            if scroll_y < 0.0
-                && self.level_view.state().viewport.zoom <= ZOOM_OUT_TO_WORLD_THRESHOLD
-            {
+            let zoom_out_threshold =
+                (cx.session().world_zoom_out_threshold_pct.clamp(10, 80) as f32) / 100.0;
+            if scroll_y < 0.0 && self.level_view.state().viewport.zoom <= zoom_out_threshold {
                 let project = cx.project().clone();
                 self.enter_world(&project);
             }

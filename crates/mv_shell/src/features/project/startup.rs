@@ -7,7 +7,7 @@ use mv_io::AppPreferences;
 /// Where the application should land immediately after startup.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StartupTarget {
-    /// Open a specific `.lcproj` file from CLI or `auto_open_last_project`.
+    /// Open a specific `.mvproj` file from CLI or `auto_open_last_project`.
     Project(PathBuf),
     /// Show the full-window project launcher.
     Launcher,

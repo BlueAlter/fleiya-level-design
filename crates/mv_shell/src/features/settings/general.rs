@@ -105,6 +105,30 @@ pub fn render_general_section(
             {
                 changed = true;
             }
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new("World zoom-out threshold").color(t.ink));
+                ui.add_space(8.0);
+                let mut pct = app.preferences.general.world_zoom_out_threshold_pct.clamp(10, 80);
+                ui.spacing_mut().slider_width = 140.0;
+                if ui
+                    .add(egui::Slider::new(&mut pct, 10..=80).show_value(false))
+                    .changed()
+                {
+                    app.preferences.general.world_zoom_out_threshold_pct = pct;
+                    changed = true;
+                }
+                if ui
+                    .add_sized(
+                        [52.0, 22.0],
+                        egui::DragValue::new(&mut pct).range(10..=80).suffix("%"),
+                    )
+                    .changed()
+                {
+                    app.preferences.general.world_zoom_out_threshold_pct = pct;
+                    changed = true;
+                }
+            });
 
             if let Some(last) = app.preferences.general.last_project_path.clone() {
                 ui.add_space(8.0);

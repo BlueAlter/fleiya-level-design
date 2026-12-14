@@ -700,7 +700,7 @@ impl ShellApp {
     /// Records `path` as the most recent project in preferences.
     ///
     /// The display name is derived from the path so two projects sharing the
-    /// default `project.lcproj` file name stay distinguishable.
+    /// default `project.mvproj` file name stay distinguishable.
     fn record_recent_project(&mut self, path: &std::path::Path) {
         let name = mv_io::recent_project_name(path);
         let opened_at = std::time::SystemTime::now()
@@ -1012,7 +1012,7 @@ impl ShellApp {
                             .as_any_mut()
                             .and_then(|a| a.downcast_mut::<crate::features::editor::unified_canvas::UnifiedLevelWorldView>())
                         {
-                            if unified.in_world_mode {
+                            if unified.in_world_mode || unified.active_level_id != level_id {
                                 let mut cx = mv_ui_api::context::EditorCtx::new(
                                     &self.project,
                                     &self.undo_stack,
@@ -1274,6 +1274,8 @@ impl ShellApp {
 
     /// Renders the complete shell UI inside a top-level egui `Ui`.
     pub fn ui(&mut self, ui: &mut Ui) {
+        self.session.world_zoom_out_threshold_pct =
+            self.preferences.general.world_zoom_out_threshold_pct.clamp(10, 80);
         // Apply results from asynchronous file dialogs without blocking this frame.
         self.poll_file_dialogs();
         if !self.pending_file_dialogs.is_empty() {

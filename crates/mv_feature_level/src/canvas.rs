@@ -143,7 +143,81 @@ pub fn render_level_canvas(
         }
     }
 
-    // 2. Draw Level Bounds with theme-matched surface & shadow
+    // 2. Draw Neighbor Levels (same world & same world_depth, dimmed like LDtk)
+    let mut clicked_neighbor: Option<mv_core::id::LevelId> = None;
+    let pointer_activated = response.double_clicked() && !is_panning;
+    let pointer_pos = response
+        .interact_pointer_pos()
+        .or_else(|| ui.ctx().input(|i| i.pointer.interact_pos()));
+    for neighbor in neighbor_levels(cx.project(), level) {
+        let n_min = state.viewport.world_to_screen(neighbor.world_pos);
+        let n_max = state.viewport.world_to_screen(
+            neighbor.world_pos + IVec2::new(neighbor.size_px.x as i32, neighbor.size_px.y as i32),
+        );
+        let n_rect = Rect::from_two_pos(n_min, n_max);
+        let n_clipped = n_rect.intersect(available_rect);
+        if !n_clipped.is_positive() {
+            continue;
+        }
+        let n_surface = theme::mix(t.sunken, t.ink_strong, if t.dark { 0.03 } else { 0.02 });
+        painter.rect_filled(n_clipped, 0.0, n_surface);
+        let n_painter = painter.with_clip_rect(n_clipped);
+        for layer_inst in neighbor.layers.iter().rev() {
+            if !layer_inst.visible {
+                continue;
+            }
+            for handler in layer_handlers {
+                if handler.kind() == layer_inst.kind() {
+                    let mut layer_ctx = LayerRenderCtx {
+                        painter: &n_painter,
+                        viewport: &state.viewport,
+                        layer: layer_inst,
+                        level: neighbor,
+                        project: cx.project(),
+                        selection: cx.selection(),
+                        is_active: false,
+                        show_intgrid_overlay: false,
+                        show_collisions: false,
+                        opacity: (layer_inst.opacity * 0.45).clamp(0.0, 1.0),
+                        assets: cx.assets(),
+                    };
+                    handler.render(&mut layer_ctx);
+                }
+            }
+        }
+        // Dim neighbor level so the active level remains clearly in focus.
+        painter.rect_filled(n_clipped, 0.0, t.sunken.gamma_multiply(0.55));
+        painter.rect_stroke(n_rect, 0.0, t.hairline(), egui::StrokeKind::Inside);
+        painter.text(
+            n_rect.min + vec2(6.0, 4.0),
+            egui::Align2::LEFT_TOP,
+            &neighbor.name,
+            egui::FontId::proportional(11.0),
+            t.muted,
+        );
+        if pointer_activated {
+            if let Some(pos) = pointer_pos {
+                if n_clipped.contains(pos) {
+                    clicked_neighbor = Some(neighbor.id);
+                }
+            }
+        }
+    }
+
+    if let Some(nid) = clicked_neighbor {
+        let active_min = state.viewport.world_to_screen(level.world_pos);
+        let active_max = state.viewport.world_to_screen(
+            level.world_pos + IVec2::new(level.size_px.x as i32, level.size_px.y as i32),
+        );
+        let active_rect = Rect::from_two_pos(active_min, active_max);
+        if !pointer_pos.is_some_and(|p| active_rect.contains(p)) {
+            cx.emit(mv_ui_api::events::EditorEvent::OpenDocument(
+                mv_core::command::DocKind::Level(nid),
+            ));
+        }
+    }
+
+    // 3. Draw Active Level Bounds with theme-matched surface & shadow
     let level_min_world = level.world_pos;
     let level_max_world =
         level.world_pos + IVec2::new(level.size_px.x as i32, level.size_px.y as i32);
@@ -162,6 +236,12 @@ pub fn render_level_canvas(
 
     if clipped_level_rect.is_positive() {
         painter.add(theme::shadow(&t).as_shape(level_screen_rect, 0.0));
+        painter.rect_stroke(
+            level_screen_rect,
+            0.0,
+            egui::Stroke::new(2.0, t.accent),
+            egui::StrokeKind::Outside,
+        );
         let level_surface = theme::mix(t.sunken, t.ink_strong, if t.dark { 0.055 } else { 0.035 });
         painter.rect_filled(clipped_level_rect, 0.0, level_surface);
     }
@@ -499,4 +579,52 @@ fn render_floating_inspector(
             }
         },
     );
+}
+
+/// Returns all sibling levels in the same world and at the same `world_depth` as `active`.
+pub fn neighbor_levels<'a>(
+    project: &'a mv_core::project::Project,
+    active: &Level,
+) -> Vec<&'a Level> {
+    let Some(world) = project
+        .worlds
+        .iter()
+        .find(|w| w.levels.iter().any(|l| l.id == active.id))
+    else {
+        return Vec::new();
+    };
+    world
+        .levels
+        .iter()
+        .filter(|l| l.id != active.id && l.world_depth == active.world_depth)
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mv_core::id::{LevelId, WorldId};
+    use mv_core::project::Project;
+    use mv_core::world::World;
+
+    #[test]
+    fn neighbor_levels_filters_by_same_world_and_depth() {
+        let mut project = Project::new("Test");
+        let mut world = World::new(WorldId(1), "World");
+        let sz = glam::UVec2::new(256, 256);
+        let mut l1 = Level::new(LevelId(1), "L1", sz);
+        l1.world_depth = 0;
+        let mut l2 = Level::new(LevelId(2), "L2", sz);
+        l2.world_depth = 0;
+        let mut l3 = Level::new(LevelId(3), "L3_OtherDepth", sz);
+        l3.world_depth = 1;
+        world.levels.push(l1.clone());
+        world.levels.push(l2);
+        world.levels.push(l3);
+        project.worlds.push(world);
+
+        let neighbors = neighbor_levels(&project, &l1);
+        assert_eq!(neighbors.len(), 1);
+        assert_eq!(neighbors[0].id, LevelId(2));
+    }
 }

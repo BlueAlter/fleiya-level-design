@@ -10,28 +10,28 @@ use mv_shell::features::project::startup::{resolve_startup_target, StartupTarget
 #[test]
 fn startup_prefers_cli_then_last_project_then_launcher() {
     fn scratch_dir(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("lc-launcher-{tag}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("mv-launcher-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("temp dir");
         dir
     }
 
     let mut prefs = mv_io::AppPreferences::default();
-    let cli = PathBuf::from("/tmp/cli.lcproj");
+    let cli = PathBuf::from("/tmp/cli.mvproj");
     assert_eq!(
         resolve_startup_target(Some(&cli), &prefs),
         StartupTarget::Project(cli.clone())
     );
 
     prefs.general.auto_open_last_project = true;
-    prefs.general.last_project_path = Some("/definitely/missing.lcproj".into());
+    prefs.general.last_project_path = Some("/definitely/missing.mvproj".into());
     assert_eq!(
         resolve_startup_target(None, &prefs),
         StartupTarget::Launcher
     );
 
     let dir = scratch_dir("startup");
-    let project = dir.join("project.lcproj");
+    let project = dir.join("project.mvproj");
     std::fs::write(&project, "{}").expect("write");
     prefs.general.last_project_path = Some(project.display().to_string());
     assert_eq!(
@@ -47,10 +47,10 @@ fn startup_prefers_cli_then_last_project_then_launcher() {
 
 #[test]
 fn visible_recent_projects_skips_paths_that_no_longer_exist() {
-    let dir = std::env::temp_dir().join(format!("lc-launcher-recent-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("mv-launcher-recent-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("temp dir");
-    let present = dir.join("present.lcproj");
+    let present = dir.join("present.mvproj");
     std::fs::write(&present, "{}").expect("write");
     let entries = vec![
         RecentProject {
@@ -59,7 +59,7 @@ fn visible_recent_projects_skips_paths_that_no_longer_exist() {
             opened_at: 1,
         },
         RecentProject {
-            path: dir.join("gone.lcproj").display().to_string(),
+            path: dir.join("gone.mvproj").display().to_string(),
             name: "Gone".into(),
             opened_at: 0,
         },
@@ -127,10 +127,10 @@ fn opening_a_recent_project_closes_the_launcher_and_enters_the_editor() {
 
 #[test]
 fn creating_a_project_saves_it_and_records_it_as_recent() {
-    let dir = std::env::temp_dir().join(format!("lc-new-project-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("mv-new-project-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("temp dir");
-    let path = dir.join("project.lcproj");
+    let path = dir.join("project.mvproj");
 
     let mut app = ShellApp::default();
     app.create_project_at("My Game", &path)
@@ -155,7 +155,7 @@ fn disabling_the_launcher_persists_and_clearing_recent_empties_the_list() {
     let mut app = ShellApp::default();
     app.preferences.general.show_launcher_on_startup = false;
     app.preferences.general.recent_projects = vec![mv_io::RecentProject {
-        path: "/tmp/example.lcproj".to_string(),
+        path: "/tmp/example.mvproj".to_string(),
         name: "Example".to_string(),
         opened_at: 1,
     }];

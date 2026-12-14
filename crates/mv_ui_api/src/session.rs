@@ -85,6 +85,8 @@ pub struct SessionState {
     pub pick_mode: Option<CanvasPickMode>,
     /// Active World ID when the central canvas is currently in World Mode.
     pub active_world_mode: Option<mv_core::id::WorldId>,
+    /// Zoom percentage (10..=80) at or below which scrolling out in Level Mode enters World Mode.
+    pub world_zoom_out_threshold_pct: u8,
 }
 
 impl Default for SessionState {
@@ -100,6 +102,7 @@ impl Default for SessionState {
             active_entity_def: None,
             pick_mode: None,
             active_world_mode: None,
+            world_zoom_out_threshold_pct: 35,
         }
     }
 }

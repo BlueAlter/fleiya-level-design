@@ -53,7 +53,7 @@ pub fn record_recent_project(
 
 /// Derives a display name for a project file without reading the project.
 ///
-/// A canonical `project.lcproj` uses its parent folder so two projects with the
+/// A canonical `project.mvproj` uses its parent folder so two projects with the
 /// default file name stay distinguishable; otherwise the file stem wins.
 pub fn recent_project_name(path: &Path) -> String {
     let stem = path
@@ -169,6 +169,8 @@ pub struct GeneralPreferences {
     pub show_launcher_on_startup: bool,
     /// Recently opened or saved projects, newest first.
     pub recent_projects: Vec<RecentProject>,
+    /// Zoom percentage (10..=80) at which scrolling out in Level Mode enters World Mode.
+    pub world_zoom_out_threshold_pct: u8,
 }
 
 impl Default for GeneralPreferences {
@@ -182,6 +184,7 @@ impl Default for GeneralPreferences {
             default_workspace: WorkspaceStartupMode::Editor,
             show_launcher_on_startup: true,
             recent_projects: Vec::new(),
+            world_zoom_out_threshold_pct: 35,
         }
     }
 }
@@ -425,73 +428,6 @@ pub fn save_preferences(prefs: &AppPreferences, path: &Path) -> Result<(), IoErr
     Ok(())
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn record_recent_project_moves_existing_entry_to_the_front_and_caps_the_list() {
-        let mut entries = Vec::new();
-        for i in 0..12 {
-            record_recent_project(
-                &mut entries,
-                Path::new(&format!("/tmp/p{i}.lcproj")),
-                "P",
-                i as u64,
-            );
-        }
-        assert_eq!(entries.len(), RECENT_PROJECT_LIMIT);
-        assert_eq!(
-            entries.first().map(|entry| entry.path.as_str()),
-            Some("/tmp/p11.lcproj")
-        );
-
-        record_recent_project(&mut entries, Path::new("/tmp/p5.lcproj"), "Renamed", 99);
-        assert_eq!(entries.len(), RECENT_PROJECT_LIMIT);
-        assert_eq!(
-            entries.first().map(|entry| entry.path.as_str()),
-            Some("/tmp/p5.lcproj")
-        );
-        assert_eq!(
-            entries.first().map(|entry| entry.name.as_str()),
-            Some("Renamed")
-        );
-        assert_eq!(
-            entries
-                .iter()
-                .filter(|entry| entry.path == "/tmp/p5.lcproj")
-                .count(),
-            1
-        );
-    }
-
-    #[test]
-    fn recent_project_name_prefers_the_folder_for_project_files() {
-        assert_eq!(
-            recent_project_name(Path::new("/games/MyGame/project.lcproj")),
-            "MyGame"
-        );
-        assert_eq!(
-            recent_project_name(Path::new("/games/MyGame/MyGame.lcproj")),
-            "MyGame"
-        );
-        assert_eq!(
-            recent_project_name(Path::new("/games/MyGame/other.lcproj")),
-            "other"
-        );
-    }
-
-    #[test]
-    fn old_preferences_json_loads_with_launcher_defaults() {
-        let json = r#"{"version":1,"general":{"language":"en-US"}}"#;
-        let parsed: Result<AppPreferences, _> = serde_json::from_str(json);
-        assert!(parsed.is_ok(), "old preferences must load");
-        if let Ok(prefs) = parsed {
-            assert!(prefs.general.show_launcher_on_startup);
-            assert!(prefs.general.recent_projects.is_empty());
-        }
-    }
-}
 
 /// Saves an arbitrary serializable editor layout struct as pretty JSON.
 pub fn save_editor_layout_file<T: Serialize>(value: &T, path: &Path) -> Result<(), String> {
@@ -508,3 +444,72 @@ pub fn load_editor_layout_file<T: for<'de> Deserialize<'de>>(path: &Path) -> Opt
     let text = std::fs::read_to_string(path).ok()?;
     serde_json::from_str(&text).ok()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn record_recent_project_moves_existing_entry_to_the_front_and_caps_the_list() {
+        let mut entries = Vec::new();
+        for i in 0..12 {
+            record_recent_project(
+                &mut entries,
+                Path::new(&format!("/tmp/p{i}.mvproj")),
+                "P",
+                i as u64,
+            );
+        }
+        assert_eq!(entries.len(), RECENT_PROJECT_LIMIT);
+        assert_eq!(
+            entries.first().map(|entry| entry.path.as_str()),
+            Some("/tmp/p11.mvproj")
+        );
+
+        record_recent_project(&mut entries, Path::new("/tmp/p5.mvproj"), "Renamed", 99);
+        assert_eq!(entries.len(), RECENT_PROJECT_LIMIT);
+        assert_eq!(
+            entries.first().map(|entry| entry.path.as_str()),
+            Some("/tmp/p5.mvproj")
+        );
+        assert_eq!(
+            entries.first().map(|entry| entry.name.as_str()),
+            Some("Renamed")
+        );
+        assert_eq!(
+            entries
+                .iter()
+                .filter(|entry| entry.path == "/tmp/p5.mvproj")
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn recent_project_name_prefers_the_folder_for_project_files() {
+        assert_eq!(
+            recent_project_name(Path::new("/games/MyGame/project.mvproj")),
+            "MyGame"
+        );
+        assert_eq!(
+            recent_project_name(Path::new("/games/MyGame/MyGame.mvproj")),
+            "MyGame"
+        );
+        assert_eq!(
+            recent_project_name(Path::new("/games/MyGame/other.mvproj")),
+            "other"
+        );
+    }
+
+    #[test]
+    fn old_preferences_json_loads_with_launcher_defaults() {
+        let json = r#"{"version":1,"general":{"language":"en-US"}}"#;
+        let parsed: Result<AppPreferences, _> = serde_json::from_str(json);
+        assert!(parsed.is_ok(), "old preferences must load");
+        if let Ok(prefs) = parsed {
+            assert!(prefs.general.show_launcher_on_startup);
+            assert!(prefs.general.recent_projects.is_empty());
+        }
+    }
+}
+
