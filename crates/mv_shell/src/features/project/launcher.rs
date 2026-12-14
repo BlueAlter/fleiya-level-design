@@ -113,8 +113,10 @@ pub fn render_launcher(app: &mut ShellApp, ui: &mut Ui) {
             ui.horizontal(|ui| {
                 ui.label(
                     RichText::new("MAPVEIL LEVEL DESIGN")
-                        .size(20.0)
-                        .strong()
+                        .font(egui::FontId::new(
+                            22.0,
+                            mv_canvas::theme::brand_for(ui.ctx()),
+                        ))
                         .color(t.ink_strong),
                 );
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {

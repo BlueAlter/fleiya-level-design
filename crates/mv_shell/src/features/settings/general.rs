@@ -109,7 +109,11 @@ pub fn render_general_section(
             ui.horizontal(|ui| {
                 ui.label(egui::RichText::new("World zoom-out threshold").color(t.ink));
                 ui.add_space(8.0);
-                let mut pct = app.preferences.general.world_zoom_out_threshold_pct.clamp(10, 80);
+                let mut pct = app
+                    .preferences
+                    .general
+                    .world_zoom_out_threshold_pct
+                    .clamp(10, 80);
                 ui.spacing_mut().slider_width = 140.0;
                 if ui
                     .add(egui::Slider::new(&mut pct, 10..=80).show_value(false))

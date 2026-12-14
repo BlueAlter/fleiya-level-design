@@ -428,7 +428,6 @@ pub fn save_preferences(prefs: &AppPreferences, path: &Path) -> Result<(), IoErr
     Ok(())
 }
 
-
 /// Saves an arbitrary serializable editor layout struct as pretty JSON.
 pub fn save_editor_layout_file<T: Serialize>(value: &T, path: &Path) -> Result<(), String> {
     if let Some(parent) = path.parent() {
@@ -512,4 +511,3 @@ mod tests {
         }
     }
 }
-

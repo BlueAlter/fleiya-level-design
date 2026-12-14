@@ -1274,8 +1274,11 @@ impl ShellApp {
 
     /// Renders the complete shell UI inside a top-level egui `Ui`.
     pub fn ui(&mut self, ui: &mut Ui) {
-        self.session.world_zoom_out_threshold_pct =
-            self.preferences.general.world_zoom_out_threshold_pct.clamp(10, 80);
+        self.session.world_zoom_out_threshold_pct = self
+            .preferences
+            .general
+            .world_zoom_out_threshold_pct
+            .clamp(10, 80);
         // Apply results from asynchronous file dialogs without blocking this frame.
         self.poll_file_dialogs();
         if !self.pending_file_dialogs.is_empty() {
