@@ -25,6 +25,8 @@ pub struct LevelCanvasState {
     pub grid_snap: bool,
     /// Whether the visual grid is displayed.
     pub grid_visible: bool,
+    pub intgrid_overlay: bool,
+    pub collisions_visible: bool,
     /// Whether initial auto-fit has completed.
     pub initialized: bool,
 }
@@ -37,6 +39,8 @@ impl Default for LevelCanvasState {
             show_floating_properties: false,
             grid_snap: true,
             grid_visible: true,
+            intgrid_overlay: true,
+            collisions_visible: false,
             initialized: false,
         }
     }
@@ -213,6 +217,8 @@ pub fn render_level_canvas(
                     project: cx.project(),
                     selection: cx.selection(),
                     is_active,
+                    show_intgrid_overlay: state.intgrid_overlay,
+                    show_collisions: state.collisions_visible,
                     opacity: layer.opacity.clamp(0.0, 1.0),
                     assets: cx.assets(),
                 };
@@ -235,7 +241,11 @@ pub fn render_level_canvas(
     }
 
     // 5. Tool Input Dispatch & Overlay
-    if !is_panning && (response.hovered() || response.dragged_by(PointerButton::Primary)) {
+    if !is_panning
+        && (response.hovered()
+            || response.dragged_by(PointerButton::Primary)
+            || response.dragged_by(PointerButton::Secondary))
+    {
         let pointer_pos = response
             .hover_pos()
             .or_else(|| ui.input(|i| i.pointer.latest_pos()));
@@ -256,11 +266,19 @@ pub fn render_level_canvas(
             ) && gpos.x >= 0
                 && gpos.y >= 0
             {
+                let secondary_down = ui.input(|i| i.pointer.secondary_down());
+                let modifiers = ui.input(|i| i.modifiers);
+                let is_select_mode = modifiers.command && modifiers.shift;
+                let is_pick_mode = modifiers.alt && !modifiers.command && !modifiers.shift;
+                if is_pick_mode {
+                    ui.ctx().set_cursor_icon(CursorIcon::Crosshair);
+                }
+
                 let (brush_w, brush_h) = if layer_def.kind == mv_core::layer::LayerKind::Tiles
-                    && !matches!(
-                        cx.active_tool_name(),
-                        "Erase" | "Select" | "Eyedropper" | "Picker"
-                    ) {
+                    && !secondary_down
+                    && !is_select_mode
+                    && !is_pick_mode
+                {
                     if let Some(ts) = cx.tile_selection() {
                         let w = ts.width.max(1) as i32;
                         let h = ((ts.tiles.len() as u32).div_ceil(ts.width.max(1))).max(1) as i32;
@@ -285,7 +303,7 @@ pub fn render_level_canvas(
                     .min;
                 let hover_rect = Rect::from_two_pos(tl, br).intersect(clipped_level_rect);
                 if hover_rect.is_positive() {
-                    if cx.active_tool_name() == "Erase" {
+                    if secondary_down {
                         painter.rect_filled(hover_rect, 0.0, theme::tint(t.bad, 0.18));
                         painter.rect_stroke(
                             hover_rect,
@@ -293,13 +311,19 @@ pub fn render_level_canvas(
                             egui::Stroke::new(1.5, t.bad),
                             StrokeKind::Inside,
                         );
-                    } else {
-                        let is_paint_tool =
-                            !matches!(cx.active_tool_name(), "Select" | "Eyedropper" | "Picker");
+                    } else if is_select_mode {
+                        painter.rect_filled(hover_rect, 0.0, theme::tint(t.accent, 0.14));
+                        painter.rect_stroke(
+                            hover_rect,
+                            0.0,
+                            egui::Stroke::new(1.5, t.accent),
+                            StrokeKind::Inside,
+                        );
+                    } else if !is_pick_mode {
+                        let is_paint_tool = true;
                         if is_paint_tool {
                             match layer_def.kind {
-                                mv_core::layer::LayerKind::Tiles
-                                | mv_core::layer::LayerKind::Auto => {
+                                mv_core::layer::LayerKind::Tiles => {
                                     if let Some(ts_sel) = cx.tile_selection() {
                                         if let Some(ts_def) =
                                             cx.project().defs.tileset(ts_sel.tileset_id)
@@ -358,12 +382,21 @@ pub fn render_level_canvas(
                                         }
                                     }
                                 }
-                                mv_core::layer::LayerKind::IntGrid => {
-                                    if let Some(val) = cx.active_intgrid_value() {
-                                        if let Some(ig_val) = layer_def
-                                            .int_grid_values
-                                            .iter()
-                                            .find(|v| v.value == val)
+                                mv_core::layer::LayerKind::IntGrid
+                                | mv_core::layer::LayerKind::Auto => {
+                                    let source_def =
+                                        if layer_def.kind == mv_core::layer::LayerKind::Auto {
+                                            layer_def
+                                                .auto_source_layer_def_id
+                                                .and_then(|sid| cx.project().defs.layer(sid))
+                                        } else {
+                                            Some(layer_def)
+                                        };
+                                    if let (Some(val), Some(src_def)) =
+                                        (cx.active_intgrid_value(), source_def)
+                                    {
+                                        if let Some(ig_val) =
+                                            src_def.int_grid_values.iter().find(|v| v.value == val)
                                         {
                                             let c = ig_val.color;
                                             painter.rect_filled(

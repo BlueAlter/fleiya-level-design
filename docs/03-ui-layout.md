@@ -31,6 +31,11 @@
 - Collapsed state: bottom dock collapses to a ~28px header bar (tab titles visible) in the center column only, expanding the editor area to take the freed height. Expands on click or `Ctrl+``. Height is user-resizable and remembered/persisted.
 - Panels show context of the ACTIVE document tab (e.g. Layers panel follows the active level tab). No active level: panel shows an empty state.
 
+## Inspector panel
+- One primary subject per mode. World Mode: the world, plus the level selected on the world canvas. Level Mode: the selected entity, otherwise the active layer, then the level itself.
+- Rows are a two-column table: a fixed-width label cell and a value cell that fills the remaining width, all at one row height (see ADR-0022).
+- Level custom fields live in World Mode only; Level Mode never shows them.
+
 ## Documents (tabs)
 - Left vertical workspace rail (`WORKSPACE_RAIL_WIDTH = 44.0`) switches top-level modes: Level Editor (`Ctrl+1`), World (`Ctrl+2`), Entity Workspace (`Ctrl+3`), Tileset Workspace (`Ctrl+4`), Enum Workspace (`Ctrl+5`), and Settings (`Ctrl+6`).
 - Double-click in Project panel opens or focuses the tab (or switches to `AppMode::Entities` for `DocKind::EntityDef`). Same `DocKind` never opens twice.

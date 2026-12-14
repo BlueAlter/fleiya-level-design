@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 pub mod animation_commands;
+pub mod auto_render;
 mod brush;
 pub mod clipboard;
 pub mod collision_commands;
@@ -18,6 +19,7 @@ pub mod palette;
 pub mod reorder_command;
 mod select;
 pub mod tag_commands;
+pub mod tile_draw;
 pub mod tools;
 pub mod view;
 
@@ -33,7 +35,7 @@ pub use commands::{
     AddTilesetDefCommand, RemoveTilesetDefCommand, ReorderTilesetDefCommand,
     SetTileCustomDataCommand, UpdateTilesetDefCommand,
 };
-pub use handler::{IntGridLayerHandler, TilesLayerHandler};
+pub use handler::{AutoLayerHandler, IntGridLayerHandler, TilesLayerHandler};
 pub use helpers::{
     compute_tileset_grid, generate_unique_tileset_name, mode_availability, tileset_usage_counts,
     GridMetrics, ModeEntry,
@@ -66,4 +68,5 @@ pub fn register(registry: &mut Registry) {
 
     registry.register_layer_handler(Box::new(TilesLayerHandler::new()));
     registry.register_layer_handler(Box::new(IntGridLayerHandler::new()));
+    registry.register_layer_handler(Box::new(AutoLayerHandler::new()));
 }

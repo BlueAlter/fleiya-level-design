@@ -348,13 +348,17 @@ pub fn collapsible_group(
         .ctx()
         .data_mut(|d| d.get_temp::<bool>(id).unwrap_or(false));
 
+    let group_w = ui.available_width().max(40.0);
+    ui.set_max_width(group_w);
+
     Frame::new()
         .fill(Color32::TRANSPARENT)
         .stroke(t.hairline())
         .corner_radius(CornerRadius::ZERO)
         .inner_margin(Margin::same(0))
         .show(ui, |ui| {
-            let header_w = ui.available_width().max(40.0);
+            ui.set_max_width(group_w);
+            let header_w = group_w;
             let (header_rect, resp) = ui.allocate_exact_size(vec2(header_w, 24.0), Sense::click());
             let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
             if resp.clicked() {
@@ -431,7 +435,13 @@ pub fn collapsible_group(
                 Frame::new()
                     .fill(Color32::TRANSPARENT)
                     .inner_margin(Margin::symmetric(4, 5))
-                    .show(ui, body);
+                    .show(ui, |ui| {
+                        let inner_w = (group_w - 8.0).max(32.0);
+                        ui.set_min_width(inner_w);
+                        ui.set_max_width(inner_w);
+                        ui.set_clip_rect(ui.max_rect().intersect(ui.clip_rect()));
+                        body(ui);
+                    });
             }
         });
 }

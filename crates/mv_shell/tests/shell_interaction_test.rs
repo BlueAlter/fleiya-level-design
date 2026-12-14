@@ -313,3 +313,103 @@ fn test_drag_cancelled_when_released_outside_dock() {
         "Releasing pointer outside docks must cancel dragging"
     );
 }
+
+/// A paint command re-focuses its level on every stroke. Focusing the level already on
+/// screen must not hand the camera back to the world framing, or the first tile drawn on
+/// a freshly opened level would re-fit the canvas.
+#[test]
+fn test_refocusing_the_same_level_keeps_its_camera() {
+    use glam::UVec2;
+    use mv_core::id::WorldId;
+    use mv_core::level::Level;
+    use mv_core::world::World;
+    use mv_shell::features::editor::unified_canvas::UnifiedLevelWorldView;
+
+    let world_id = WorldId::new(1);
+    let level_id = LevelId::new(1);
+    let mut project = Project::new("CameraProject");
+    let mut world = World::new(world_id, "World_1");
+    world
+        .levels
+        .push(Level::new(level_id, "Level_1", UVec2::new(256, 256)));
+    project.worlds.push(world);
+
+    let mut app = ShellApp::new(project);
+    app.open_document(DocKind::World(world_id));
+    app.open_document(DocKind::Level(level_id));
+
+    let tab = DocKind::World(world_id);
+    let pan = egui::vec2(400.0, 300.0);
+    {
+        let view = app
+            .open_documents
+            .get_mut(&tab)
+            .and_then(|doc| doc.as_any_mut())
+            .and_then(|any| any.downcast_mut::<UnifiedLevelWorldView>())
+            .expect("world tab must hold the unified view");
+        assert!(!view.in_world_mode, "opening a level must leave World Mode");
+        assert_eq!(view.active_level_id, level_id);
+        let state = view.level_view.state_mut();
+        state.viewport.pan = pan;
+        state.viewport.set_zoom(1.5);
+    }
+
+    app.open_document(DocKind::Level(level_id));
+
+    let view = app
+        .open_documents
+        .get(&tab)
+        .and_then(|doc| doc.as_any())
+        .and_then(|any| any.downcast_ref::<UnifiedLevelWorldView>())
+        .expect("world tab must still hold the unified view");
+    let state = view.level_view.state();
+    assert_eq!(state.viewport.pan, pan, "refocus must keep the level pan");
+    assert!(
+        (state.viewport.zoom - 1.5).abs() < 1e-6,
+        "refocus must keep the level zoom, got {}",
+        state.viewport.zoom
+    );
+}
+
+/// One world owns one tab: opening any of its levels from World Mode switches the
+/// existing tab instead of stacking a second document for the same world.
+#[test]
+fn test_opening_a_level_from_a_world_tab_reuses_the_tab() {
+    use glam::UVec2;
+    use mv_core::id::WorldId;
+    use mv_core::level::Level;
+    use mv_core::world::World;
+    use mv_shell::features::editor::unified_canvas::UnifiedLevelWorldView;
+
+    let world_id = WorldId::new(1);
+    let first = LevelId::new(1);
+    let second = LevelId::new(2);
+    let mut project = Project::new("ReuseProject");
+    let mut world = World::new(world_id, "World_1");
+    world
+        .levels
+        .push(Level::new(first, "Level_1", UVec2::new(256, 256)));
+    world
+        .levels
+        .push(Level::new(second, "Level_2", UVec2::new(256, 256)));
+    project.worlds.push(world);
+
+    let mut app = ShellApp::new(project);
+    app.open_document(DocKind::World(world_id));
+    app.open_document(DocKind::Level(first));
+    app.open_document(DocKind::Level(second));
+
+    assert_eq!(
+        app.open_documents.len(),
+        1,
+        "one world owns one tab, whatever level is shown"
+    );
+    let view = app
+        .open_documents
+        .get(&DocKind::World(world_id))
+        .and_then(|doc| doc.as_any())
+        .and_then(|any| any.downcast_ref::<UnifiedLevelWorldView>())
+        .expect("world tab must hold the unified view");
+    assert_eq!(view.active_level_id, second);
+    assert!(!view.in_world_mode);
+}

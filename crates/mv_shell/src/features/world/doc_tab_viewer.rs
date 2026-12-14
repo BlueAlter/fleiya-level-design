@@ -159,7 +159,7 @@ impl DocumentView for PlaceholderDocumentView {
 
     fn title(&self, project: &Project) -> String {
         match self.kind {
-            DocKind::Level(id) => project
+            DocKind::Level(id) | DocKind::IsolatedLevel(id) => project
                 .level(id)
                 .map(|l| l.name.clone())
                 .unwrap_or_else(|| format!("Level({id})")),
@@ -201,7 +201,7 @@ impl DocumentView for PlaceholderDocumentView {
 
     fn is_valid(&self, project: &Project) -> bool {
         match self.kind {
-            DocKind::Level(id) => project.level(id).is_some(),
+            DocKind::Level(id) | DocKind::IsolatedLevel(id) => project.level(id).is_some(),
             DocKind::World(id) => project.world(id).is_some(),
             DocKind::EntityDef(id) => project.defs.entities.iter().any(|e| e.id == id),
             DocKind::EnumDef(id) => project.defs.enums.iter().any(|e| e.id == id),
@@ -216,7 +216,9 @@ impl DocumentView for PlaceholderDocumentView {
         let kind = self.kind;
         let title = self.title(project);
         let (tag, description) = match kind {
-            DocKind::Level(_) => ("LEVEL", "Level canvas, layers and entity placement."),
+            DocKind::Level(_) | DocKind::IsolatedLevel(_) => {
+                ("LEVEL", "Level canvas, layers and entity placement.")
+            }
             DocKind::World(_) => ("WORLD", "World layout and level placement overview."),
             DocKind::EntityDef(_) => (
                 "ENTITY DEF",
@@ -237,7 +239,7 @@ impl DocumentView for PlaceholderDocumentView {
             ui.add_space(16.0);
 
             match kind {
-                DocKind::Level(id) => {
+                DocKind::Level(id) | DocKind::IsolatedLevel(id) => {
                     if let Some(level) = project.level(id) {
                         meta_row(ui, "LEVEL ID", &format!("#{}", level.id.0));
                         meta_row(

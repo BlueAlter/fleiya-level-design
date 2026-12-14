@@ -14,6 +14,24 @@ pub use crate::select::SelectTool;
 
 use crate::paint_commands::{FillValue, PaintIntGridCommand, PaintTilesCommand, RectCommand};
 
+/// Resolves the target `IntGrid` layer definition ID for `active_layer_id`.
+/// For `LayerKind::IntGrid`, returns `Some(active_layer_id)`.
+/// For `LayerKind::Auto`, returns `auto_source_layer_def_id` if it points to a valid `IntGrid` layer.
+pub(crate) fn resolve_intgrid_target(
+    defs: &mv_core::defs::Definitions,
+    active_layer_id: mv_core::id::LayerDefId,
+) -> Option<mv_core::id::LayerDefId> {
+    let def = defs.layer(active_layer_id)?;
+    match def.kind {
+        LayerKind::IntGrid => Some(active_layer_id),
+        LayerKind::Auto => def.auto_source_layer_def_id.filter(|src_id| {
+            defs.layer(*src_id)
+                .is_some_and(|src| src.kind == LayerKind::IntGrid)
+        }),
+        _ => None,
+    }
+}
+
 pub(crate) fn resolve_intgrid_value(
     cx: &EditorCtx,
     active_layer_id: mv_core::id::LayerDefId,
@@ -28,9 +46,11 @@ pub(crate) fn resolve_intgrid_value(
     if let Some(v) = cx.active_intgrid_value() {
         return v;
     }
+    let target_id =
+        resolve_intgrid_target(&cx.project().defs, active_layer_id).unwrap_or(active_layer_id);
     cx.project()
         .defs
-        .layer(active_layer_id)
+        .layer(target_id)
         .and_then(|l| l.int_grid_values.first().map(|v| v.value))
         .unwrap_or(1)
 }
@@ -93,10 +113,12 @@ impl CanvasTool for PaintTool {
             None => return,
         };
 
-        let is_primary_drag = cv.response.dragged_by(PointerButton::Primary);
-        let is_primary_click = cv.response.clicked_by(PointerButton::Primary);
+        let is_drag = cv.response.dragged_by(PointerButton::Secondary)
+            || cv.response.dragged_by(PointerButton::Primary);
+        let is_click = cv.response.clicked_by(PointerButton::Secondary)
+            || cv.response.clicked_by(PointerButton::Primary);
 
-        if is_primary_drag || is_primary_click {
+        if is_drag || is_click {
             let grid_pos = match cv.grid_pos {
                 Some(pos) if pos.x >= 0 && pos.y >= 0 => pos,
                 _ => return,
@@ -132,21 +154,25 @@ impl CanvasTool for PaintTool {
                         cx.exec(cmd);
                     }
                 }
-                LayerKind::IntGrid => {
-                    let val = resolve_intgrid_value(cx, active_layer_id);
-                    let cmd = PaintIntGridCommand::with_stroke(
-                        cv.active_level_id,
-                        active_layer_id,
-                        vec![(grid_pos.x as u32, grid_pos.y as u32, val)],
-                        stroke_id,
-                    );
-                    cx.exec(cmd);
+                LayerKind::IntGrid | LayerKind::Auto => {
+                    if let Some(target_id) =
+                        resolve_intgrid_target(&cx.project().defs, active_layer_id)
+                    {
+                        let val = resolve_intgrid_value(cx, active_layer_id);
+                        let cmd = PaintIntGridCommand::with_stroke(
+                            cv.active_level_id,
+                            target_id,
+                            vec![(grid_pos.x as u32, grid_pos.y as u32, val)],
+                            stroke_id,
+                        );
+                        cx.exec(cmd);
+                    }
                 }
                 _ => {}
             }
         }
 
-        if !is_primary_drag && self.active_stroke_id.is_some() {
+        if !is_drag && self.active_stroke_id.is_some() {
             self.active_stroke_id = None;
         }
     }
@@ -185,10 +211,12 @@ impl CanvasTool for EraseTool {
             None => return,
         };
 
-        let is_primary_drag = cv.response.dragged_by(PointerButton::Primary);
-        let is_primary_click = cv.response.clicked_by(PointerButton::Primary);
+        let is_drag = cv.response.dragged_by(PointerButton::Secondary)
+            || cv.response.dragged_by(PointerButton::Primary);
+        let is_click = cv.response.clicked_by(PointerButton::Secondary)
+            || cv.response.clicked_by(PointerButton::Primary);
 
-        if is_primary_drag || is_primary_click {
+        if is_drag || is_click {
             let grid_pos = match cv.grid_pos {
                 Some(pos) if pos.x >= 0 && pos.y >= 0 => pos,
                 _ => return,
@@ -215,20 +243,24 @@ impl CanvasTool for EraseTool {
                     );
                     cx.exec(cmd);
                 }
-                LayerKind::IntGrid => {
-                    let cmd = PaintIntGridCommand::with_stroke(
-                        cv.active_level_id,
-                        active_layer_id,
-                        vec![(grid_pos.x as u32, grid_pos.y as u32, 0)],
-                        stroke_id,
-                    );
-                    cx.exec(cmd);
+                LayerKind::IntGrid | LayerKind::Auto => {
+                    if let Some(target_id) =
+                        resolve_intgrid_target(&cx.project().defs, active_layer_id)
+                    {
+                        let cmd = PaintIntGridCommand::with_stroke(
+                            cv.active_level_id,
+                            target_id,
+                            vec![(grid_pos.x as u32, grid_pos.y as u32, 0)],
+                            stroke_id,
+                        );
+                        cx.exec(cmd);
+                    }
                 }
                 _ => {}
             }
         }
 
-        if !is_primary_drag && self.active_stroke_id.is_some() {
+        if !is_drag && self.active_stroke_id.is_some() {
             self.active_stroke_id = None;
         }
     }
@@ -239,6 +271,8 @@ impl CanvasTool for EraseTool {
 pub struct RectTool {
     kind: LayerKind,
     start_grid: Option<UVec2>,
+    current_grid: Option<UVec2>,
+    is_erase: bool,
     active_stroke_id: Option<u64>,
     pub flip_x: bool,
     pub flip_y: bool,
@@ -250,19 +284,16 @@ impl RectTool {
         Self {
             kind,
             start_grid: None,
+            current_grid: None,
+            is_erase: false,
             active_stroke_id: None,
             flip_x: false,
             flip_y: false,
         }
     }
-}
 
-impl CanvasTool for RectTool {
-    fn name(&self) -> &str {
-        "Rectangle"
-    }
-
-    fn on_input(&mut self, cv: &mut CanvasCtx, cx: &mut EditorCtx) {
+    /// Runs rectangle fill (`erase = false`) or rectangle erase (`erase = true`).
+    pub fn run_rect(&mut self, cv: &mut CanvasCtx, cx: &mut EditorCtx, erase: bool) {
         let active_layer_id = cv.active_layer_id.or_else(|| {
             cx.project()
                 .level(cv.active_level_id)
@@ -282,60 +313,172 @@ impl CanvasTool for RectTool {
             .map(|l| l.kind)
             .unwrap_or(self.kind);
 
-        if cv.response.drag_started_by(egui::PointerButton::Primary) {
+        let btn = if erase {
+            PointerButton::Secondary
+        } else {
+            PointerButton::Primary
+        };
+
+        if cv.response.drag_started_by(btn) {
             if let Some(pos) = cv.grid_pos {
                 if pos.x >= 0 && pos.y >= 0 {
-                    self.start_grid = Some(UVec2::new(pos.x as u32, pos.y as u32));
+                    let g = UVec2::new(pos.x as u32, pos.y as u32);
+                    self.start_grid = Some(g);
+                    self.current_grid = Some(g);
+                    self.is_erase = erase;
                     self.active_stroke_id = Some(next_stroke_id());
                 }
             }
         }
 
-        if cv.response.dragged_by(PointerButton::Primary) {
-            if let (Some(start), Some(stroke_id), Some(pos)) =
-                (self.start_grid, self.active_stroke_id, cv.grid_pos)
-            {
+        if cv.response.dragged_by(btn) {
+            if let Some(pos) = cv.grid_pos {
                 if pos.x >= 0 && pos.y >= 0 {
-                    let current = UVec2::new(pos.x as u32, pos.y as u32);
-                    let fill_val = match layer_kind {
-                        LayerKind::Tiles => match cx.tile_selection() {
-                            Some(ts) if ts.tiles.len() > 1 => FillValue::TilePattern {
-                                tiles: pattern_tiles(ts, self.flip_x, self.flip_y),
-                                width: ts.width.max(1),
-                            },
-                            Some(ts) => {
-                                let tile = ts.primary_tile().map(|mut t| {
-                                    t.flip_x = self.flip_x;
-                                    t.flip_y = self.flip_y;
-                                    t
-                                });
-                                FillValue::Tile(tile)
-                            }
-                            None => FillValue::Tile(None),
-                        },
-                        LayerKind::IntGrid => {
-                            FillValue::Int(resolve_intgrid_value(cx, active_layer_id))
-                        }
-                        _ => return,
-                    };
-
-                    let cmd = RectCommand::with_stroke(
-                        cv.active_level_id,
-                        active_layer_id,
-                        start,
-                        current,
-                        fill_val,
-                        stroke_id,
-                    );
-                    cx.exec(cmd);
+                    self.current_grid = Some(UVec2::new(pos.x as u32, pos.y as u32));
                 }
             }
         }
 
-        if cv.response.drag_stopped() {
+        if cv.response.drag_stopped_by(btn) {
+            if let (Some(start), Some(current), Some(stroke_id)) =
+                (self.start_grid, self.current_grid, self.active_stroke_id)
+            {
+                let fill_val = match layer_kind {
+                    LayerKind::Tiles => {
+                        if erase {
+                            FillValue::Tile(None)
+                        } else {
+                            match cx.tile_selection() {
+                                Some(ts) if ts.tiles.len() > 1 => FillValue::TilePattern {
+                                    tiles: pattern_tiles(ts, self.flip_x, self.flip_y),
+                                    width: ts.width.max(1),
+                                },
+                                Some(ts) => {
+                                    let tile = ts.primary_tile().map(|mut t| {
+                                        t.flip_x = self.flip_x;
+                                        t.flip_y = self.flip_y;
+                                        t
+                                    });
+                                    FillValue::Tile(tile)
+                                }
+                                None => FillValue::Tile(None),
+                            }
+                        }
+                    }
+                    LayerKind::IntGrid | LayerKind::Auto => {
+                        if erase {
+                            FillValue::Int(0)
+                        } else {
+                            FillValue::Int(resolve_intgrid_value(cx, active_layer_id))
+                        }
+                    }
+                    _ => {
+                        self.start_grid = None;
+                        self.current_grid = None;
+                        self.is_erase = false;
+                        self.active_stroke_id = None;
+                        return;
+                    }
+                };
+                let target_layer_id = if matches!(layer_kind, LayerKind::IntGrid | LayerKind::Auto)
+                {
+                    match resolve_intgrid_target(&cx.project().defs, active_layer_id) {
+                        Some(id) => id,
+                        None => {
+                            self.start_grid = None;
+                            self.current_grid = None;
+                            self.is_erase = false;
+                            self.active_stroke_id = None;
+                            return;
+                        }
+                    }
+                } else {
+                    active_layer_id
+                };
+
+                let cmd = RectCommand::with_stroke(
+                    cv.active_level_id,
+                    target_layer_id,
+                    start,
+                    current,
+                    fill_val,
+                    stroke_id,
+                );
+                cx.exec(cmd);
+            }
             self.start_grid = None;
+            self.current_grid = None;
+            self.is_erase = false;
             self.active_stroke_id = None;
         }
+    }
+
+    fn render_overlay(
+        &self,
+        painter: &egui::Painter,
+        cv: &CanvasCtx,
+        cx: &EditorCtx,
+        clipped_level_rect: egui::Rect,
+    ) {
+        let (Some(start), Some(current)) = (self.start_grid, self.current_grid) else {
+            return;
+        };
+        let Some(level) = cx.project().level(cv.active_level_id) else {
+            return;
+        };
+        let grid_size = cv
+            .active_layer_id
+            .and_then(|id| cx.project().defs.layer(id))
+            .map(|d| glam::IVec2::new(d.grid_size.x.max(1) as i32, d.grid_size.y.max(1) as i32))
+            .unwrap_or_else(|| glam::IVec2::splat(16));
+
+        let min_x = start.x.min(current.x) as i32;
+        let min_y = start.y.min(current.y) as i32;
+        let max_x = start.x.max(current.x) as i32 + 1;
+        let max_y = start.y.max(current.y) as i32 + 1;
+
+        let tl = cv
+            .viewport
+            .grid_to_screen(glam::IVec2::new(min_x, min_y), level.world_pos, grid_size)
+            .min;
+        let br = cv
+            .viewport
+            .grid_to_screen(glam::IVec2::new(max_x, max_y), level.world_pos, grid_size)
+            .min;
+        let rect = egui::Rect::from_two_pos(tl, br).intersect(clipped_level_rect);
+        if !rect.is_positive() {
+            return;
+        }
+
+        let t = mv_canvas::theme::Tokens::get(painter.ctx());
+        let color = if self.is_erase { t.bad } else { t.accent };
+        painter.rect_filled(rect, 0.0, mv_canvas::theme::tint(color, 0.18));
+        painter.rect_stroke(
+            rect,
+            0.0,
+            egui::Stroke::new(1.5, color),
+            egui::StrokeKind::Inside,
+        );
+
+        let w = (max_x - min_x).max(1);
+        let h = (max_y - min_y).max(1);
+        painter.text(
+            rect.left_top() + egui::vec2(4.0, 2.0),
+            egui::Align2::LEFT_TOP,
+            format!("{w}x{h}"),
+            egui::FontId::monospace(10.0),
+            t.ink_strong,
+        );
+    }
+}
+
+impl CanvasTool for RectTool {
+    fn name(&self) -> &str {
+        "Rectangle"
+    }
+
+    fn on_input(&mut self, cv: &mut CanvasCtx, cx: &mut EditorCtx) {
+        self.run_rect(cv, cx, false);
     }
 }
 
@@ -381,13 +524,40 @@ impl CanvasTool for TileCanvasTool {
         if self.clipboard.handle_shortcuts(cv, cx) {
             return;
         }
-        match cx.active_tool_name() {
-            "Erase" => self.erase.on_input(cv, cx),
-            "Rectangle" | "Rect" => self.rect.on_input(cv, cx),
-            "Fill" | "FloodFill" => self.fill.on_input(cv, cx),
-            "Eyedropper" | "Picker" => self.eyedropper.on_input(cv, cx),
-            "Select" => self.select.on_input(cv, cx),
-            _ => self.paint.on_input(cv, cx),
+
+        let ctrl_shift = cv.modifiers.command && cv.modifiers.shift;
+        let alt = cv.modifiers.alt && !cv.modifiers.command && !cv.modifiers.shift;
+        let ctrl_only = cv.modifiers.command && !cv.modifiers.shift && !cv.modifiers.alt;
+        let shift_only = cv.modifiers.shift && !cv.modifiers.command && !cv.modifiers.alt;
+        let f_down = cv.response.ctx.input(|i| i.key_down(Key::F));
+        let secondary = cv.response.clicked_by(PointerButton::Secondary)
+            || cv.response.drag_started_by(PointerButton::Secondary)
+            || cv.response.dragged_by(PointerButton::Secondary)
+            || cv.response.drag_stopped_by(PointerButton::Secondary);
+
+        if ctrl_shift {
+            self.select.on_input(cv, cx);
+        } else if alt {
+            self.eyedropper.on_input(cv, cx);
+        } else if ctrl_only || f_down {
+            self.fill.on_input(cv, cx);
+        } else if shift_only {
+            self.rect.run_rect(cv, cx, secondary);
+        } else if secondary {
+            self.erase.on_input(cv, cx);
+        } else {
+            self.paint.on_input(cv, cx);
         }
+    }
+
+    fn render_overlay(
+        &self,
+        painter: &egui::Painter,
+        cv: &CanvasCtx,
+        cx: &EditorCtx,
+        clipped_level_rect: egui::Rect,
+    ) {
+        self.rect
+            .render_overlay(painter, cv, cx, clipped_level_rect);
     }
 }

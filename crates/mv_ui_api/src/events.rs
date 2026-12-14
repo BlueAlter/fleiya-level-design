@@ -46,6 +46,8 @@ pub enum EditorEvent {
         array_index: Option<usize>,
         accept_extensions: Vec<String>,
     },
+    /// Requests opening the `LEVEL CUSTOM FIELDS` schema editor modal.
+    OpenLevelCustomFieldsModal,
     /// Status bar notification message.
     Status(String),
     /// Request to trigger project save.

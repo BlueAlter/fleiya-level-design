@@ -15,7 +15,7 @@ use mv_ui_api::events::EditorEvent;
 use mv_ui_api::selection::Selection;
 use mv_ui_api::viewport::Viewport;
 
-use crate::commands::SetLevelPositionsCommand;
+use crate::commands::{SetLevelPositionsCommand, WorldScopedCommand};
 use crate::layout::{arrange_linear, linear_order, pick_level_at, snap_position, LINEAR_SPACING};
 use crate::view::{LevelDrag, WorldViewState};
 
@@ -63,10 +63,23 @@ pub fn render_world_canvas(
         cx,
     );
 
-    draw_levels(&painter, rect, world, state, &t);
+    draw_levels(&painter, rect, world, state, cx, &t);
 
     if !is_panning {
-        if hovered.is_some() {
+        if let Some(sel_id) = state.selected_level {
+            if let Some(sel_lvl) = world.level(sel_id) {
+                if sel_lvl.world_depth == state.active_depth {
+                    if let Some(pointer_screen) = response.hover_pos() {
+                        if let Some(handle) =
+                            hit_level_resize_handle(sel_lvl, &state.viewport, pointer_screen)
+                        {
+                            ui.ctx().set_cursor_icon(level_resize_cursor(handle));
+                        }
+                    }
+                }
+            }
+        }
+        if hovered.is_some() && state.resize.is_none() {
             let icon = if state.drag.is_some() {
                 CursorIcon::Grabbing
             } else {
@@ -75,26 +88,153 @@ pub fn render_world_canvas(
             ui.ctx().set_cursor_icon(icon);
         }
 
-        if response.double_clicked() {
+        if response.secondary_clicked() {
             if let Some(level_id) = hovered {
-                cx.emit(EditorEvent::SetActiveLevel(Some(level_id)));
-                cx.emit(EditorEvent::SelectionChanged(Selection::Level(level_id)));
-                cx.emit(EditorEvent::OpenDocument(mv_core::command::DocKind::Level(
-                    level_id,
-                )));
-            }
-        } else if response.clicked() {
-            match hovered {
-                Some(level_id) => select_level(state, cx, level_id),
-                None => clear_selection(state, cx),
+                select_level(state, cx, level_id);
+                state.context_menu_level = Some(level_id);
+                state.context_menu_empty_pos = None;
+            } else {
+                state.context_menu_level = None;
+                state.context_menu_empty_pos = pointer_world;
             }
         }
 
+        if let Some(ctx_level_id) = state.context_menu_level {
+            response.context_menu(|ui| {
+                if ui.button("Open Level").clicked() {
+                    cx.emit(EditorEvent::SetActiveLevel(Some(ctx_level_id)));
+                    cx.emit(EditorEvent::SelectionChanged(Selection::Level(
+                        ctx_level_id,
+                    )));
+                    cx.emit(EditorEvent::OpenDocument(mv_core::command::DocKind::Level(
+                        ctx_level_id,
+                    )));
+                    state.context_menu_level = None;
+                    ui.close();
+                }
+                if ui.button("Isolate in New Tab").clicked() {
+                    cx.emit(EditorEvent::OpenDocument(
+                        mv_core::command::DocKind::IsolatedLevel(ctx_level_id),
+                    ));
+                    state.context_menu_level = None;
+                    ui.close();
+                }
+                ui.separator();
+                if ui.button("Duplicate Level").clicked() {
+                    if let Some(level) = world.level(ctx_level_id) {
+                        let new_id = crate::helpers::next_level_id(cx.project());
+                        let new_name = format!("{}_copy", level.name);
+                        let offset = IVec2::new(grid.x.max(16) * 2, grid.y.max(16) * 2);
+                        cx.exec(crate::commands::DuplicateLevelCommand::new(
+                            world.id,
+                            ctx_level_id,
+                            new_id,
+                            new_name,
+                            offset,
+                        ));
+                    }
+                    state.context_menu_level = None;
+                    ui.close();
+                }
+                if ui.button("Move to Active Depth").clicked() {
+                    if let Some(level) = world.level(ctx_level_id) {
+                        cx.exec(WorldScopedCommand::new(
+                            MoveLevelCommand::new(
+                                ctx_level_id,
+                                level.world_pos,
+                                state.active_depth,
+                            ),
+                            world.id,
+                        ));
+                    }
+                    state.context_menu_level = None;
+                    ui.close();
+                }
+            });
+        } else if let Some(empty_world_pos) = state.context_menu_empty_pos {
+            response.context_menu(|ui| {
+                if ui.button("Add Level Here").clicked() {
+                    let new_id = crate::helpers::next_level_id(cx.project());
+                    let new_name = format!("Level_{}", new_id.0);
+                    let size = world.default_new_level_size;
+                    let snapped =
+                        snap_position(world.layout, grid, empty_world_pos, state.grid_snap);
+                    let mut level = Level::new(new_id, new_name, size);
+                    level.world_pos = snapped;
+                    level.world_depth = state.active_depth;
+                    cx.exec(WorldScopedCommand::new(
+                        mv_core::commands::AddLevelCommand::new(world.id, level),
+                        world.id,
+                    ));
+                    select_level(state, cx, new_id);
+                    state.context_menu_empty_pos = None;
+                    ui.close();
+                }
+                ui.separator();
+                if ui.button("Fit All Levels").clicked() {
+                    state.fit_to_world(world, rect);
+                    state.context_menu_empty_pos = None;
+                    ui.close();
+                }
+                if ui.button("Snap All Levels to Grid").clicked() {
+                    let positions: Vec<(LevelId, IVec2)> = world
+                        .levels
+                        .iter()
+                        .filter_map(|lvl| {
+                            let pos = snap_position(world.layout, grid, lvl.world_pos, true);
+                            (pos != lvl.world_pos).then_some((lvl.id, pos))
+                        })
+                        .collect();
+                    if !positions.is_empty() {
+                        cx.exec(SetLevelPositionsCommand::new(world.id, positions));
+                    }
+                    state.context_menu_empty_pos = None;
+                    ui.close();
+                }
+            });
+        }
+
+        let now = ui.input(|i| i.time);
+        let on_resize_handle = ui
+            .input(|i| i.pointer.interact_pos())
+            .zip(state.selected_level)
+            .and_then(|(pos, sel_id)| {
+                world
+                    .level(sel_id)
+                    .and_then(|lvl| hit_level_resize_handle(lvl, &state.viewport, pos))
+            })
+            .is_some();
+
         if response.drag_stopped() {
+            let had_drag = state.drag.as_ref().is_some_and(|d| d.moved);
+            let had_resize = state.resize.is_some();
             if let Some(drag) = state.drag.take() {
                 if drag.moved {
                     commit_drag(world, state, drag, cx);
                 }
+            }
+            state.resize = None;
+            if had_drag || had_resize {
+                state.suppress_open_until = now + 0.45;
+            }
+        } else if response.double_clicked() {
+            if now >= state.suppress_open_until
+                && state.drag.is_none()
+                && state.resize.is_none()
+                && !on_resize_handle
+            {
+                if let Some(level_id) = hovered {
+                    cx.emit(EditorEvent::SetActiveLevel(Some(level_id)));
+                    cx.emit(EditorEvent::SelectionChanged(Selection::Level(level_id)));
+                    cx.emit(EditorEvent::OpenDocument(mv_core::command::DocKind::Level(
+                        level_id,
+                    )));
+                }
+            }
+        } else if response.clicked() && now >= state.suppress_open_until {
+            match hovered {
+                Some(level_id) => select_level(state, cx, level_id),
+                None => clear_selection(state, cx),
             }
         }
     }
@@ -147,6 +287,26 @@ fn update_drag(
     }
 
     if response.drag_started_by(PointerButton::Primary) {
+        if let (Some(sel_id), Some(press_screen)) = (state.selected_level, press_origin) {
+            if let Some(sel_lvl) = world.level(sel_id) {
+                if sel_lvl.world_depth == state.active_depth {
+                    if let Some(handle) =
+                        hit_level_resize_handle(sel_lvl, &state.viewport, press_screen)
+                    {
+                        let start_world = state.viewport.screen_to_world(press_screen);
+                        state.resize = Some(crate::view::LevelResizeDrag {
+                            level_id: sel_id,
+                            handle,
+                            start_world,
+                            original_pos: sel_lvl.world_pos,
+                            original_size: sel_lvl.size_px,
+                            stroke_id: (sel_id.0 << 16) ^ 0x5245_535A,
+                        });
+                        return;
+                    }
+                }
+            }
+        }
         let start_level = press_origin
             .map(|pos| {
                 let world_pos = state.viewport.screen_to_world(pos);
@@ -171,7 +331,36 @@ fn update_drag(
         }
     }
 
-    let grid_snap = state.grid_snap;
+    if let Some(resize) = state.resize {
+        if !response.dragged_by(PointerButton::Primary) {
+            return;
+        }
+        let Some(pointer) = pointer_world else {
+            return;
+        };
+        let alt_down = response.ctx.input(|i| i.modifiers.alt);
+        let snap = state.grid_snap && !alt_down;
+        let delta = pointer - resize.start_world;
+        let (new_pos, new_size) = crate::layout::compute_resized_level_bounds(
+            resize.original_pos,
+            resize.original_size,
+            resize.handle,
+            delta,
+            world.layout,
+            grid,
+            snap,
+        );
+        cx.exec(crate::inspector_commands::ResizeLevelCommand::with_stroke(
+            resize.level_id,
+            new_pos,
+            new_size,
+            resize.stroke_id,
+        ));
+        return;
+    }
+
+    let alt_down = response.ctx.input(|i| i.modifiers.alt);
+    let grid_snap = state.grid_snap && !alt_down;
     let layout = world.layout;
     let Some(drag) = state.drag.as_mut() else {
         return;
@@ -200,10 +389,9 @@ fn commit_drag(world: &World, state: &WorldViewState, drag: LevelDrag, cx: &mut 
                 .level(drag.level_id)
                 .map(|level| level.world_depth)
                 .unwrap_or(state.active_depth);
-            cx.exec(MoveLevelCommand::new(
-                drag.level_id,
-                drag.preview_pos,
-                depth,
+            cx.exec(WorldScopedCommand::new(
+                MoveLevelCommand::new(drag.level_id, drag.preview_pos, depth),
+                world.id,
             ));
             if let Some(level) = world.level(drag.level_id) {
                 cx.status(format!(
@@ -231,6 +419,7 @@ fn draw_levels(
     canvas_rect: Rect,
     world: &World,
     state: &WorldViewState,
+    cx: &EditorCtx,
     t: &Tokens,
 ) {
     let mut visible: Vec<&Level> = world
@@ -245,13 +434,70 @@ fn draw_levels(
         let screen_rect = level_screen_rect(level, &state.viewport);
         let is_active = level.world_depth == state.active_depth;
         let is_selected = state.selected_level == Some(level.id);
+        let depth_alpha = if is_active { 1.0 } else { 0.45 };
 
+        let bg = level
+            .effective_bg_color(&cx.project().defs.level_fields, &cx.project().defs.enums)
+            .map(|c| egui::Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]))
+            .unwrap_or(t.sunken);
         let fill = if is_active {
-            t.sunken
+            bg
         } else {
-            theme::tint(t.sunken, if t.dark { 0.55 } else { 0.45 })
+            bg.gamma_multiply(0.55)
         };
         painter.rect_filled(screen_rect, 0.0, fill);
+
+        // Render IntGrid cells inside the level rectangle so level shapes are visible in World Mode.
+        let level_clip = screen_rect.intersect(canvas_rect);
+        if level_clip.is_positive() && screen_rect.width() >= 8.0 && screen_rect.height() >= 8.0 {
+            let int_painter = painter.with_clip_rect(level_clip);
+            let scale_x = screen_rect.width() / level.size_px.x.max(1) as f32;
+            let scale_y = screen_rect.height() / level.size_px.y.max(1) as f32;
+            for layer_inst in &level.layers {
+                if !layer_inst.visible {
+                    continue;
+                }
+                let Some(layer_def) = cx.project().defs.layer(layer_inst.def_id) else {
+                    continue;
+                };
+                if !world.layer_matches(layer_def) {
+                    continue;
+                }
+                if let mv_core::layer::LayerData::IntGrid(grid) = &layer_inst.data {
+                    let cell_w = layer_def.grid_size.x.max(1) as f32 * scale_x;
+                    let cell_h = layer_def.grid_size.y.max(1) as f32 * scale_y;
+                    for gy in 0..grid.height() {
+                        for gx in 0..grid.width() {
+                            let Some(&val) = grid.get(gx, gy) else {
+                                continue;
+                            };
+                            if val == 0 {
+                                continue;
+                            }
+                            let c = layer_def
+                                .int_grid_values
+                                .iter()
+                                .find(|v| v.value == val)
+                                .map(|v| {
+                                    egui::Color32::from_rgba_unmultiplied(
+                                        v.color[0], v.color[1], v.color[2], v.color[3],
+                                    )
+                                })
+                                .unwrap_or_else(|| egui::Color32::from_rgb(90, 140, 200))
+                                .gamma_multiply(depth_alpha * layer_inst.opacity * 0.85);
+                            let r = Rect::from_min_size(
+                                egui::pos2(
+                                    screen_rect.min.x + gx as f32 * cell_w,
+                                    screen_rect.min.y + gy as f32 * cell_h,
+                                ),
+                                vec2(cell_w.max(1.0), cell_h.max(1.0)),
+                            );
+                            int_painter.rect_filled(r, 0.0, c);
+                        }
+                    }
+                }
+            }
+        }
 
         let stroke = if is_selected {
             Stroke::new(1.5, t.accent)
@@ -261,6 +507,18 @@ fn draw_levels(
             Stroke::new(1.0, t.line)
         };
         painter.rect_stroke(screen_rect, 0.0, stroke, egui::StrokeKind::Inside);
+
+        if is_selected && is_active {
+            for (_, h_rect) in level_resize_handle_rects(screen_rect) {
+                painter.rect_filled(h_rect, 0.0, t.bg);
+                painter.rect_stroke(
+                    h_rect,
+                    0.0,
+                    Stroke::new(1.0, t.accent),
+                    egui::StrokeKind::Inside,
+                );
+            }
+        }
 
         if screen_rect.height() >= 16.0 && screen_rect.width() >= 24.0 {
             let clip = screen_rect.intersect(canvas_rect);
@@ -381,4 +639,68 @@ fn clear_selection(state: &mut WorldViewState, cx: &mut EditorCtx) {
     }
     state.selected_level = None;
     cx.emit(EditorEvent::SelectionChanged(Selection::None));
+}
+
+fn level_resize_handle_rects(screen_rect: Rect) -> [(crate::layout::LevelResizeHandle, Rect); 8] {
+    use crate::layout::LevelResizeHandle;
+    let c = screen_rect.center();
+    let hs = vec2(7.0, 7.0);
+    [
+        (
+            LevelResizeHandle::TopLeft,
+            Rect::from_center_size(screen_rect.left_top(), hs),
+        ),
+        (
+            LevelResizeHandle::Top,
+            Rect::from_center_size(egui::pos2(c.x, screen_rect.top()), hs),
+        ),
+        (
+            LevelResizeHandle::TopRight,
+            Rect::from_center_size(screen_rect.right_top(), hs),
+        ),
+        (
+            LevelResizeHandle::Right,
+            Rect::from_center_size(egui::pos2(screen_rect.right(), c.y), hs),
+        ),
+        (
+            LevelResizeHandle::BottomRight,
+            Rect::from_center_size(screen_rect.right_bottom(), hs),
+        ),
+        (
+            LevelResizeHandle::Bottom,
+            Rect::from_center_size(egui::pos2(c.x, screen_rect.bottom()), hs),
+        ),
+        (
+            LevelResizeHandle::BottomLeft,
+            Rect::from_center_size(screen_rect.left_bottom(), hs),
+        ),
+        (
+            LevelResizeHandle::Left,
+            Rect::from_center_size(egui::pos2(screen_rect.left(), c.y), hs),
+        ),
+    ]
+}
+
+fn hit_level_resize_handle(
+    level: &Level,
+    viewport: &Viewport,
+    pointer_screen: egui::Pos2,
+) -> Option<crate::layout::LevelResizeHandle> {
+    let screen_rect = level_screen_rect(level, viewport);
+    for (handle, rect) in level_resize_handle_rects(screen_rect) {
+        if rect.expand(3.0).contains(pointer_screen) {
+            return Some(handle);
+        }
+    }
+    None
+}
+
+fn level_resize_cursor(handle: crate::layout::LevelResizeHandle) -> CursorIcon {
+    use crate::layout::LevelResizeHandle;
+    match handle {
+        LevelResizeHandle::TopLeft | LevelResizeHandle::BottomRight => CursorIcon::ResizeNwSe,
+        LevelResizeHandle::TopRight | LevelResizeHandle::BottomLeft => CursorIcon::ResizeNeSw,
+        LevelResizeHandle::Top | LevelResizeHandle::Bottom => CursorIcon::ResizeVertical,
+        LevelResizeHandle::Left | LevelResizeHandle::Right => CursorIcon::ResizeHorizontal,
+    }
 }

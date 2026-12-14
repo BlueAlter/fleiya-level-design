@@ -132,7 +132,8 @@ impl EntitiesPanel {
                                 ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
                                 for def in &items {
                                     let place_tool = format!("Place #{}", def.id.0);
-                                    let placing = active_tool == place_tool;
+                                    let placing = cx.active_entity_def() == Some(def.id)
+                                        || active_tool == place_tool;
                                     let usage = count_entity_def_instances(cx.project(), def.id);
                                     let fallback_color = Color32::from_rgba_unmultiplied(
                                         def.color[0],

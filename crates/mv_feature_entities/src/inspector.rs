@@ -30,9 +30,7 @@ use crate::field_editors::{entity_choices, field_value_editor, FieldEditorContex
 use crate::field_instance_commands::{EntityFieldUpdate, SetEntityFieldValuesCommand};
 use crate::geometry::clamp_position_for_def;
 use crate::helpers::{filter_entity_choices, find_entity_location};
-use crate::instance_commands::{
-    RemoveEntityInstancesCommand, SetEntityPositionsCommand, SetEntitySizesCommand,
-};
+use crate::instance_commands::{SetEntityPositionsCommand, SetEntitySizesCommand};
 use crate::stroke::FocusStrokeTracker;
 
 /// Inspector section rendering the selected entity or entities.
@@ -171,266 +169,287 @@ impl InspectorSection for EntityInspectorSection {
         } else {
             let t = Tokens::get(ui.ctx());
             let all_same_def = defs.windows(2).all(|w| w[0].id == w[1].id);
-            for field in common {
-                let start = effective_value(&entities[0], &field, &enum_defs);
-                let mixed = entities
-                    .iter()
-                    .skip(1)
-                    .any(|entity| effective_value(entity, &field, &enum_defs) != start);
-                let def_default = default_value_for_field(&field, &enum_defs);
+            collapsible_group(
+                ui,
+                &t,
+                Id::new(("entity_inspector_fields", level_id, entities[0].id)),
+                "CUSTOM FIELDS",
+                common.len(),
+                Some(t.accent),
+                |ui| {
+                    for field in common {
+                        let start = effective_value(&entities[0], &field, &enum_defs);
+                        let mixed = entities
+                            .iter()
+                            .skip(1)
+                            .any(|entity| effective_value(entity, &field, &enum_defs) != start);
+                        let def_default = default_value_for_field(&field, &enum_defs);
 
-                let filtered_choices = if all_same_def && !defs.is_empty() {
-                    filter_entity_choices(cx.project(), defs[0].id, &field)
-                } else {
-                    choices.clone()
-                };
-                let field_ctx = FieldEditorContext::new(&enum_defs, &filtered_choices)
-                    .with_field_def(&field)
-                    .with_canvas_services(
-                        entities.len() == 1,
-                        &cx.project().defs.tilesets,
-                        cx.assets(),
-                    );
-
-                let mut scratch = start.clone();
-                let mut null_toggled = false;
-                let mut reset_clicked = false;
-                let mut editor_resp = crate::field_editors::FieldEditorResponse::default();
-
-                egui::Frame::new()
-                    .fill(t.panel)
-                    .stroke(egui::Stroke::new(1.0, t.line))
-                    .corner_radius(egui::CornerRadius::same(4))
-                    .inner_margin(egui::Margin::symmetric(8, 6))
-                    .show(ui, |ui| {
-                        ui.spacing_mut().item_spacing.y = 4.0;
-                        ui.horizontal(|ui| {
-                            let doc_text = field.doc.as_deref().filter(|s| !s.trim().is_empty());
-                            let doc_id = Id::new(("entity_field_doc_popup", &field.name));
-                            let mut doc_open = ui
-                                .ctx()
-                                .data_mut(|d| d.get_temp::<bool>(doc_id).unwrap_or(false));
-                            let q_col = if doc_text.is_some() {
-                                if doc_open {
-                                    t.accent_ink
-                                } else {
-                                    t.muted
-                                }
-                            } else {
-                                t.faint.gamma_multiply(0.5)
-                            };
-                            let q_btn = ui.add_enabled(
-                                doc_text.is_some(),
-                                egui::Button::new(Icon::Help.rich(ui.ctx(), 12.0, q_col))
-                                    .frame(false)
-                                    .min_size(vec2(20.0, 20.0)),
+                        let filtered_choices = if all_same_def && !defs.is_empty() {
+                            filter_entity_choices(cx.project(), defs[0].id, &field)
+                        } else {
+                            choices.clone()
+                        };
+                        let field_ctx = FieldEditorContext::new(&enum_defs, &filtered_choices)
+                            .with_field_def(&field)
+                            .with_canvas_services(
+                                entities.len() == 1,
+                                &cx.project().defs.tilesets,
+                                cx.assets(),
                             );
-                            if q_btn.clicked() && doc_text.is_some() {
-                                doc_open = !doc_open;
-                                ui.ctx().data_mut(|d| d.insert_temp(doc_id, doc_open));
-                            }
-                            if doc_open {
-                                if let Some(doc_str) = doc_text {
-                                    let popup_pos = q_btn.rect.left_bottom() + vec2(0.0, 4.0);
-                                    let area_resp = egui::Area::new(doc_id.with("area"))
-                                        .order(Order::Foreground)
-                                        .fixed_pos(popup_pos)
-                                        .show(ui.ctx(), |ui| {
-                                            egui::Frame::new()
-                                                .fill(t.panel)
-                                                .stroke(t.outline())
-                                                .corner_radius(egui::CornerRadius::same(4))
-                                                .inner_margin(egui::Margin::same(8))
-                                                .show(ui, |ui| {
-                                                    ui.set_max_width(240.0);
-                                                    ui.label(
-                                                        RichText::new(&field.name)
-                                                            .strong()
-                                                            .size(11.5)
-                                                            .color(t.accent_ink),
-                                                    );
-                                                    ui.add_space(2.0);
-                                                    ui.label(
-                                                        RichText::new(doc_str)
-                                                            .size(11.5)
-                                                            .color(t.ink),
-                                                    );
+
+                        let mut scratch = start.clone();
+                        let mut null_toggled = false;
+                        let mut reset_clicked = false;
+                        let mut editor_resp = crate::field_editors::FieldEditorResponse::default();
+
+                        egui::Frame::new()
+                            .fill(t.panel)
+                            .stroke(egui::Stroke::new(1.0, t.line))
+                            .corner_radius(egui::CornerRadius::same(4))
+                            .inner_margin(egui::Margin::symmetric(8, 6))
+                            .show(ui, |ui| {
+                                ui.spacing_mut().item_spacing.y = 4.0;
+                                ui.horizontal(|ui| {
+                                    let doc_text =
+                                        field.doc.as_deref().filter(|s| !s.trim().is_empty());
+                                    let doc_id = Id::new(("entity_field_doc_popup", &field.name));
+                                    let mut doc_open = ui
+                                        .ctx()
+                                        .data_mut(|d| d.get_temp::<bool>(doc_id).unwrap_or(false));
+                                    let q_col = if doc_text.is_some() {
+                                        if doc_open {
+                                            t.accent_ink
+                                        } else {
+                                            t.muted
+                                        }
+                                    } else {
+                                        t.faint.gamma_multiply(0.5)
+                                    };
+                                    let q_btn = ui.add_enabled(
+                                        doc_text.is_some(),
+                                        egui::Button::new(Icon::Help.rich(ui.ctx(), 12.0, q_col))
+                                            .frame(false)
+                                            .min_size(vec2(20.0, 20.0)),
+                                    );
+                                    if q_btn.clicked() && doc_text.is_some() {
+                                        doc_open = !doc_open;
+                                        ui.ctx().data_mut(|d| d.insert_temp(doc_id, doc_open));
+                                    }
+                                    if doc_open {
+                                        if let Some(doc_str) = doc_text {
+                                            let popup_pos =
+                                                q_btn.rect.left_bottom() + vec2(0.0, 4.0);
+                                            let area_resp = egui::Area::new(doc_id.with("area"))
+                                                .order(Order::Foreground)
+                                                .fixed_pos(popup_pos)
+                                                .show(ui.ctx(), |ui| {
+                                                    egui::Frame::new()
+                                                        .fill(t.panel)
+                                                        .stroke(t.outline())
+                                                        .corner_radius(egui::CornerRadius::same(4))
+                                                        .inner_margin(egui::Margin::same(8))
+                                                        .show(ui, |ui| {
+                                                            ui.set_max_width(240.0);
+                                                            ui.label(
+                                                                RichText::new(&field.name)
+                                                                    .strong()
+                                                                    .size(11.5)
+                                                                    .color(t.accent_ink),
+                                                            );
+                                                            ui.add_space(2.0);
+                                                            ui.label(
+                                                                RichText::new(doc_str)
+                                                                    .size(11.5)
+                                                                    .color(t.ink),
+                                                            );
+                                                        });
                                                 });
-                                        });
-                                    let pointer_pos = ui.ctx().input(|i| i.pointer.hover_pos());
-                                    let inside = pointer_pos.is_some_and(|p| {
-                                        q_btn.rect.expand(4.0).contains(p)
-                                            || area_resp.response.rect.expand(4.0).contains(p)
-                                    });
-                                    let esc = ui.ctx().input(|i| i.key_pressed(egui::Key::Escape));
-                                    if !inside || esc {
-                                        ui.ctx().data_mut(|d| d.insert_temp(doc_id, false));
-                                    }
-                                }
-                            }
-
-                            let type_tag =
-                                crate::field_editors::field_type_label(&field.field_type);
-                            ui.label(
-                                RichText::new(type_tag)
-                                    .size(10.0)
-                                    .monospace()
-                                    .color(t.accent_ink),
-                            );
-                            ui.label(RichText::new(&field.name).strong().color(t.ink_strong));
-                            if mixed {
-                                ui.label(RichText::new("(mixed)").size(10.5).color(t.faint));
-                            }
-
-                            ui.with_layout(
-                                egui::Layout::right_to_left(egui::Align::Center),
-                                |ui| {
-                                    if start != def_default
-                                        && crate::field_editors::uniform_button(ui, "↺", 22.0, true)
-                                            .on_hover_text("Reset to default")
-                                            .clicked()
-                                    {
-                                        reset_clicked = true;
-                                    }
-                                    if field.can_be_null && !field.is_array() {
-                                        let mut is_null = matches!(scratch, FieldValue::Null);
-                                        if ui
-                                            .checkbox(&mut is_null, "null")
-                                            .on_hover_text("Toggle null value")
-                                            .changed()
-                                        {
-                                            scratch = if is_null {
-                                                FieldValue::Null
-                                            } else {
-                                                default_field_value(&field.field_type, &enum_defs)
-                                            };
-                                            null_toggled = true;
+                                            let pointer_pos =
+                                                ui.ctx().input(|i| i.pointer.hover_pos());
+                                            let inside = pointer_pos.is_some_and(|p| {
+                                                q_btn.rect.expand(4.0).contains(p)
+                                                    || area_resp
+                                                        .response
+                                                        .rect
+                                                        .expand(4.0)
+                                                        .contains(p)
+                                            });
+                                            let esc = ui
+                                                .ctx()
+                                                .input(|i| i.key_pressed(egui::Key::Escape));
+                                            if !inside || esc {
+                                                ui.ctx().data_mut(|d| d.insert_temp(doc_id, false));
+                                            }
                                         }
                                     }
-                                },
-                            );
-                        });
 
-                        if !matches!(scratch, FieldValue::Null) {
-                            editor_resp =
-                                field_value_editor(ui, &mut scratch, &field.field_type, &field_ctx);
-                            let held = editor_resp.keeps_stroke();
-                            if let Some(stroke) =
-                                self.strokes
-                                    .id(field.name.clone(), held, editor_resp.changed)
-                            {
-                                if editor_resp.changed {
-                                    let clamped =
-                                        coerce_for_field_def(&scratch, &field, &enum_defs);
-                                    let updates = entities
-                                        .iter()
-                                        .map(|entity| EntityFieldUpdate {
-                                            entity_id: entity.id,
-                                            field_name: field.name.clone(),
-                                            value: clamped.clone(),
-                                        })
-                                        .collect();
-                                    commands.push(Box::new(
-                                        SetEntityFieldValuesCommand::with_stroke(
-                                            level_id, updates, stroke,
-                                        ),
-                                    ));
+                                    let type_tag =
+                                        crate::field_editors::field_type_label(&field.field_type);
+                                    ui.label(
+                                        RichText::new(type_tag)
+                                            .size(10.0)
+                                            .monospace()
+                                            .color(t.accent_ink),
+                                    );
+                                    ui.label(
+                                        RichText::new(&field.name).strong().color(t.ink_strong),
+                                    );
+                                    if mixed {
+                                        ui.label(
+                                            RichText::new("(mixed)").size(10.5).color(t.faint),
+                                        );
+                                    }
+
+                                    ui.with_layout(
+                                        egui::Layout::right_to_left(egui::Align::Center),
+                                        |ui| {
+                                            if start != def_default
+                                                && crate::field_editors::uniform_button(
+                                                    ui, "↺", 22.0, true,
+                                                )
+                                                .on_hover_text("Reset to default")
+                                                .clicked()
+                                            {
+                                                reset_clicked = true;
+                                            }
+                                            if field.can_be_null && !field.is_array() {
+                                                let mut is_null =
+                                                    matches!(scratch, FieldValue::Null);
+                                                if ui
+                                                    .checkbox(&mut is_null, "null")
+                                                    .on_hover_text("Toggle null value")
+                                                    .changed()
+                                                {
+                                                    scratch = if is_null {
+                                                        FieldValue::Null
+                                                    } else {
+                                                        default_field_value(
+                                                            &field.field_type,
+                                                            &enum_defs,
+                                                        )
+                                                    };
+                                                    null_toggled = true;
+                                                }
+                                            }
+                                        },
+                                    );
+                                });
+
+                                if !matches!(scratch, FieldValue::Null) {
+                                    editor_resp = field_value_editor(
+                                        ui,
+                                        &mut scratch,
+                                        &field.field_type,
+                                        &field_ctx,
+                                    );
+                                    let held = editor_resp.keeps_stroke();
+                                    if let Some(stroke) = self.strokes.id(
+                                        field.name.clone(),
+                                        held,
+                                        editor_resp.changed,
+                                    ) {
+                                        if editor_resp.changed {
+                                            let clamped =
+                                                coerce_for_field_def(&scratch, &field, &enum_defs);
+                                            let updates = entities
+                                                .iter()
+                                                .map(|entity| EntityFieldUpdate {
+                                                    entity_id: entity.id,
+                                                    field_name: field.name.clone(),
+                                                    value: clamped.clone(),
+                                                })
+                                                .collect();
+                                            commands.push(Box::new(
+                                                SetEntityFieldValuesCommand::with_stroke(
+                                                    level_id, updates, stroke,
+                                                ),
+                                            ));
+                                        }
+                                    }
                                 }
-                            }
+                            });
+                        ui.add_space(4.0);
+
+                        if let Some(arr_idx) = editor_resp.pick_point {
+                            events.push(EditorEvent::SetCanvasPickMode(Some(
+                                CanvasPickMode::Point {
+                                    level_id,
+                                    entity_id: entities[0].id,
+                                    field_name: field.name.clone(),
+                                    array_index: arr_idx,
+                                },
+                            )));
+                            events.push(EditorEvent::Status(format!(
+                                "Click on canvas to pick '{}' (Esc to cancel)",
+                                field.name
+                            )));
                         }
-                    });
-                ui.add_space(4.0);
+                        if let Some(arr_idx) = editor_resp.pick_entity_ref {
+                            events.push(EditorEvent::SetCanvasPickMode(Some(
+                                CanvasPickMode::EntityRef {
+                                    level_id,
+                                    entity_id: entities[0].id,
+                                    field_name: field.name.clone(),
+                                    array_index: arr_idx,
+                                },
+                            )));
+                            events.push(EditorEvent::Status(format!(
+                                "Click on canvas to pick '{}' (Esc to cancel)",
+                                field.name
+                            )));
+                        }
+                        if let Some(arr_idx) = editor_resp.pick_tile {
+                            let current_rect = match (&scratch, arr_idx) {
+                                (FieldValue::Tile(r), None) => *r,
+                                (FieldValue::Array(items), Some(idx)) => match items.get(idx) {
+                                    Some(FieldValue::Tile(r)) => *r,
+                                    _ => None,
+                                },
+                                _ => None,
+                            };
+                            events.push(EditorEvent::OpenEntityFieldTilePicker {
+                                level_id,
+                                entity_ids: entities.iter().map(|e| e.id).collect(),
+                                field_name: field.name.clone(),
+                                array_index: arr_idx,
+                                tileset_id: field.tileset_id,
+                                current_rect,
+                            });
+                        }
+                        if let Some(arr_idx) = editor_resp.browse_file {
+                            events.push(EditorEvent::BrowseEntityFieldFile {
+                                level_id,
+                                entity_ids: entities.iter().map(|e| e.id).collect(),
+                                field_name: field.name.clone(),
+                                array_index: arr_idx,
+                                accept_extensions: field.accept_file_types.clone(),
+                            });
+                        }
+                        if let Some(target_id) = editor_resp.jump_to_entity {
+                            events.push(EditorEvent::SelectionChanged(Selection::Entities(vec![
+                                target_id,
+                            ])));
+                        }
 
-                if let Some(arr_idx) = editor_resp.pick_point {
-                    events.push(EditorEvent::SetCanvasPickMode(Some(
-                        CanvasPickMode::Point {
-                            level_id,
-                            entity_id: entities[0].id,
-                            field_name: field.name.clone(),
-                            array_index: arr_idx,
-                        },
-                    )));
-                    events.push(EditorEvent::Status(format!(
-                        "Click on canvas to pick '{}' (Esc to cancel)",
-                        field.name
-                    )));
-                }
-                if let Some(arr_idx) = editor_resp.pick_entity_ref {
-                    events.push(EditorEvent::SetCanvasPickMode(Some(
-                        CanvasPickMode::EntityRef {
-                            level_id,
-                            entity_id: entities[0].id,
-                            field_name: field.name.clone(),
-                            array_index: arr_idx,
-                        },
-                    )));
-                    events.push(EditorEvent::Status(format!(
-                        "Click on canvas to pick '{}' (Esc to cancel)",
-                        field.name
-                    )));
-                }
-                if let Some(arr_idx) = editor_resp.pick_tile {
-                    let current_rect = match (&scratch, arr_idx) {
-                        (FieldValue::Tile(r), None) => *r,
-                        (FieldValue::Array(items), Some(idx)) => match items.get(idx) {
-                            Some(FieldValue::Tile(r)) => *r,
-                            _ => None,
-                        },
-                        _ => None,
-                    };
-                    events.push(EditorEvent::OpenEntityFieldTilePicker {
-                        level_id,
-                        entity_ids: entities.iter().map(|e| e.id).collect(),
-                        field_name: field.name.clone(),
-                        array_index: arr_idx,
-                        tileset_id: field.tileset_id,
-                        current_rect,
-                    });
-                }
-                if let Some(arr_idx) = editor_resp.browse_file {
-                    events.push(EditorEvent::BrowseEntityFieldFile {
-                        level_id,
-                        entity_ids: entities.iter().map(|e| e.id).collect(),
-                        field_name: field.name.clone(),
-                        array_index: arr_idx,
-                        accept_extensions: field.accept_file_types.clone(),
-                    });
-                }
-                if let Some(target_id) = editor_resp.jump_to_entity {
-                    events.push(EditorEvent::SelectionChanged(Selection::Entities(vec![
-                        target_id,
-                    ])));
-                }
-
-                if null_toggled || reset_clicked {
-                    let next_val = if reset_clicked { def_default } else { scratch };
-                    let updates = entities
-                        .iter()
-                        .map(|entity| EntityFieldUpdate {
-                            entity_id: entity.id,
-                            field_name: field.name.clone(),
-                            value: next_val.clone(),
-                        })
-                        .collect();
-                    commands.push(Box::new(SetEntityFieldValuesCommand::new(
-                        level_id, updates,
-                    )));
-                }
-            }
+                        if null_toggled || reset_clicked {
+                            let next_val = if reset_clicked { def_default } else { scratch };
+                            let updates = entities
+                                .iter()
+                                .map(|entity| EntityFieldUpdate {
+                                    entity_id: entity.id,
+                                    field_name: field.name.clone(),
+                                    value: next_val.clone(),
+                                })
+                                .collect();
+                            commands.push(Box::new(SetEntityFieldValuesCommand::new(
+                                level_id, updates,
+                            )));
+                        }
+                    }
+                },
+            );
         }
-
-        ui.add_space(8.0);
-        ui.horizontal(|ui| {
-            let t = Tokens::get(ui.ctx());
-            if ui.button(RichText::new("Delete").color(t.bad)).clicked() {
-                let targets: Vec<EntityId> = entities.iter().map(|entity| entity.id).collect();
-                commands.push(Box::new(RemoveEntityInstancesCommand::new(
-                    level_id, targets,
-                )));
-                events.push(EditorEvent::SelectionChanged(Selection::None));
-                events.push(EditorEvent::Status("Deleted entity".to_string()));
-            }
-        });
 
         self.strokes.end_frame();
 

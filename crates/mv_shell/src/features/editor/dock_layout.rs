@@ -103,6 +103,9 @@ pub struct DockSlotState {
     /// Remembered flyout width when collapsed to icons.
     #[serde(default = "default_flyout_width")]
     pub flyout_width: f32,
+    /// Remembered docked column width when expanded.
+    #[serde(default = "default_flyout_width")]
+    pub width: f32,
     /// Currently open flyout panel when `iconic` is true.
     #[serde(skip)]
     pub flyout_panel: Option<PanelId>,
@@ -125,6 +128,7 @@ impl DockSlotState {
             iconic: false,
             groups,
             flyout_width: DEFAULT_SIDE_DOCK_WIDTH,
+            width: DEFAULT_SIDE_DOCK_WIDTH,
             flyout_panel: None,
         }
     }
@@ -239,9 +243,13 @@ impl DockSlotState {
         let index = index.min(self.panels.len());
         self.panels.insert(index, id.clone());
         self.active = Some(id.clone());
-        self.groups.clear();
-        self.sync_groups();
+        if self.groups.is_empty() {
+            self.sync_groups();
+        }
         if let Some(g) = self.groups.first_mut() {
+            if !g.panels.contains(&id) {
+                g.panels.insert(index.min(g.panels.len()), id.clone());
+            }
             g.active = Some(id);
         }
     }

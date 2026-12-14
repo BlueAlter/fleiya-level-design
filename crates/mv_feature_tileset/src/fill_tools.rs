@@ -9,6 +9,7 @@ use mv_ui_api::events::EditorEvent;
 use mv_ui_api::session::TileSelection;
 
 use crate::paint_commands::FillCommand;
+use crate::tools::{resolve_intgrid_target, resolve_intgrid_value};
 
 /// Canvas tool for flood filling contiguous areas.
 #[derive(Debug)]
@@ -75,15 +76,19 @@ impl CanvasTool for FillTool {
                             );
                             cx.exec(cmd);
                         }
-                        LayerKind::IntGrid => {
-                            let val = crate::tools::resolve_intgrid_value(cx, active_layer_id);
-                            let cmd = FillCommand::int_grid(
-                                cv.active_level_id,
-                                active_layer_id,
-                                start,
-                                val,
-                            );
-                            cx.exec(cmd);
+                        LayerKind::IntGrid | LayerKind::Auto => {
+                            if let Some(target_id) =
+                                resolve_intgrid_target(&cx.project().defs, active_layer_id)
+                            {
+                                let val = resolve_intgrid_value(cx, active_layer_id);
+                                let cmd = FillCommand::int_grid(
+                                    cv.active_level_id,
+                                    target_id,
+                                    start,
+                                    val,
+                                );
+                                cx.exec(cmd);
+                            }
                         }
                         _ => {}
                     }
@@ -134,8 +139,11 @@ impl CanvasTool for EyedropperTool {
                     let mut tile_to_pick = None;
                     let mut int_to_pick = None;
 
+                    let read_layer_id = resolve_intgrid_target(&cx.project().defs, active_layer_id)
+                        .unwrap_or(active_layer_id);
+
                     if let Some(level) = cx.project().level(cv.active_level_id) {
-                        if let Some(layer) = level.layer(active_layer_id) {
+                        if let Some(layer) = level.layer(read_layer_id) {
                             match &layer.data {
                                 LayerData::Tiles(grid) => {
                                     if let Some(Some(tile_ref)) = grid.get(x, y) {
@@ -160,6 +168,7 @@ impl CanvasTool for EyedropperTool {
                             tile_ref.tile_id, tile_ref.tileset_id
                         ));
                     } else if let Some(val) = int_to_pick {
+                        cx.emit(EditorEvent::SetActiveIntGridValue(Some(val)));
                         cx.status(format!("Picked IntGrid value {val}"));
                     }
                 }

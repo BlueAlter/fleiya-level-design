@@ -7,6 +7,8 @@ use mv_core::layer::{LayerData, LayerKind};
 use mv_ui_api::canvas::{CanvasTool, LayerHandler, LayerRenderCtx};
 use mv_ui_api::viewport::Viewport;
 
+use crate::auto_render::{render_auto_tiles, AutoTileCache};
+use crate::tile_draw::{draw_tile_collision_shapes, resolve_animated_tile_id};
 use crate::tools::{
     EraseTool, EyedropperTool, FillTool, PaintTool, RectTool, SelectTool, TileCanvasTool,
 };
@@ -85,8 +87,15 @@ impl LayerHandler for TilesLayerHandler {
                                     .checked_div(stride_x)
                                     .unwrap_or(1)
                                     .max(1);
-                                let col = tile_ref.tile_id % cols;
-                                let row = tile_ref.tile_id / cols;
+                                let cell_seed = ((y as u64) << 32) | (x as u64);
+                                let resolved_tile_id = resolve_animated_tile_id(
+                                    ctx.painter.ctx(),
+                                    ts,
+                                    tile_ref.tile_id,
+                                    cell_seed,
+                                );
+                                let col = resolved_tile_id % cols;
+                                let row = resolved_tile_id / cols;
                                 let px = (ts.padding + col * stride_x) as f32;
                                 let py = (ts.padding + row * stride_y) as f32;
                                 let mut u0 = px / tex_size.x;
@@ -102,6 +111,18 @@ impl LayerHandler for TilesLayerHandler {
                                 let uv = Rect::from_min_max(pos2(u0, v0), pos2(u1, v1));
                                 let tint = Color32::WHITE.gamma_multiply(ctx.opacity);
                                 ctx.painter.image(tex.id(), screen_rect, uv, tint);
+                                if ctx.show_collisions {
+                                    draw_tile_collision_shapes(
+                                        ctx.painter,
+                                        ts,
+                                        resolved_tile_id,
+                                        Some(tile_ref.tile_id),
+                                        screen_rect,
+                                        tile_ref.flip_x,
+                                        tile_ref.flip_y,
+                                        ctx.opacity,
+                                    );
+                                }
                                 drew_texture = true;
                             }
                         }
@@ -135,14 +156,17 @@ impl LayerHandler for TilesLayerHandler {
     }
 }
 
-/// Handler for `LayerKind::IntGrid`, rendering integer color cells and providing intgrid editing tools.
+/// Handler for `LayerKind::IntGrid`, rendering integer color cells (and auto-rules when configured)
+/// and providing intgrid editing tools.
 #[derive(Debug, Default)]
-pub struct IntGridLayerHandler;
+pub struct IntGridLayerHandler {
+    cache: AutoTileCache,
+}
 
 impl IntGridLayerHandler {
     /// Creates a new `IntGridLayerHandler`.
     pub fn new() -> Self {
-        Self
+        Self::default()
     }
 }
 
@@ -182,6 +206,8 @@ impl LayerHandler for IntGridLayerHandler {
         let min_y = min_grid.y.clamp(0, grid.height() as i32) as u32;
         let max_y = (max_grid.y + 1).clamp(0, grid.height() as i32) as u32;
 
+        let covered = render_auto_tiles(ctx, &self.cache, false);
+
         let t = Tokens::get(ctx.painter.ctx());
         let cell_stroke = Stroke::new(1.0, t.line.gamma_multiply(ctx.opacity));
 
@@ -191,6 +217,14 @@ impl LayerHandler for IntGridLayerHandler {
                     if val == 0 {
                         continue;
                     }
+
+                    let is_covered_by_auto = covered
+                        .as_ref()
+                        .is_some_and(|cells| cells.contains(&(x as i32, y as i32)));
+                    if is_covered_by_auto && !(ctx.is_active && ctx.show_intgrid_overlay) {
+                        continue;
+                    }
+                    let overlay_alpha = if is_covered_by_auto { 0.28 } else { 1.0 };
 
                     let cell_color = layer_def
                         .and_then(|d| {
@@ -207,7 +241,7 @@ impl LayerHandler for IntGridLayerHandler {
                             let b = ((val * 149) % 200 + 55) as u8;
                             Color32::from_rgb(r, g, b)
                         })
-                        .gamma_multiply(ctx.opacity);
+                        .gamma_multiply(ctx.opacity * overlay_alpha);
 
                     let screen_rect = ctx.viewport.grid_to_screen(
                         IVec2::new(x as i32, y as i32),
@@ -217,12 +251,14 @@ impl LayerHandler for IntGridLayerHandler {
 
                     ctx.painter
                         .rect_filled(screen_rect, CornerRadius::ZERO, cell_color);
-                    ctx.painter.rect_stroke(
-                        screen_rect,
-                        CornerRadius::ZERO,
-                        cell_stroke,
-                        StrokeKind::Inside,
-                    );
+                    if !is_covered_by_auto {
+                        ctx.painter.rect_stroke(
+                            screen_rect,
+                            CornerRadius::ZERO,
+                            cell_stroke,
+                            StrokeKind::Inside,
+                        );
+                    }
                 }
             }
         }
@@ -237,6 +273,44 @@ impl LayerHandler for IntGridLayerHandler {
             Box::new(FillTool::new(LayerKind::IntGrid)),
             Box::new(EyedropperTool::new(LayerKind::IntGrid)),
             Box::new(SelectTool::new(LayerKind::IntGrid)),
+        ]
+    }
+}
+
+/// Handler for `LayerKind::Auto`, evaluating auto-layer rules against a linked source `IntGrid` layer.
+#[derive(Debug, Default)]
+pub struct AutoLayerHandler {
+    cache: AutoTileCache,
+}
+
+impl AutoLayerHandler {
+    /// Creates a new `AutoLayerHandler`.
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+impl LayerHandler for AutoLayerHandler {
+    fn kind(&self) -> LayerKind {
+        LayerKind::Auto
+    }
+
+    fn render(&self, ctx: &mut LayerRenderCtx) {
+        if !ctx.layer.visible {
+            return;
+        }
+        render_auto_tiles(ctx, &self.cache, true);
+    }
+
+    fn tools(&self) -> Vec<Box<dyn CanvasTool>> {
+        vec![
+            Box::new(TileCanvasTool::new(LayerKind::Auto)),
+            Box::new(PaintTool::new(LayerKind::Auto)),
+            Box::new(EraseTool::new(LayerKind::Auto)),
+            Box::new(RectTool::new(LayerKind::Auto)),
+            Box::new(FillTool::new(LayerKind::Auto)),
+            Box::new(EyedropperTool::new(LayerKind::Auto)),
+            Box::new(SelectTool::new(LayerKind::Auto)),
         ]
     }
 }

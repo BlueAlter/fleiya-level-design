@@ -1,0 +1,516 @@
+//! Undoable commands for editing World settings, Level properties, Level resizing, and Level Custom Fields.
+
+use glam::{IVec2, UVec2};
+use mv_core::command::{Command, DocKind};
+use mv_core::error::CoreError;
+use mv_core::fields::{FieldDef, FieldValue, FieldValues};
+use mv_core::id::{LevelId, WorldId};
+use mv_core::project::Project;
+use mv_core::world::WorldLayout;
+
+/// Updates a World's properties (`name`, `layout`, `default_grid`, `default_new_level_size`).
+#[derive(Debug, Clone)]
+pub struct UpdateWorldPropertiesCommand {
+    pub world_id: WorldId,
+    pub name: String,
+    pub layout: WorldLayout,
+    pub default_grid: Option<UVec2>,
+    pub default_new_level_size: UVec2,
+    pub stroke_id: Option<u64>,
+    old_state: Option<(String, WorldLayout, Option<UVec2>, UVec2)>,
+}
+
+impl UpdateWorldPropertiesCommand {
+    pub fn with_stroke(
+        world_id: WorldId,
+        name: String,
+        layout: WorldLayout,
+        default_grid: Option<UVec2>,
+        default_new_level_size: UVec2,
+        stroke_id: u64,
+    ) -> Self {
+        Self {
+            world_id,
+            name,
+            layout,
+            default_grid,
+            default_new_level_size,
+            stroke_id: Some(stroke_id),
+            old_state: None,
+        }
+    }
+}
+
+impl Command for UpdateWorldPropertiesCommand {
+    fn apply(&mut self, p: &mut Project) -> Result<(), CoreError> {
+        let world = p
+            .world_mut(self.world_id)
+            .ok_or(CoreError::WorldNotFound(self.world_id))?;
+        if self.old_state.is_none() {
+            self.old_state = Some((
+                world.name.clone(),
+                world.layout,
+                world.default_grid,
+                world.default_new_level_size,
+            ));
+        }
+        world.name = self.name.clone();
+        world.layout = self.layout;
+        world.default_grid = self.default_grid;
+        world.default_new_level_size = self.default_new_level_size;
+        Ok(())
+    }
+
+    fn revert(&mut self, p: &mut Project) {
+        if let Some((name, layout, default_grid, default_new_level_size)) = &self.old_state {
+            if let Some(world) = p.world_mut(self.world_id) {
+                world.name = name.clone();
+                world.layout = *layout;
+                world.default_grid = *default_grid;
+                world.default_new_level_size = *default_new_level_size;
+            }
+        }
+    }
+
+    fn merge(&mut self, next: &dyn Command) -> bool {
+        let Some(next) = next.as_any().downcast_ref::<Self>() else {
+            return false;
+        };
+        if self.world_id == next.world_id
+            && self.stroke_id.is_some()
+            && self.stroke_id == next.stroke_id
+        {
+            self.name = next.name.clone();
+            self.layout = next.layout;
+            self.default_grid = next.default_grid;
+            self.default_new_level_size = next.default_new_level_size;
+            true
+        } else {
+            false
+        }
+    }
+
+    fn label(&self) -> String {
+        "Update World Settings".to_string()
+    }
+
+    fn focus(&self) -> Option<DocKind> {
+        None
+    }
+
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
+/// Snapshot of editable level properties.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LevelPropertiesSnapshot {
+    pub name: String,
+    pub use_auto_identifier: bool,
+    pub world_depth: i32,
+    pub world_pos: IVec2,
+    pub size_px: UVec2,
+    pub bg_color: Option<[u8; 4]>,
+    pub bg_rel_path: Option<String>,
+}
+
+/// Updates a Level's metadata, coordinates, size, and background properties.
+#[derive(Debug, Clone)]
+pub struct UpdateLevelPropertiesCommand {
+    pub level_id: LevelId,
+    pub next: LevelPropertiesSnapshot,
+    pub stroke_id: Option<u64>,
+    old: Option<LevelPropertiesSnapshot>,
+}
+
+impl UpdateLevelPropertiesCommand {
+    pub fn with_stroke(level_id: LevelId, next: LevelPropertiesSnapshot, stroke_id: u64) -> Self {
+        Self {
+            level_id,
+            next,
+            stroke_id: Some(stroke_id),
+            old: None,
+        }
+    }
+}
+
+impl Command for UpdateLevelPropertiesCommand {
+    fn apply(&mut self, p: &mut Project) -> Result<(), CoreError> {
+        let level = p
+            .level_mut(self.level_id)
+            .ok_or(CoreError::LevelNotFound(self.level_id))?;
+        if self.old.is_none() {
+            self.old = Some(LevelPropertiesSnapshot {
+                name: level.name.clone(),
+                use_auto_identifier: level.use_auto_identifier,
+                world_depth: level.world_depth,
+                world_pos: level.world_pos,
+                size_px: level.size_px,
+                bg_color: level.bg_color,
+                bg_rel_path: level.bg_rel_path.clone(),
+            });
+        }
+        level.name = self.next.name.clone();
+        level.use_auto_identifier = self.next.use_auto_identifier;
+        level.world_depth = self.next.world_depth;
+        level.world_pos = self.next.world_pos;
+        level.size_px = self.next.size_px;
+        level.bg_color = self.next.bg_color;
+        level.bg_rel_path = self.next.bg_rel_path.clone();
+        Ok(())
+    }
+
+    fn revert(&mut self, p: &mut Project) {
+        if let Some(old) = &self.old {
+            if let Some(level) = p.level_mut(self.level_id) {
+                level.name = old.name.clone();
+                level.use_auto_identifier = old.use_auto_identifier;
+                level.world_depth = old.world_depth;
+                level.world_pos = old.world_pos;
+                level.size_px = old.size_px;
+                level.bg_color = old.bg_color;
+                level.bg_rel_path = old.bg_rel_path.clone();
+            }
+        }
+    }
+
+    fn merge(&mut self, next: &dyn Command) -> bool {
+        let Some(next) = next.as_any().downcast_ref::<Self>() else {
+            return false;
+        };
+        if self.level_id == next.level_id
+            && self.stroke_id.is_some()
+            && self.stroke_id == next.stroke_id
+        {
+            self.next = next.next.clone();
+            true
+        } else {
+            false
+        }
+    }
+
+    fn label(&self) -> String {
+        "Update Level Properties".to_string()
+    }
+
+    fn focus(&self) -> Option<DocKind> {
+        None
+    }
+
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
+/// Resizes and repositions a level on the World canvas (supports drag-merging).
+#[derive(Debug, Clone)]
+pub struct ResizeLevelCommand {
+    pub level_id: LevelId,
+    pub new_pos: IVec2,
+    pub new_size: UVec2,
+    pub stroke_id: u64,
+    old_bounds: Option<(IVec2, UVec2)>,
+}
+
+impl ResizeLevelCommand {
+    pub fn with_stroke(level_id: LevelId, new_pos: IVec2, new_size: UVec2, stroke_id: u64) -> Self {
+        Self {
+            level_id,
+            new_pos,
+            new_size,
+            stroke_id,
+            old_bounds: None,
+        }
+    }
+}
+
+impl Command for ResizeLevelCommand {
+    fn apply(&mut self, p: &mut Project) -> Result<(), CoreError> {
+        let level = p
+            .level_mut(self.level_id)
+            .ok_or(CoreError::LevelNotFound(self.level_id))?;
+        if self.old_bounds.is_none() {
+            self.old_bounds = Some((level.world_pos, level.size_px));
+        }
+        level.world_pos = self.new_pos;
+        level.size_px = UVec2::new(self.new_size.x.max(16), self.new_size.y.max(16));
+        Ok(())
+    }
+
+    fn revert(&mut self, p: &mut Project) {
+        if let Some((pos, size)) = self.old_bounds {
+            if let Some(level) = p.level_mut(self.level_id) {
+                level.world_pos = pos;
+                level.size_px = size;
+            }
+        }
+    }
+
+    fn merge(&mut self, next: &dyn Command) -> bool {
+        let Some(next) = next.as_any().downcast_ref::<Self>() else {
+            return false;
+        };
+        if self.level_id == next.level_id && self.stroke_id == next.stroke_id {
+            self.new_pos = next.new_pos;
+            self.new_size = next.new_size;
+            true
+        } else {
+            false
+        }
+    }
+
+    fn label(&self) -> String {
+        "Resize Level".to_string()
+    }
+
+    fn focus(&self) -> Option<DocKind> {
+        None
+    }
+
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
+/// Updates custom field values on a `Level`.
+#[derive(Debug, Clone)]
+pub struct SetLevelFieldValuesCommand {
+    pub level_id: LevelId,
+    pub updates: Vec<(String, Option<FieldValue>)>,
+    pub stroke_id: Option<u64>,
+    old_fields: Option<FieldValues>,
+}
+
+impl SetLevelFieldValuesCommand {
+    pub fn with_stroke(
+        level_id: LevelId,
+        updates: Vec<(String, Option<FieldValue>)>,
+        stroke_id: u64,
+    ) -> Self {
+        Self {
+            level_id,
+            updates,
+            stroke_id: Some(stroke_id),
+            old_fields: None,
+        }
+    }
+}
+
+impl Command for SetLevelFieldValuesCommand {
+    fn apply(&mut self, p: &mut Project) -> Result<(), CoreError> {
+        let level = p
+            .level_mut(self.level_id)
+            .ok_or(CoreError::LevelNotFound(self.level_id))?;
+        if self.old_fields.is_none() {
+            self.old_fields = Some(level.fields.clone());
+        }
+        for (name, val) in &self.updates {
+            match val {
+                Some(v) => {
+                    level.fields.set(name.clone(), v.clone());
+                }
+                None => {
+                    level.fields.remove(name);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn revert(&mut self, p: &mut Project) {
+        if let Some(old) = &self.old_fields {
+            if let Some(level) = p.level_mut(self.level_id) {
+                level.fields = old.clone();
+            }
+        }
+    }
+
+    fn merge(&mut self, next: &dyn Command) -> bool {
+        let Some(next) = next.as_any().downcast_ref::<Self>() else {
+            return false;
+        };
+        if self.level_id == next.level_id
+            && self.stroke_id.is_some()
+            && self.stroke_id == next.stroke_id
+        {
+            self.updates = next.updates.clone();
+            true
+        } else {
+            false
+        }
+    }
+
+    fn label(&self) -> String {
+        "Edit Level Custom Field".to_string()
+    }
+
+    fn focus(&self) -> Option<DocKind> {
+        None
+    }
+
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
+/// Adds a new `FieldDef` to `Definitions::level_fields`.
+#[derive(Debug, Clone)]
+pub struct AddLevelFieldDefCommand {
+    pub field: FieldDef,
+    added: bool,
+}
+
+impl AddLevelFieldDefCommand {
+    pub fn new(field: FieldDef) -> Self {
+        Self {
+            field,
+            added: false,
+        }
+    }
+}
+
+impl Command for AddLevelFieldDefCommand {
+    fn apply(&mut self, p: &mut Project) -> Result<(), CoreError> {
+        p.defs.level_fields.push(self.field.clone());
+        self.added = true;
+        Ok(())
+    }
+
+    fn revert(&mut self, p: &mut Project) {
+        if self.added {
+            p.defs.level_fields.retain(|f| f.id != self.field.id);
+        }
+    }
+
+    fn merge(&mut self, _next: &dyn Command) -> bool {
+        false
+    }
+
+    fn label(&self) -> String {
+        format!("Add Level Field '{}'", self.field.name)
+    }
+
+    fn focus(&self) -> Option<DocKind> {
+        None
+    }
+
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
+/// Updates an existing `FieldDef` in `Definitions::level_fields`.
+#[derive(Debug, Clone)]
+pub struct UpdateLevelFieldDefCommand {
+    pub index: usize,
+    pub updated: FieldDef,
+    old: Option<FieldDef>,
+}
+
+impl UpdateLevelFieldDefCommand {
+    pub fn new(index: usize, updated: FieldDef) -> Self {
+        Self {
+            index,
+            updated,
+            old: None,
+        }
+    }
+}
+
+impl Command for UpdateLevelFieldDefCommand {
+    fn apply(&mut self, p: &mut Project) -> Result<(), CoreError> {
+        let len = p.defs.level_fields.len() as u32;
+        let Some(slot) = p.defs.level_fields.get_mut(self.index) else {
+            return Err(CoreError::OutOfBounds {
+                x: self.index as u32,
+                y: 0,
+                width: len,
+                height: 1,
+            });
+        };
+        if self.old.is_none() {
+            self.old = Some(slot.clone());
+        }
+        *slot = self.updated.clone();
+        Ok(())
+    }
+
+    fn revert(&mut self, p: &mut Project) {
+        if let Some(old) = &self.old {
+            if let Some(slot) = p.defs.level_fields.get_mut(self.index) {
+                *slot = old.clone();
+            }
+        }
+    }
+
+    fn merge(&mut self, _next: &dyn Command) -> bool {
+        false
+    }
+
+    fn label(&self) -> String {
+        format!("Update Level Field '{}'", self.updated.name)
+    }
+
+    fn focus(&self) -> Option<DocKind> {
+        None
+    }
+
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
+/// Removes a `FieldDef` from `Definitions::level_fields`.
+#[derive(Debug, Clone)]
+pub struct RemoveLevelFieldDefCommand {
+    pub index: usize,
+    removed: Option<FieldDef>,
+}
+
+impl RemoveLevelFieldDefCommand {
+    pub fn new(index: usize) -> Self {
+        Self {
+            index,
+            removed: None,
+        }
+    }
+}
+
+impl Command for RemoveLevelFieldDefCommand {
+    fn apply(&mut self, p: &mut Project) -> Result<(), CoreError> {
+        if self.index >= p.defs.level_fields.len() {
+            return Err(CoreError::OutOfBounds {
+                x: self.index as u32,
+                y: 0,
+                width: p.defs.level_fields.len() as u32,
+                height: 1,
+            });
+        }
+        self.removed = Some(p.defs.level_fields.remove(self.index));
+        Ok(())
+    }
+
+    fn revert(&mut self, p: &mut Project) {
+        if let Some(field) = &self.removed {
+            let idx = self.index.min(p.defs.level_fields.len());
+            p.defs.level_fields.insert(idx, field.clone());
+        }
+    }
+
+    fn merge(&mut self, _next: &dyn Command) -> bool {
+        false
+    }
+
+    fn label(&self) -> String {
+        "Remove Level Field".to_string()
+    }
+
+    fn focus(&self) -> Option<DocKind> {
+        None
+    }
+
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}

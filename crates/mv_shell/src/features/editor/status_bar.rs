@@ -28,8 +28,21 @@ pub fn render_status_bar(app: &mut ShellApp, ui: &mut Ui) {
         hud(ui, &format!("{:.0}%", app.zoom_level * 100.0), t.muted);
         rule(ui, 12.0);
 
-        // 3. Active tool
-        hud(ui, tool_label(&app.session.active_tool_name), t.accent_ink);
+        // 3. Contextual LDtk controls hint
+        let hint = app
+            .session
+            .active_layer
+            .and_then(|id| app.project.defs.layer(id))
+            .map(|def| match def.kind {
+                mv_core::layer::LayerKind::Entities => {
+                    "LMB: Select/Move/Place · RMB: Delete · Shift+LMB: Box Select · Alt+LMB: Pick"
+                }
+                _ => {
+                    "LMB: Draw · RMB: Erase · Shift+Drag: Rect · Ctrl+Shift: Select · Alt+LMB: Pick"
+                }
+            })
+            .unwrap_or_else(|| tool_label(&app.session.active_tool_name));
+        hud(ui, hint, t.accent_ink);
         rule(ui, 12.0);
 
         // 4. Dirty indicator

@@ -648,6 +648,27 @@ pub fn render_auto_rule_tile_picker(
     picker_state
         .picker
         .set_project_root(app.project_path.as_deref().and_then(|p| p.parent()));
+    picker_state.picker.marking_colors.clear();
+    picker_state.picker.anim_tiles.clear();
+    if let Some(enum_def) = ts
+        .marking
+        .source_enum
+        .and_then(|eid| app.project.defs.enum_def(eid))
+    {
+        for (tag_id, tiles) in &ts.marking.tags {
+            if let Some(val) = enum_def.value(tag_id) {
+                let mc =
+                    Color32::from_rgba_unmultiplied(val.color[0], val.color[1], val.color[2], 210);
+                for &tid in tiles {
+                    picker_state.picker.marking_colors.entry(tid).or_insert(mc);
+                }
+            }
+        }
+    }
+    picker_state
+        .picker
+        .anim_tiles
+        .extend(ts.animations.keys().copied());
     match picker_state.picker.show(ui.ctx(), &ts_data, current_sel) {
         TilePickerEvent::Selected(tile_rect) => {
             if let Some(rule) = def

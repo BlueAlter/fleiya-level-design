@@ -51,6 +51,10 @@ pub struct CanvasViewInfo {
     pub grid_visible: bool,
     /// Whether canvas tools snap to the grid.
     pub grid_snap: bool,
+    /// Whether the translucent IntGrid overlay is shown over auto-tiled cells.
+    pub intgrid_overlay: bool,
+    /// Whether tile collision shapes are rendered on the canvas.
+    pub collisions_visible: bool,
 }
 
 /// Command emitted by the editor top toolbar and applied to a document canvas.
@@ -66,6 +70,10 @@ pub enum CanvasViewCommand {
     ToggleGrid,
     /// Toggle grid snapping.
     ToggleSnap,
+    /// Toggle translucent IntGrid overlay on auto-tiled cells.
+    ToggleIntGridOverlay,
+    /// Toggle tile collision shapes overlay.
+    ToggleCollisions,
 }
 
 /// A document tab hosted in the central editor dock area.
@@ -92,6 +100,16 @@ pub trait DocumentView: Send {
     /// Applies a top-toolbar canvas command. Returns `true` when handled.
     fn handle_canvas_command(&mut self, _command: CanvasViewCommand, _p: &Project) -> bool {
         false
+    }
+
+    /// Downcast hook for shell-owned composite document views.
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
+        None
+    }
+
+    /// Mutable downcast hook for shell-owned composite document views.
+    fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        None
     }
 }
 

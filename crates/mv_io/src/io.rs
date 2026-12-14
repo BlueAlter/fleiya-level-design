@@ -142,6 +142,9 @@ pub fn load_project(project_file: &Path) -> Result<Project, IoError> {
                 size_px: level_file_data.size_px,
                 layers: level_file_data.layers,
                 fields: level_file_data.fields,
+                use_auto_identifier: false,
+                bg_color: None,
+                bg_rel_path: None,
             });
         }
 
@@ -150,6 +153,7 @@ pub fn load_project(project_file: &Path) -> Result<Project, IoError> {
             name: world_file_data.name,
             layout: world_file_data.layout,
             default_grid: world_file_data.default_grid,
+            default_new_level_size: glam::UVec2::splat(256),
             levels,
             included_layer_tags: world_file_data.included_layer_tags,
             excluded_layer_tags: world_file_data.excluded_layer_tags,

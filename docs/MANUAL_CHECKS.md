@@ -213,6 +213,14 @@ Headless Xvfb screenshots inspected at `/tmp/opencode/dock_reexpanded.png`,
 - [ ] Each world opens in its own tab with independent camera/depth state; closing and reopening fits the view again.
 - [ ] Middle-drag or Space+drag pans, the wheel zooms at the pointer, and "Fit" frames every level including an empty world.
 
+## Inspector Panel: Layout & Focus
+- [ ] World Settings, Level Properties and Layer rows line up as a two-column table: every label starts at the same x, every control starts at the same x, fills the remaining width, and uses the same row height (paired X/Y fields split the value column evenly).
+- [ ] With a layer selected, the Inspector leads with LAYER (LEVEL) and keeps LEVEL PROPERTIES below it; the CUSTOM FIELDS block is gone from level mode (level fields stay in World Mode).
+- [ ] Entering a level keeps the previous selection: a selected entity shows its fields, otherwise the previously active layer shows its layer properties immediately (no jump back to level or world properties).
+- [ ] Opening a level whose previously active layer does not exist there shows that level's properties instead of an empty Inspector.
+- [ ] Selecting a level in World Mode shows that level's properties in the Inspector, not the level the tab was originally opened with; clicking empty world canvas clears the level block, leaving WORLD SETTINGS alone.
+- [ ] Painting tiles/IntGrid on a level opened from the world canvas (including a freshly added level) never changes the level camera: no unexpected fit or zoom-out after the first stroke.
+
 ## Native File Dialogs (T-0109)
 - [ ] `File > Open...` opens the OS file picker filtered to `.mvproj`; choosing a project loads it and refreshes the project panel.
 - [ ] Cancelling the open picker leaves the current project unchanged and shows `File dialog cancelled`.

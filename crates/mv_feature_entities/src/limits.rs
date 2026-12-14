@@ -262,18 +262,11 @@ impl Command for PlaceEntityWithLimitsCommand {
         let next_floor = self.entity.id.0.saturating_add(1);
         p.next_entity_id = Some(p.next_entity_id.unwrap_or(next_floor).max(next_floor));
 
-        let level = p
-            .level_mut(self.level_id)
-            .ok_or(CoreError::LevelNotFound(self.level_id))?;
-        let layer = level
-            .layer_mut(self.layer_def_id)
-            .ok_or(CoreError::LayerNotFound(self.layer_def_id))?;
-        let LayerData::Entities(entities) = &mut layer.data else {
-            return Err(CoreError::DefNotFound(format!(
-                "Layer {:?} is not an Entities layer",
-                self.layer_def_id
-            )));
-        };
+        let entities = crate::instance_commands::ensure_entities_layer_mut(
+            p,
+            self.level_id,
+            self.layer_def_id,
+        )?;
         entities.push(self.entity.clone());
         self.inserted = true;
         Ok(())
@@ -339,5 +332,57 @@ impl Command for PlaceEntityWithLimitsCommand {
 
     fn as_any(&self) -> &dyn std::any::Any {
         self
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use glam::UVec2;
+    use mv_core::defs::{EntityDef, LayerDef};
+    use mv_core::fields::FieldValues;
+    use mv_core::id::{EntityDefId, EntityId, WorldId};
+    use mv_core::layer::LayerKind;
+    use mv_core::level::Level;
+    use mv_core::world::World;
+
+    #[test]
+    fn place_entity_lazily_creates_missing_layer_on_new_level() {
+        let mut p = Project::new("Test");
+        let ldef_id = LayerDefId::new(1);
+        let edef_id = EntityDefId::new(1);
+        p.defs
+            .layers
+            .push(LayerDef::new(ldef_id, "Entities", LayerKind::Entities));
+        p.defs.entities.push(EntityDef::new(edef_id, "Player"));
+        let mut world = World::new(WorldId::new(1), "World");
+        let lvl_id = LevelId::new(2);
+        world
+            .levels
+            .push(Level::new(lvl_id, "Level_2", UVec2::new(256, 256)));
+        p.worlds.push(world);
+
+        assert!(p.level(lvl_id).unwrap().layer(ldef_id).is_none());
+
+        let ent = EntityInstance {
+            id: EntityId::new(10),
+            def_id: edef_id,
+            pos_px: glam::IVec2::new(32, 32),
+            size_px: UVec2::new(16, 16),
+            fields: FieldValues::default(),
+        };
+        let mut cmd = PlaceEntityWithLimitsCommand::new(lvl_id, ldef_id, ent);
+        cmd.apply(&mut p).expect("places onto new level");
+
+        let layer = p
+            .level(lvl_id)
+            .unwrap()
+            .layer(ldef_id)
+            .expect("layer lazily created");
+        assert!(matches!(&layer.data, LayerData::Entities(list) if list.len() == 1));
+
+        cmd.revert(&mut p);
+        let layer_after = p.level(lvl_id).unwrap().layer(ldef_id).unwrap();
+        assert!(matches!(&layer_after.data, LayerData::Entities(list) if list.is_empty()));
     }
 }

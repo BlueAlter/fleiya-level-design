@@ -18,116 +18,9 @@ use mv_core::layer::LayerKind;
 use mv_ui_api::view::CanvasViewCommand;
 
 use crate::features::editor::shell_app::ShellApp;
-use crate::shared::ui::context_menu::{show_context_menu, MenuAnchor, MenuItem};
 
 /// Height of the central top toolbar (matches [`crate::shared::ui::dock_tabs::DOCK_TAB_HEADER_HEIGHT`]).
 pub const TOOLBAR_HEIGHT: f32 = crate::shared::ui::dock_tabs::DOCK_TAB_HEADER_HEIGHT;
-/// Width reserved per tool button (button plus spacing).
-const TOOL_SLOT_WIDTH: f32 = 30.0;
-/// Width of the overflow button.
-const OVERFLOW_WIDTH: f32 = 30.0;
-/// Width reserved for the zoom / grid / snap view controls.
-const VIEW_CONTROLS_WIDTH: f32 = 202.0;
-
-/// One tool button displayed by the editor toolbar.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ToolSpec {
-    /// Phosphor icon shown on the button.
-    pub icon: Icon,
-    /// Tool name stored in [`mv_ui_api::session::SessionState::active_tool_name`].
-    pub tool: &'static str,
-    /// Hover tooltip.
-    pub tooltip: &'static str,
-}
-
-const TILES_TOOLS: &[ToolSpec] = &[
-    ToolSpec {
-        icon: Icon::Brush,
-        tool: "Paint",
-        tooltip: "Paint / stamp tiles (B)",
-    },
-    ToolSpec {
-        icon: Icon::Eraser,
-        tool: "Erase",
-        tooltip: "Erase tiles (E)",
-    },
-    ToolSpec {
-        icon: Icon::Rectangle,
-        tool: "Rectangle",
-        tooltip: "Rectangle fill (R)",
-    },
-    ToolSpec {
-        icon: Icon::Bucket,
-        tool: "Fill",
-        tooltip: "Flood fill (F)",
-    },
-    ToolSpec {
-        icon: Icon::Picker,
-        tool: "Eyedropper",
-        tooltip: "Pick a tile from the canvas (I)",
-    },
-    ToolSpec {
-        icon: Icon::Cursor,
-        tool: "Select",
-        tooltip: "Select a canvas region for copy/paste",
-    },
-];
-
-const INTGRID_TOOLS: &[ToolSpec] = &[
-    ToolSpec {
-        icon: Icon::Brush,
-        tool: "Paint",
-        tooltip: "Paint IntGrid values (B)",
-    },
-    ToolSpec {
-        icon: Icon::Eraser,
-        tool: "Erase",
-        tooltip: "Erase IntGrid values (E)",
-    },
-    ToolSpec {
-        icon: Icon::Rectangle,
-        tool: "Rectangle",
-        tooltip: "Rectangle fill (R)",
-    },
-    ToolSpec {
-        icon: Icon::Bucket,
-        tool: "Fill",
-        tooltip: "Flood fill (F)",
-    },
-];
-
-const ENTITY_TOOLS: &[ToolSpec] = &[
-    ToolSpec {
-        icon: Icon::Brush,
-        tool: "Paint",
-        tooltip: "Place the selected entity (B)",
-    },
-    ToolSpec {
-        icon: Icon::Eraser,
-        tool: "Erase",
-        tooltip: "Erase entities (E)",
-    },
-    ToolSpec {
-        icon: Icon::Cursor,
-        tool: "Select",
-        tooltip: "Select entities on the canvas",
-    },
-];
-
-/// Returns the toolbar tools for the active layer kind.
-pub fn tools_for_kind(kind: Option<LayerKind>) -> &'static [ToolSpec] {
-    match kind {
-        Some(LayerKind::IntGrid) => INTGRID_TOOLS,
-        Some(LayerKind::Entities) => ENTITY_TOOLS,
-        Some(LayerKind::Tiles) | Some(LayerKind::Auto) | None => TILES_TOOLS,
-    }
-}
-
-/// Number of tools that fit before the overflow button has to be shown.
-pub fn visible_tool_count(total: usize, available_width: f32) -> usize {
-    let slots = (available_width.max(0.0) / TOOL_SLOT_WIDTH).floor() as usize;
-    slots.min(total)
-}
 
 /// Renders the central top toolbar.
 pub fn render_editor_toolbar(app: &mut ShellApp, ui: &mut Ui) {
@@ -136,14 +29,33 @@ pub fn render_editor_toolbar(app: &mut ShellApp, ui: &mut Ui) {
         .and_then(|kind| app.open_documents.get(&kind))
         .and_then(|doc| doc.canvas_view());
 
+    let is_world_mode = active_kind
+        .and_then(|kind| app.open_documents.get(&kind))
+        .and_then(|doc| doc.as_any())
+        .and_then(|a| {
+            a.downcast_ref::<crate::features::editor::unified_canvas::UnifiedLevelWorldView>()
+        })
+        .is_some_and(|u| u.in_world_mode);
+
     let layer_def = app
         .session
         .active_layer
         .and_then(|id| app.project.defs.layer(id));
     let layer_kind = layer_def.map(|def| def.kind);
-    let layer_label = layer_def
-        .map(|def| format!("{:?} layer: {}", def.kind, def.name))
-        .unwrap_or_else(|| "No active layer".to_string());
+    let layer_label = if is_world_mode {
+        "World Overview".to_string()
+    } else if matches!(
+        active_kind,
+        Some(mv_core::command::DocKind::IsolatedLevel(_))
+    ) {
+        layer_def
+            .map(|def| format!("{:?} layer: {} (Isolated)", def.kind, def.name))
+            .unwrap_or_else(|| "Isolated Level".to_string())
+    } else {
+        layer_def
+            .map(|def| format!("{:?} layer: {}", def.kind, def.name))
+            .unwrap_or_else(|| "No active layer".to_string())
+    };
 
     let t = Tokens::get(ui.ctx());
     let bar_rect = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), TOOLBAR_HEIGHT));
@@ -170,60 +82,78 @@ pub fn render_editor_toolbar(app: &mut ShellApp, ui: &mut Ui) {
 
             separator(ui, &t);
 
-            let tools = tools_for_kind(layer_kind);
-            let view_reserve = if canvas_view.is_some() {
-                VIEW_CONTROLS_WIDTH + 6.0
-            } else {
-                0.0
-            };
-            let tool_budget = (ui.available_width() - view_reserve).max(0.0);
-            let visible = visible_tool_count(tools.len(), tool_budget - OVERFLOW_WIDTH);
-            let has_overflow = visible < tools.len();
-            let visible = if has_overflow {
-                visible_tool_count(tools.len(), tool_budget - OVERFLOW_WIDTH)
-            } else {
-                tools.len()
-            };
-            let active_tool = app.session.active_tool_name.clone();
-
-            for spec in tools.iter().take(visible) {
-                if tool_button(
-                    ui,
-                    spec.icon,
-                    active_tool == spec.tool,
-                    spec.tooltip,
-                    canvas_view.is_some(),
-                )
-                .clicked()
-                {
-                    app.events
-                        .push(mv_ui_api::events::EditorEvent::SetActiveTool(
-                            spec.tool.to_string(),
-                        ));
-                }
-            }
-
-            if has_overflow {
-                let hidden: Vec<ToolSpec> = tools.iter().skip(visible).copied().collect();
-                let resp = icon_button(ui, Icon::DotsThree, "More tools", false, true, false);
-                let items: Vec<MenuItem<usize>> = hidden
-                    .iter()
-                    .enumerate()
-                    .map(|(idx, spec)| MenuItem::action(idx, spec.tool, spec.icon))
-                    .collect();
-                if let Some(idx) = show_context_menu(ui, MenuAnchor::button(&resp), &items) {
-                    if let Some(spec) = hidden.get(idx) {
-                        app.events
-                            .push(mv_ui_api::events::EditorEvent::SetActiveTool(
-                                spec.tool.to_string(),
-                            ));
+            if is_world_mode {
+                if let Some(kind) = active_kind {
+                    if let Some(doc) = app.open_documents.get_mut(&kind) {
+                        if let Some(unified) = doc
+                            .as_any_mut()
+                            .and_then(|a| a.downcast_mut::<crate::features::editor::unified_canvas::UnifiedLevelWorldView>())
+                        {
+                            if let Some(world) = app.project.world(unified.world_id).cloned() {
+                                let grid = mv_feature_world::layout::world_grid(
+                                    &world,
+                                    app.project.settings.default_grid_size,
+                                );
+                                let canvas_rect = unified.world_view.state().viewport.screen_rect;
+                                let mut cx = mv_ui_api::context::EditorCtx::new(
+                                    &app.project,
+                                    &app.undo_stack,
+                                    &app.session,
+                                    &mut app.events,
+                                    &mut app.pending_commands,
+                                    &*app.assets,
+                                );
+                                mv_feature_world::view::render_world_toolbar_controls(
+                                    ui,
+                                    &world,
+                                    unified.world_view.state_mut(),
+                                    grid,
+                                    canvas_rect,
+                                    &mut cx,
+                                );
+                            }
+                        }
                     }
                 }
+            } else {
+                ui.label(RichText::new(&layer_label).small().color(t.muted));
             }
 
             ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.add_space(6.0);
                 if let Some(view) = canvas_view {
+                    if icon_button(
+                        ui,
+                        Icon::Shape,
+                        if view.collisions_visible {
+                            "Hide tile collisions"
+                        } else {
+                            "Show tile collisions"
+                        },
+                        view.collisions_visible,
+                        true,
+                        false,
+                    )
+                    .clicked()
+                    {
+                        apply_command(app, CanvasViewCommand::ToggleCollisions);
+                    }
+                    if icon_button(
+                        ui,
+                        Icon::IntGrid,
+                        if view.intgrid_overlay {
+                            "Hide IntGrid overlay"
+                        } else {
+                            "Show IntGrid overlay"
+                        },
+                        view.intgrid_overlay,
+                        true,
+                        false,
+                    )
+                    .clicked()
+                    {
+                        apply_command(app, CanvasViewCommand::ToggleIntGridOverlay);
+                    }
                     if icon_button(
                         ui,
                         Icon::Snap,
@@ -324,16 +254,6 @@ fn hud_label(ui: &mut Ui, text: &str, t: &Tokens) {
             .monospace()
             .color(t.ink_strong),
     );
-}
-
-fn tool_button(
-    ui: &mut Ui,
-    icon: Icon,
-    active: bool,
-    tooltip: &str,
-    enabled: bool,
-) -> egui::Response {
-    icon_button(ui, icon, tooltip, active, enabled, true)
 }
 
 fn icon_button(

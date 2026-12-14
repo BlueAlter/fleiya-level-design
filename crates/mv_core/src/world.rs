@@ -21,6 +21,10 @@ pub enum WorldLayout {
     LinearVertical,
 }
 
+fn default_new_level_size() -> UVec2 {
+    UVec2::splat(256)
+}
+
 /// A world containing a collection of positioned levels.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct World {
@@ -32,6 +36,9 @@ pub struct World {
     pub layout: WorldLayout,
     /// Default grid sizing for GridVania or level snapping.
     pub default_grid: Option<UVec2>,
+    /// Default size for newly created levels in this world.
+    #[serde(default = "default_new_level_size")]
+    pub default_new_level_size: UVec2,
     /// Levels belonging to this world.
     pub levels: Vec<Level>,
     /// Optional layer tag whitelist (empty = all layers permitted unless excluded).
@@ -49,6 +56,7 @@ impl Default for World {
             name: String::new(),
             layout: WorldLayout::Free,
             default_grid: None,
+            default_new_level_size: default_new_level_size(),
             levels: Vec::new(),
             included_layer_tags: Vec::new(),
             excluded_layer_tags: Vec::new(),
@@ -64,6 +72,11 @@ impl World {
             name: name.into(),
             ..Self::default()
         }
+    }
+
+    /// Returns the GridVania grid size, defaulting to `256x256` px if unset.
+    pub fn gridvania_grid_size(&self) -> UVec2 {
+        self.default_grid.unwrap_or(UVec2::splat(256))
     }
 
     /// Looks up a level by its ID.

@@ -66,6 +66,10 @@ pub struct LayerRenderCtx<'a> {
     pub selection: &'a crate::selection::Selection,
     /// Whether this layer is the currently selected active layer.
     pub is_active: bool,
+    /// Whether translucent IntGrid overlay is shown over auto-tiled cells.
+    pub show_intgrid_overlay: bool,
+    /// Whether tile collision shapes are rendered on the canvas.
+    pub show_collisions: bool,
     /// Visual opacity multiplier in `0.0..=1.0`.
     pub opacity: f32,
     /// Asset service for resolving tileset and entity icon textures.

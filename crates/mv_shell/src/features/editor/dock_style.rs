@@ -9,7 +9,7 @@ use mv_canvas::theme::{self, Tokens};
 pub fn style(t: &Tokens) -> Style {
     let mut s = Style {
         dock_area_padding: Some(egui::Margin::same(0)),
-        main_surface_border_stroke: egui::Stroke::new(1.0, t.line),
+        main_surface_border_stroke: egui::Stroke::NONE,
         main_surface_border_rounding: CornerRadius::ZERO,
         ..Default::default()
     };

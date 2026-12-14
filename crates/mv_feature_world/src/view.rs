@@ -44,6 +44,17 @@ pub struct LevelDrag {
     pub moved: bool,
 }
 
+/// In-progress resize gesture of a selected level rectangle in the world canvas.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LevelResizeDrag {
+    pub level_id: LevelId,
+    pub handle: crate::layout::LevelResizeHandle,
+    pub start_world: IVec2,
+    pub original_pos: IVec2,
+    pub original_size: glam::UVec2,
+    pub stroke_id: u64,
+}
+
 /// Transient view state for a world overview tab.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WorldViewState {
@@ -59,8 +70,16 @@ pub struct WorldViewState {
     pub grid_snap: bool,
     /// Active drag gesture, if any.
     pub drag: Option<LevelDrag>,
+    /// Active resize gesture, if any.
+    pub resize: Option<LevelResizeDrag>,
+    /// Timestamp (`ui.input(|i| i.time)`) until which accidental double-click open is suppressed after drag/resize.
+    pub suppress_open_until: f64,
     /// Whether the per-World layer tag filter drawer is open.
     pub show_layer_tags: bool,
+    /// Level ID targeted by an open right-click context menu.
+    pub context_menu_level: Option<LevelId>,
+    /// World-space position targeted by an open empty-canvas right-click context menu.
+    pub context_menu_empty_pos: Option<IVec2>,
 }
 
 impl Default for WorldViewState {
@@ -72,7 +91,11 @@ impl Default for WorldViewState {
             selected_level: None,
             grid_snap: true,
             drag: None,
+            resize: None,
+            suppress_open_until: 0.0,
             show_layer_tags: false,
+            context_menu_level: None,
+            context_menu_empty_pos: None,
         }
     }
 }
@@ -171,10 +194,63 @@ impl DocumentView for WorldDocumentView {
         }
 
         render_world_canvas(ui, &world, &mut self.state, grid, cx);
-        render_toolbar(ui, &world, &mut self.state, grid, canvas_rect, cx);
+    }
+
+    fn canvas_view(&self) -> Option<mv_ui_api::view::CanvasViewInfo> {
+        Some(mv_ui_api::view::CanvasViewInfo {
+            zoom: self.state.viewport.zoom,
+            grid_visible: true,
+            grid_snap: self.state.grid_snap,
+            intgrid_overlay: false,
+            collisions_visible: false,
+        })
+    }
+
+    fn handle_canvas_command(
+        &mut self,
+        command: mv_ui_api::view::CanvasViewCommand,
+        project: &Project,
+    ) -> bool {
+        use mv_ui_api::view::CanvasViewCommand;
+        let rect = self.state.viewport.screen_rect;
+        match command {
+            CanvasViewCommand::ZoomIn => self.state.viewport.zoom_at(1.25, rect.center()),
+            CanvasViewCommand::ZoomOut => self.state.viewport.zoom_at(1.0 / 1.25, rect.center()),
+            CanvasViewCommand::Fit => {
+                if let Some(world) = project.world(self.world_id) {
+                    self.state.fit_to_world(world, rect);
+                }
+            }
+            CanvasViewCommand::ToggleSnap => {
+                self.state.grid_snap = !self.state.grid_snap;
+            }
+            CanvasViewCommand::ToggleGrid
+            | CanvasViewCommand::ToggleIntGridOverlay
+            | CanvasViewCommand::ToggleCollisions => {}
+        }
+        true
     }
 }
 
+/// Renders World controls inline inside the top Editor Toolbar (Depth selector only; other settings live in Inspector).
+pub fn render_world_toolbar_controls(
+    ui: &mut Ui,
+    world: &World,
+    state: &mut WorldViewState,
+    _grid: IVec2,
+    _canvas_rect: Rect,
+    _cx: &mut EditorCtx,
+) {
+    depth_combo(ui, world, state);
+    if icon_button(ui, Icon::ChevronDown, "Previous depth").clicked() {
+        set_active_depth(world, state, state.active_depth.saturating_sub(1));
+    }
+    if icon_button(ui, Icon::ChevronUp, "Next depth").clicked() {
+        set_active_depth(world, state, state.active_depth.saturating_add(1));
+    }
+}
+
+#[allow(dead_code)]
 fn render_toolbar(
     ui: &mut Ui,
     world: &World,

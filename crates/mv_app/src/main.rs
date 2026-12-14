@@ -44,6 +44,10 @@ impl eframe::App for MapveilApp {
     fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
         visuals.panel_fill.to_normalized_gamma_f32()
     }
+
+    fn on_exit(&mut self) {
+        self.shell.save_editor_layout();
+    }
 }
 
 fn handle_edge_resize(ctx: &egui::Context) {

@@ -83,6 +83,8 @@ pub struct SessionState {
     pub active_entity_def: Option<mv_core::id::EntityDefId>,
     /// Active canvas picking mode initiated by the inspector, if any.
     pub pick_mode: Option<CanvasPickMode>,
+    /// Active World ID when the central canvas is currently in World Mode.
+    pub active_world_mode: Option<mv_core::id::WorldId>,
 }
 
 impl Default for SessionState {
@@ -97,6 +99,7 @@ impl Default for SessionState {
             active_intgrid_value: None,
             active_entity_def: None,
             pick_mode: None,
+            active_world_mode: None,
         }
     }
 }

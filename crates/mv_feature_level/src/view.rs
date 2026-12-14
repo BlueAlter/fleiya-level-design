@@ -105,6 +105,8 @@ impl DocumentView for LevelDocumentView {
             zoom: self.state.viewport.zoom,
             grid_visible: self.state.grid_visible,
             grid_snap: self.state.grid_snap,
+            intgrid_overlay: self.state.intgrid_overlay,
+            collisions_visible: self.state.collisions_visible,
         })
     }
 
@@ -124,6 +126,12 @@ impl DocumentView for LevelDocumentView {
             }
             CanvasViewCommand::ToggleSnap => {
                 self.state.grid_snap = !self.state.grid_snap;
+            }
+            CanvasViewCommand::ToggleIntGridOverlay => {
+                self.state.intgrid_overlay = !self.state.intgrid_overlay;
+            }
+            CanvasViewCommand::ToggleCollisions => {
+                self.state.collisions_visible = !self.state.collisions_visible;
             }
         }
         true

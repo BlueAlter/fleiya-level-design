@@ -553,6 +553,9 @@ pub struct Definitions {
     pub entities: Vec<EntityDef>,
     /// Layer definitions.
     pub layers: Vec<LayerDef>,
+    /// Level-level custom field definitions.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub level_fields: Vec<crate::fields::FieldDef>,
 }
 
 impl Definitions {
@@ -563,6 +566,7 @@ impl Definitions {
             enums: Vec::new(),
             entities: Vec::new(),
             layers: Vec::new(),
+            level_fields: Vec::new(),
         }
     }
 

@@ -8,8 +8,10 @@ use serde::{Deserialize, Serialize};
 /// Target document kind that can be opened or focused in the central editor tab bar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum DocKind {
-    /// Level canvas tab.
+    /// Level canvas tab (unified with World via zoom).
     Level(LevelId),
+    /// Isolated level canvas tab (locked to Level Mode).
+    IsolatedLevel(LevelId),
     /// World overview tab.
     World(WorldId),
     /// Entity definition editor tab.

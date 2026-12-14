@@ -182,6 +182,8 @@ pub struct ShellApp {
     pub preferences: mv_io::AppPreferences,
     /// Optional disk path where user preferences are persisted.
     pub preferences_path: Option<PathBuf>,
+    /// State for the `LEVEL CUSTOM FIELDS` modal editor.
+    pub level_fields_modal: crate::features::editor::level_fields_modal::LevelFieldsModalState,
     /// View state for the Settings workspace.
     pub settings_view_state: crate::features::settings::state::SettingsViewState,
     /// Last egui frame timestamp (seconds) when auto-save ran.
@@ -307,6 +309,7 @@ impl ShellApp {
             enum_saved_tile_rects: HashMap::new(),
             preferences: mv_io::AppPreferences::default(),
             preferences_path: None,
+            level_fields_modal: Default::default(),
             settings_view_state: Default::default(),
             last_auto_save_time: 0.0,
         }
@@ -618,6 +621,11 @@ impl ShellApp {
             self.preferences = mv_io::load_preferences_or_default(p);
         }
         self.preferences_path = path;
+        if let Some(loaded_layout) = Self::load_editor_layout(self.preferences_path.as_deref()) {
+            self.dock_layout = loaded_layout;
+        } else if let Some(mem_layout) = ShellDockLayout::load_from_memory(ctx) {
+            self.dock_layout = mem_layout;
+        }
         self.apply_preferences(ctx);
         self.active_mode = match self.preferences.general.default_workspace {
             mv_io::WorkspaceStartupMode::Editor => {
@@ -668,6 +676,25 @@ impl ShellApp {
                 self.status_message = format!("Failed to save preferences: {err}");
             }
         }
+    }
+
+    /// Saves `dock_layout` to disk alongside `preferences.json`.
+    pub fn save_editor_layout(&self) {
+        if let Some(path) = self
+            .preferences_path
+            .as_deref()
+            .and_then(|p| p.parent())
+            .map(|dir| dir.join("editor_layout.json"))
+        {
+            if let Err(err) = mv_io::save_editor_layout_file(&self.dock_layout, &path) {
+                tracing::warn!("Failed to save editor layout: {err}");
+            }
+        }
+    }
+
+    fn load_editor_layout(prefs_path: Option<&std::path::Path>) -> Option<ShellDockLayout> {
+        let path = prefs_path?.parent()?.join("editor_layout.json");
+        mv_io::load_editor_layout_file(&path)
     }
 
     /// Records `path` as the most recent project in preferences.
@@ -980,34 +1007,135 @@ impl ShellApp {
         match kind {
             DocKind::Level(level_id) => {
                 if self.open_documents.contains_key(&kind) {
+                    if let Some(doc) = self.open_documents.get_mut(&kind) {
+                        if let Some(unified) = doc
+                            .as_any_mut()
+                            .and_then(|a| a.downcast_mut::<crate::features::editor::unified_canvas::UnifiedLevelWorldView>())
+                        {
+                            if unified.in_world_mode {
+                                let mut cx = mv_ui_api::context::EditorCtx::new(
+                                    &self.project,
+                                    &self.undo_stack,
+                                    &self.session,
+                                    &mut self.events,
+                                    &mut self.pending_commands,
+                                    &*self.assets,
+                                );
+                                unified.enter_level(level_id, &mut cx);
+                            }
+                        }
+                    }
                     self.focus_document(kind);
                     return;
                 }
-                let mut view = mv_feature_level::LevelDocumentView::new(level_id);
-                view.add_handler(Box::new(mv_feature_tileset::TilesLayerHandler::new()));
-                view.add_handler(Box::new(mv_feature_tileset::IntGridLayerHandler::new()));
-                view.add_handler(Box::new(mv_feature_entities::EntitiesLayerHandler::new()));
-                view.add_inspector_section(Box::new(
-                    mv_feature_entities::EntityInspectorSection::new(),
-                ));
-                view.set_tool(Box::new(
-                    crate::features::editor::tool_router::LevelCanvasToolRouter::new(),
-                ));
+                let world_id = self
+                    .project
+                    .level_and_world(level_id)
+                    .map(|(w, _)| w.id)
+                    .unwrap_or_else(|| mv_core::id::WorldId::new(1));
+                // Reuse existing unified tab for the same world if already open
+                let existing_key = self
+                    .open_documents
+                    .iter()
+                    .find_map(|(k, v)| {
+                        v.as_any()
+                            .and_then(|a| a.downcast_ref::<crate::features::editor::unified_canvas::UnifiedLevelWorldView>())
+                            .filter(|u| u.world_id == world_id)
+                            .map(|_| *k)
+                    });
+                if let Some(ek) = existing_key {
+                    if let Some(doc) = self.open_documents.get_mut(&ek) {
+                        if let Some(unified) = doc
+                            .as_any_mut()
+                            .and_then(|a| a.downcast_mut::<crate::features::editor::unified_canvas::UnifiedLevelWorldView>())
+                        {
+                            // A paint command focuses its own level on every stroke. Re-entering
+                            // the level already on screen rebuilds nothing, but emits events and
+                            // used to reset the camera, so skip that no-op transition.
+                            if unified.in_world_mode || unified.active_level_id != level_id {
+                                let mut cx = mv_ui_api::context::EditorCtx::new(
+                                    &self.project,
+                                    &self.undo_stack,
+                                    &self.session,
+                                    &mut self.events,
+                                    &mut self.pending_commands,
+                                    &*self.assets,
+                                );
+                                unified.enter_level(level_id, &mut cx);
+                            }
+                        }
+                    }
+                    self.focus_document(ek);
+                    return;
+                }
+                let view =
+                    crate::features::editor::unified_canvas::UnifiedLevelWorldView::new_level(
+                        world_id, level_id,
+                    );
                 self.open_documents.insert(kind, Box::new(view));
                 self.dock_state.push_to_first_leaf(kind);
                 self.status_message = format!("Opened Level {:?}", level_id.0);
             }
-            DocKind::World(world_id) => {
+            DocKind::IsolatedLevel(level_id) => {
                 if self.open_documents.contains_key(&kind) {
                     self.focus_document(kind);
                     return;
                 }
-                let doc = self.registry.create_document(kind).unwrap_or_else(|| {
-                    Box::new(
-                        crate::features::world::doc_tab_viewer::PlaceholderDocumentView { kind },
-                    )
-                });
-                self.open_documents.insert(kind, doc);
+                let view =
+                    crate::features::editor::unified_canvas::build_level_document_view(level_id);
+                self.open_documents.insert(kind, Box::new(view));
+                self.dock_state.push_to_first_leaf(kind);
+                self.status_message = format!("Opened Isolated Level {:?}", level_id.0);
+            }
+            DocKind::World(world_id) => {
+                if self.open_documents.contains_key(&kind) {
+                    if let Some(doc) = self.open_documents.get_mut(&kind) {
+                        if let Some(unified) = doc
+                            .as_any_mut()
+                            .and_then(|a| a.downcast_mut::<crate::features::editor::unified_canvas::UnifiedLevelWorldView>())
+                        {
+                            if !unified.in_world_mode {
+                                unified.enter_world(&self.project);
+                            }
+                        }
+                    }
+                    self.focus_document(kind);
+                    return;
+                }
+                let existing_key = self
+                    .open_documents
+                    .iter()
+                    .find_map(|(k, v)| {
+                        v.as_any()
+                            .and_then(|a| a.downcast_ref::<crate::features::editor::unified_canvas::UnifiedLevelWorldView>())
+                            .filter(|u| u.world_id == world_id)
+                            .map(|_| *k)
+                    });
+                if let Some(ek) = existing_key {
+                    if let Some(doc) = self.open_documents.get_mut(&ek) {
+                        if let Some(unified) = doc
+                            .as_any_mut()
+                            .and_then(|a| a.downcast_mut::<crate::features::editor::unified_canvas::UnifiedLevelWorldView>())
+                        {
+                            if !unified.in_world_mode {
+                                unified.enter_world(&self.project);
+                            }
+                        }
+                    }
+                    self.focus_document(ek);
+                    return;
+                }
+                let fallback_level_id = self
+                    .project
+                    .world(world_id)
+                    .and_then(|w| w.levels.first().map(|l| l.id))
+                    .unwrap_or_else(|| mv_core::id::LevelId::new(1));
+                let view =
+                    crate::features::editor::unified_canvas::UnifiedLevelWorldView::new_world(
+                        world_id,
+                        fallback_level_id,
+                    );
+                self.open_documents.insert(kind, Box::new(view));
                 self.dock_state.push_to_first_leaf(kind);
                 self.status_message = format!("Opened World {:?}", world_id.0);
             }
@@ -1098,17 +1226,28 @@ impl ShellApp {
         }
     }
 
+    fn focus_command_target(&mut self, doc: Option<DocKind>) {
+        let Some(doc) = doc else {
+            return;
+        };
+        if matches!(
+            doc,
+            DocKind::World(wid) if self.session.active_world_mode == Some(wid)
+        ) {
+            return;
+        }
+        self.open_document(doc);
+        self.session.active_document = Some(doc);
+        if let DocKind::Level(lid) = doc {
+            self.session.active_level = Some(lid);
+        }
+    }
+
     /// Triggers an undo step.
     pub fn undo(&mut self) {
         if let Some((label, focus)) = self.undo_stack.undo(&mut self.project) {
             self.status_message = format!("Undo: {label}");
-            if let Some(doc) = focus {
-                self.open_document(doc);
-                self.session.active_document = Some(doc);
-                if let DocKind::Level(lid) = doc {
-                    self.session.active_level = Some(lid);
-                }
-            }
+            self.focus_command_target(focus);
         }
     }
 
@@ -1117,13 +1256,7 @@ impl ShellApp {
         match self.undo_stack.redo(&mut self.project) {
             Ok(Some((label, focus))) => {
                 self.status_message = format!("Redo: {label}");
-                if let Some(doc) = focus {
-                    self.open_document(doc);
-                    self.session.active_document = Some(doc);
-                    if let DocKind::Level(lid) = doc {
-                        self.session.active_level = Some(lid);
-                    }
-                }
+                self.focus_command_target(focus);
             }
             Ok(None) => {}
             Err(e) => {
@@ -1221,8 +1354,10 @@ impl ShellApp {
             crate::features::editor::app_mode::AppMode::Editor => {
                 let mut dock_geometry =
                     crate::features::editor::dock_panels::DockGeometry::default();
-                const DOCK_UNIFORM_WIDTH: f32 = 260.0;
                 const DOCK_MIN_WIDTH: f32 = 240.0;
+                // Panels are user-resizable but never auto-wide: content is clipped to the
+                // width the user chose, so the layout cannot shift as rows change.
+                const DOCK_MAX_WIDTH: f32 = 560.0;
 
                 // 3. Left dock panel
                 if !self.dock_layout.left.panels.is_empty() {
@@ -1233,8 +1368,14 @@ impl ShellApp {
                     } else {
                         Panel::left("left_dock")
                             .resizable(true)
-                            .default_size(DOCK_UNIFORM_WIDTH)
+                            .default_size(
+                                self.dock_layout
+                                    .left
+                                    .width
+                                    .clamp(DOCK_MIN_WIDTH, DOCK_MAX_WIDTH),
+                            )
                             .min_size(DOCK_MIN_WIDTH)
+                            .max_size(DOCK_MAX_WIDTH)
                     };
                     left_panel
                         .frame(
@@ -1245,6 +1386,21 @@ impl ShellApp {
                         .show(ui, |ui| {
                             if !self.dock_layout.left.iconic {
                                 ui.set_min_width(DOCK_MIN_WIDTH);
+                                self.dock_layout.left.width =
+                                    ui.max_rect().width().clamp(DOCK_MIN_WIDTH, DOCK_MAX_WIDTH);
+                                crate::shared::ui::split_panel::lock_panel_content_width(
+                                    ui,
+                                    |ui| {
+                                        dock_geometry.left = Some(
+                                            crate::features::editor::dock_panels::render_dock_slot(
+                                                self,
+                                                ui,
+                                                DockSlotLocation::Left,
+                                            ),
+                                        );
+                                    },
+                                );
+                                return;
                             }
                             dock_geometry.left =
                                 Some(crate::features::editor::dock_panels::render_dock_slot(
@@ -1263,8 +1419,14 @@ impl ShellApp {
                     } else {
                         Panel::right("right_dock")
                             .resizable(true)
-                            .default_size(DOCK_UNIFORM_WIDTH)
+                            .default_size(
+                                self.dock_layout
+                                    .right
+                                    .width
+                                    .clamp(DOCK_MIN_WIDTH, DOCK_MAX_WIDTH),
+                            )
                             .min_size(DOCK_MIN_WIDTH)
+                            .max_size(DOCK_MAX_WIDTH)
                     };
                     right_panel
                         .frame(
@@ -1275,6 +1437,21 @@ impl ShellApp {
                         .show(ui, |ui| {
                             if !self.dock_layout.right.iconic {
                                 ui.set_min_width(DOCK_MIN_WIDTH);
+                                self.dock_layout.right.width =
+                                    ui.max_rect().width().clamp(DOCK_MIN_WIDTH, DOCK_MAX_WIDTH);
+                                crate::shared::ui::split_panel::lock_panel_content_width(
+                                    ui,
+                                    |ui| {
+                                        dock_geometry.right = Some(
+                                            crate::features::editor::dock_panels::render_dock_slot(
+                                                self,
+                                                ui,
+                                                DockSlotLocation::Right,
+                                            ),
+                                        );
+                                    },
+                                );
+                                return;
                             }
                             dock_geometry.right =
                                 Some(crate::features::editor::dock_panels::render_dock_slot(
@@ -1295,6 +1472,7 @@ impl ShellApp {
                             .inner_margin(egui::Margin::ZERO),
                     )
                     .show(ui, |ui| {
+                        ui.spacing_mut().item_spacing.y = 0.0;
                         crate::features::editor::toolbar::render_editor_toolbar(self, ui);
                         self.render_central_documents(ui);
                     });
@@ -1328,6 +1506,10 @@ impl ShellApp {
                 // 7b. Floating definition windows
                 crate::features::layers::window::render_layer_window(self, ui.ctx());
                 crate::features::entities::window::render_entities_window(self, ui.ctx());
+                crate::features::editor::level_fields_modal::render_level_fields_modal(
+                    self,
+                    ui.ctx(),
+                );
             }
             crate::features::editor::app_mode::AppMode::Layers => {
                 crate::features::layers::view::render_layer_view(self, ui);
@@ -1358,6 +1540,63 @@ impl ShellApp {
                     self.events.push(EditorEvent::SaveProject);
                 }
             }
+        }
+
+        // Sync `active_world_mode` from the active central document
+        let prev_world_mode = self.session.active_world_mode;
+        let active_doc = self.resolve_active_document();
+        let unified = active_doc
+            .and_then(|kind| self.open_documents.get(&kind))
+            .and_then(|doc| doc.as_any())
+            .and_then(|any| {
+                any.downcast_ref::<crate::features::editor::unified_canvas::UnifiedLevelWorldView>()
+            });
+        let next_world_mode = match unified {
+            Some(view) if view.in_world_mode => Some(view.world_id),
+            Some(_) => None,
+            None => active_doc.and_then(|kind| match kind {
+                DocKind::World(wid) => Some(wid),
+                _ => None,
+            }),
+        };
+        self.session.active_world_mode = next_world_mode;
+
+        // The tab key never changes once open, so derive the visible level (and a valid
+        // layer) from the unified view itself; otherwise the Inspector describes the
+        // level the tab was created for instead of the one on screen.
+        if let Some(view) = unified {
+            if view.in_world_mode {
+                // World Mode has no active level of its own: the Inspector and Layers
+                // follow whatever the world canvas has selected, including nothing.
+                self.session.active_level = view.world_view.state().selected_level;
+            } else {
+                self.session.active_level = Some(view.level_view.level_id());
+            }
+        }
+        // A layer kept from another world may not match this world's tag filter; keep any
+        // matching project layer definition active even when the current level has not yet
+        // created a per-level `LayerInstance` (layers instantiate lazily on first edit).
+        if next_world_mode.is_none() {
+            let layer_valid = self
+                .session
+                .active_level
+                .and_then(|id| self.project.level_and_world(id))
+                .zip(self.session.active_layer)
+                .is_some_and(|((world, _level), layer_id)| {
+                    self.project
+                        .defs
+                        .layer(layer_id)
+                        .is_some_and(|def| world.layer_matches(def))
+                });
+            if !layer_valid {
+                self.session.active_layer = None;
+            }
+        }
+
+        if prev_world_mode.is_none() && next_world_mode.is_some() {
+            self.dock_layout
+                .right
+                .set_active(mv_ui_api::view::PanelId::new("inspector"));
         }
 
         // 8. Process deferred commands and events
@@ -1435,6 +1674,7 @@ impl ShellApp {
                 matches!(
                     t,
                     DocKind::Level(_)
+                        | DocKind::IsolatedLevel(_)
                         | DocKind::World(_)
                         | DocKind::ProjectSettings
                         | DocKind::TilesetDef(_)
@@ -1462,13 +1702,7 @@ impl ShellApp {
                 tracing::debug!("Applied command: {label}");
                 self.is_dirty = true;
                 self.status_message = label;
-                if let Some(doc) = focus {
-                    self.open_document(doc);
-                    self.session.active_document = Some(doc);
-                    if let DocKind::Level(lid) = doc {
-                        self.session.active_level = Some(lid);
-                    }
-                }
+                self.focus_command_target(focus);
             }
         }
 
@@ -1616,6 +1850,9 @@ impl ShellApp {
                             ));
                         }
                     }
+                }
+                EditorEvent::OpenLevelCustomFieldsModal => {
+                    self.level_fields_modal.open = true;
                 }
                 EditorEvent::SaveProject => {
                     if let Some(ref path) = self.project_path {

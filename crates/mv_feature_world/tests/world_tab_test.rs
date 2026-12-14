@@ -226,6 +226,11 @@ fn dragging_a_level_emits_one_snapped_move_command() {
     assert_eq!(harness.pending.len(), 1, "one undo entry per drag");
     let command = harness.pending.remove(0);
     assert_eq!(command.label(), "Move Level");
+    assert_eq!(
+        command.focus(),
+        Some(DocKind::World(world_id)),
+        "dragging in world view must keep focus on world, never open DocKind::Level"
+    );
 
     let mut stack = UndoStack::new();
     stack
@@ -334,4 +339,40 @@ fn ui_renders_overlapping_depths_and_empty_worlds() {
     let mut harness = Harness::new(empty, empty_world);
     harness.frame(Vec::new());
     assert!(harness.view.state().initialized, "empty world still fits");
+}
+
+#[test]
+fn resizing_a_level_never_focuses_or_opens_level_document() {
+    let (project, world_id) =
+        project_with_levels(vec![level(1, IVec2::ZERO, UVec2::new(128, 128), 0)]);
+    let mut harness = Harness::new(project, world_id);
+    let center = harness.center_of(LevelId::new(1));
+    harness.click(center);
+    harness.events.clear();
+    harness.settle();
+
+    let lvl = harness.project.level(LevelId::new(1)).expect("level");
+    let br =
+        mv_feature_world::level_screen_rect(lvl, &harness.view.state().viewport).right_bottom();
+    harness.drag(br, br + vec2(32.0, 32.0));
+
+    assert!(
+        !harness.pending.is_empty(),
+        "dragging bottom-right handle must emit ResizeLevelCommand"
+    );
+    for cmd in &harness.pending {
+        assert_ne!(
+            cmd.focus(),
+            Some(DocKind::Level(LevelId::new(1))),
+            "resize command must never focus DocKind::Level"
+        );
+    }
+    assert!(
+        !harness
+            .events
+            .iter()
+            .any(|e| matches!(e, EditorEvent::OpenDocument(_))),
+        "resizing must not emit OpenDocument: {:?}",
+        harness.events
+    );
 }

@@ -67,6 +67,18 @@ impl PanelView for LayersPanel {
 
     fn ui(&mut self, ui: &mut Ui, cx: &mut EditorCtx) {
         let t = Tokens::get(ui.ctx());
+        if cx.active_world_mode().is_some() {
+            ui.vertical_centered(|ui| {
+                ui.add_space(24.0);
+                ui.label(RichText::new("World mode active").size(11.5).color(t.muted));
+                ui.label(
+                    RichText::new("Edit World & Level properties in Inspector.")
+                        .size(10.5)
+                        .color(t.faint),
+                );
+            });
+            return;
+        }
         let project = cx.project();
         // The active document is the reliable level source right after project load;
         // `active_level` is normally set when a level tab is opened.

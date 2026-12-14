@@ -107,6 +107,11 @@ impl<'a> EditorCtx<'a> {
         self.session.pick_mode.as_ref()
     }
 
+    /// Returns the active World ID if the central document is currently in World Mode.
+    pub fn active_world_mode(&self) -> Option<mv_core::id::WorldId> {
+        self.session.active_world_mode
+    }
+
     /// Returns true if an undo operation is currently possible.
     pub fn can_undo(&self) -> bool {
         self.undo_stack.can_undo()

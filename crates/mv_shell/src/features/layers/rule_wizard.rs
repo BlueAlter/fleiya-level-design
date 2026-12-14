@@ -815,9 +815,31 @@ fn render_assistant_tileset_atlas(
                 metrics.rows,
             );
             let mapped_tiles: HashSet<u32> = state.assistant.slot_tiles.values().copied().collect();
+            let enum_def = ts
+                .marking
+                .source_enum
+                .and_then(|eid| app.project.defs.enum_def(eid));
 
             let mut overlay = |painter: &egui::Painter, (col, row): (u32, u32), cell_rect: Rect| {
                 let tid = grid.tile_id(col, row);
+                if let Some(tag_id) = ts.marking.tags_at(tid).first() {
+                    if let Some(col_arr) = enum_def.and_then(|ed| ed.value(tag_id)).map(|v| v.color)
+                    {
+                        let mc = Color32::from_rgba_unmultiplied(
+                            col_arr[0], col_arr[1], col_arr[2], 210,
+                        );
+                        painter.rect_stroke(
+                            cell_rect.shrink(1.0),
+                            CornerRadius::ZERO,
+                            Stroke::new(1.5, mc),
+                            StrokeKind::Inside,
+                        );
+                    }
+                }
+                if ts.animations.contains_key(&tid) {
+                    let badge = Rect::from_min_size(cell_rect.min + vec2(1.0, 1.0), vec2(7.0, 7.0));
+                    painter.rect_filled(badge, CornerRadius::ZERO, Color32::from_rgb(80, 210, 120));
+                }
                 if mapped_tiles.contains(&tid) {
                     painter.rect_stroke(
                         cell_rect,

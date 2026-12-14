@@ -85,6 +85,19 @@ impl PanelView for CombinedTilesetPanel {
     }
 
     fn ui(&mut self, ui: &mut Ui, cx: &mut EditorCtx) {
+        if cx.active_world_mode().is_some() {
+            let t = Tokens::get(ui.ctx());
+            ui.vertical_centered(|ui| {
+                ui.add_space(24.0);
+                ui.label(RichText::new("World mode active").size(11.5).color(t.muted));
+                ui.label(
+                    RichText::new("Edit World & Level properties in Inspector.")
+                        .size(10.5)
+                        .color(t.faint),
+                );
+            });
+            return;
+        }
         let active_layer_id = cx.active_layer();
         let active_layer_def = cx
             .active_level()
@@ -274,9 +287,51 @@ impl CombinedTilesetPanel {
             ui.label(RichText::new("No tileset assigned to this auto-layer").color(t.warn));
         }
 
+        // Rule groups summary
         ui.add_space(4.0);
-        // Also render the tile atlas for reference and manual overrides.
-        self.render_atlas_mode(ui, cx, Some(layer_def), layer_def.primary_tileset_id());
+        ui.horizontal(|ui| {
+            let active_groups = layer_def
+                .auto_rule_groups
+                .iter()
+                .filter(|g| g.active)
+                .count();
+            let total_rules: usize = layer_def
+                .auto_rule_groups
+                .iter()
+                .filter(|g| g.active)
+                .map(|g| g.rules.iter().filter(|r| r.active).count())
+                .sum();
+            ui.label(
+                RichText::new(format!(
+                    "Rules: {active_groups}/{} groups, {total_rules} active",
+                    layer_def.auto_rule_groups.len()
+                ))
+                .small()
+                .color(t.muted),
+            );
+        });
+
+        ui.add_space(4.0);
+        ui.separator();
+        ui.add_space(4.0);
+
+        if let Some(source_id) = layer_def.auto_source_layer_def_id {
+            if let Some(source_def) = cx.project().defs.layer(source_id).cloned() {
+                ui.label(
+                    RichText::new(format!("Source IntGrid: {}", source_def.name))
+                        .small()
+                        .color(t.accent),
+                );
+                ui.add_space(4.0);
+                self.render_intgrid_mode(ui, cx, &source_def);
+                return;
+            }
+        }
+
+        ui.label(
+            RichText::new("No source IntGrid layer linked. Link one in the Layers workspace.")
+                .color(t.muted),
+        );
     }
 
     /// Renders the layer-aware tile atlas with the shared pan/zoom/multi-select canvas.
@@ -473,13 +528,12 @@ fn render_intgrid_cards(ui: &mut Ui, cx: &mut EditorCtx, values: &[&IntGridValue
                 value.color[2],
                 value.color[3],
             );
-            let tool_name = format!("IntGrid:{}", value.value);
-            let is_active = cx.active_tool_name() == tool_name;
+            let is_active = cx.active_intgrid_value() == Some(value.value);
             let icon = value
                 .tile
                 .and_then(|rect| tileset_icon_texture(ui, cx, rect));
             let label = format!(
-                "#{} {}\nClick to paint this IntGrid value",
+                "#{} {}\nClick to select this IntGrid value",
                 value.value, value.name
             );
 
@@ -488,7 +542,6 @@ fn render_intgrid_cards(ui: &mut Ui, cx: &mut EditorCtx, values: &[&IntGridValue
 
             if response.clicked() {
                 cx.emit(EditorEvent::SetActiveIntGridValue(Some(value.value)));
-                cx.emit(EditorEvent::SetActiveTool(tool_name));
             }
         }
     });

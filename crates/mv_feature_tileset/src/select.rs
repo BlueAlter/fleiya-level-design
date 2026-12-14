@@ -45,7 +45,10 @@ impl CanvasTool for SelectTool {
             .find(|l| l.id == active_layer_id)
             .map(|l| l.kind)
             .unwrap_or(self.kind);
-        if !matches!(layer_kind, LayerKind::Tiles | LayerKind::IntGrid) {
+        if !matches!(
+            layer_kind,
+            LayerKind::Tiles | LayerKind::IntGrid | LayerKind::Auto
+        ) {
             return;
         }
 

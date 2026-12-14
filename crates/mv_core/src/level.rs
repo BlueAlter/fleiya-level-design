@@ -23,6 +23,15 @@ pub struct Level {
     pub layers: Vec<LayerInstance>,
     /// Level-specific custom field values.
     pub fields: FieldValues,
+    /// Whether the level identifier is auto-generated from world layout/template.
+    #[serde(default)]
+    pub use_auto_identifier: bool,
+    /// Optional per-level background color (`None` = project/canvas default).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bg_color: Option<[u8; 4]>,
+    /// Optional relative path to a per-level background image.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bg_rel_path: Option<String>,
 }
 
 impl Level {
@@ -36,7 +45,39 @@ impl Level {
             size_px,
             layers: Vec::new(),
             fields: FieldValues::new(),
+            use_auto_identifier: false,
+            bg_color: None,
+            bg_rel_path: None,
         }
+    }
+
+    /// Resolves the effective background color, checking any `level_fields` with `use_for_smart_color`.
+    pub fn effective_bg_color(
+        &self,
+        level_fields: &[crate::fields::FieldDef],
+        enums: &[crate::defs::EnumDef],
+    ) -> Option<[u8; 4]> {
+        for fdef in level_fields {
+            if !fdef.use_for_smart_color {
+                continue;
+            }
+            if let Some(val) = self.fields.get(&fdef.name) {
+                match val {
+                    crate::fields::FieldValue::Color(c) => return Some(*c),
+                    crate::fields::FieldValue::Enum(ev_id) => {
+                        if let crate::fields::FieldType::Enum(eid) = fdef.field_type {
+                            if let Some(edef) = enums.iter().find(|e| e.id == eid) {
+                                if let Some(ev) = edef.value(ev_id) {
+                                    return Some(ev.color);
+                                }
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        self.bg_color
     }
 
     /// Looks up a layer instance by its definition ID.

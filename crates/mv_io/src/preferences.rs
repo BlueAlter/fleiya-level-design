@@ -492,3 +492,19 @@ mod tests {
         }
     }
 }
+
+/// Saves an arbitrary serializable editor layout struct as pretty JSON.
+pub fn save_editor_layout_file<T: Serialize>(value: &T, path: &Path) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let json = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
+    std::fs::write(path, json).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// Loads an arbitrary deserializable editor layout struct from JSON.
+pub fn load_editor_layout_file<T: for<'de> Deserialize<'de>>(path: &Path) -> Option<T> {
+    let text = std::fs::read_to_string(path).ok()?;
+    serde_json::from_str(&text).ok()
+}

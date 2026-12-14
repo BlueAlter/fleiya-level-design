@@ -11,10 +11,97 @@ use mv_core::world::{World, WorldLayout};
 /// Gap inserted between consecutive levels in linear layouts (LDtk parity).
 pub const LINEAR_SPACING: i32 = 48;
 
-/// Resolves the effective world grid, falling back to the project grid.
+/// Resolves the effective world grid, falling back to `256x256` for `GridVania`
+/// or `fallback` for `Free`/linear layouts.
 pub fn world_grid(world: &World, fallback: UVec2) -> IVec2 {
-    let grid = world.default_grid.unwrap_or(fallback);
+    let grid = match world.layout {
+        WorldLayout::GridVania => world.gridvania_grid_size(),
+        _ => world.default_grid.unwrap_or(fallback),
+    };
     IVec2::new(grid.x.max(1) as i32, grid.y.max(1) as i32)
+}
+
+/// 8 resize handles around a selected level rectangle on the World canvas.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LevelResizeHandle {
+    TopLeft,
+    Top,
+    TopRight,
+    Right,
+    BottomRight,
+    Bottom,
+    BottomLeft,
+    Left,
+}
+
+/// Computes `(new_pos, new_size)` when dragging a level resize handle by `delta` world px.
+pub fn compute_resized_level_bounds(
+    start_pos: IVec2,
+    start_size: UVec2,
+    handle: LevelResizeHandle,
+    delta: IVec2,
+    layout: WorldLayout,
+    grid: IVec2,
+    grid_snap: bool,
+) -> (IVec2, UVec2) {
+    let min_w = grid.x.max(16);
+    let min_h = grid.y.max(16);
+    let snap_x = matches!(layout, WorldLayout::GridVania) || grid_snap;
+    let snap_y = matches!(layout, WorldLayout::GridVania) || grid_snap;
+
+    let mut left = start_pos.x;
+    let mut top = start_pos.y;
+    let mut right = start_pos.x + start_size.x as i32;
+    let mut bottom = start_pos.y + start_size.y as i32;
+
+    if matches!(
+        handle,
+        LevelResizeHandle::TopLeft | LevelResizeHandle::Left | LevelResizeHandle::BottomLeft
+    ) {
+        left += delta.x;
+        if snap_x {
+            left = snap_scalar(left, grid.x);
+        }
+        left = left.min(right - min_w);
+    }
+    if matches!(
+        handle,
+        LevelResizeHandle::TopRight | LevelResizeHandle::Right | LevelResizeHandle::BottomRight
+    ) {
+        right += delta.x;
+        if snap_x {
+            right = snap_scalar(right, grid.x);
+        }
+        right = right.max(left + min_w);
+    }
+    if matches!(
+        handle,
+        LevelResizeHandle::TopLeft | LevelResizeHandle::Top | LevelResizeHandle::TopRight
+    ) {
+        top += delta.y;
+        if snap_y {
+            top = snap_scalar(top, grid.y);
+        }
+        top = top.min(bottom - min_h);
+    }
+    if matches!(
+        handle,
+        LevelResizeHandle::BottomLeft | LevelResizeHandle::Bottom | LevelResizeHandle::BottomRight
+    ) {
+        bottom += delta.y;
+        if snap_y {
+            bottom = snap_scalar(bottom, grid.y);
+        }
+        bottom = bottom.max(top + min_h);
+    }
+
+    (
+        IVec2::new(left, top),
+        UVec2::new(
+            (right - left).max(min_w) as u32,
+            (bottom - top).max(min_h) as u32,
+        ),
+    )
 }
 
 /// Snaps a scalar to the nearest multiple of `step` (at least 1).

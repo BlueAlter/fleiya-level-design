@@ -147,6 +147,10 @@ pub struct TilePicker {
     floating_combo_rect: Option<Rect>,
     /// Project root directory for resolving relative tileset paths.
     pub project_root: Option<PathBuf>,
+    /// Optional per-tile marking color overlay `(tile_id -> Color32)`.
+    pub marking_colors: HashMap<u32, egui::Color32>,
+    /// Optional set of animation anchor tile IDs to badge in the picker.
+    pub anim_tiles: std::collections::HashSet<u32>,
 }
 
 impl Default for TilePicker {
@@ -172,6 +176,8 @@ impl Default for TilePicker {
             project_tilesets: Vec::new(),
             floating_combo_rect: None,
             project_root: None,
+            marking_colors: HashMap::new(),
+            anim_tiles: std::collections::HashSet::new(),
         }
     }
 }
@@ -536,6 +542,38 @@ impl TilePicker {
         };
 
         let bg_handle = self.page_background(ui.ctx());
+        let has_overlays = !self.marking_colors.is_empty() || !self.anim_tiles.is_empty();
+        let marking_colors = &self.marking_colors;
+        let anim_tiles = &self.anim_tiles;
+        let mut overlay =
+            |painter: &egui::Painter, (col, row): (u32, u32), cell_rect: egui::Rect| {
+                let tid = grid.tile_id(col, row);
+                if let Some(&mc) = marking_colors.get(&tid) {
+                    painter.rect_stroke(
+                        cell_rect.shrink(1.0),
+                        egui::CornerRadius::ZERO,
+                        egui::Stroke::new(1.5, mc),
+                        egui::StrokeKind::Inside,
+                    );
+                }
+                if anim_tiles.contains(&tid) {
+                    let badge = egui::Rect::from_min_size(
+                        cell_rect.min + egui::vec2(1.0, 1.0),
+                        egui::vec2(7.0, 7.0),
+                    );
+                    painter.rect_filled(
+                        badge,
+                        egui::CornerRadius::ZERO,
+                        egui::Color32::from_rgb(80, 210, 120),
+                    );
+                }
+            };
+        let overlay_opt: Option<&mut crate::shared::ui::atlas_canvas::TileOverlayCallback<'_>> =
+            if has_overlays {
+                Some(&mut overlay)
+            } else {
+                None
+            };
         let (_, events) = render_atlas_canvas(
             ui,
             t,
@@ -544,7 +582,7 @@ impl TilePicker {
             bg_handle.as_ref(),
             &grid,
             vec2(img_w as f32, img_h as f32),
-            None,
+            overlay_opt,
             None,
         );
 

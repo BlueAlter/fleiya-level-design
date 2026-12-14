@@ -520,15 +520,47 @@ impl CanvasTool for EntityCanvasTool {
             }
         }
 
-        let tool_name = cx.active_tool_name().to_string();
-        let place_mode = tool_name == "Paint" || tool_name.starts_with("Place");
-        let erase_mode = tool_name == "Erase";
+        // Alt+Click: Eyedropper / pick entity definition under pointer
+        if cv.modifiers.alt && !cv.modifiers.command && !cv.modifiers.shift {
+            cv.response.ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
+            if cv.response.clicked_by(PointerButton::Primary) {
+                if let Some(level) = cx.project().level(cv.active_level_id) {
+                    if let Some(local) = local_pos(cv, level) {
+                        if let Some(id) =
+                            pick_entity_at_with_defs(cx.project(), level, local, cv.viewport.zoom)
+                        {
+                            if let Some(entity) = level.entity(id) {
+                                let def_id = entity.def_id;
+                                let name = cx
+                                    .project()
+                                    .defs
+                                    .entity(def_id)
+                                    .map(|d| d.name.clone())
+                                    .unwrap_or_default();
+                                cx.emit(EditorEvent::SetActiveTool(format!("Place #{}", def_id.0)));
+                                cx.status(format!("Picked entity '{name}'"));
+                            }
+                        }
+                    }
+                }
+            }
+            return;
+        }
 
-        // Hover cursor feedback for resize handles / selected entity
-        if self.drag.is_none() && !erase_mode {
+        // Right click / right drag: erase entity under pointer
+        if cv.response.clicked_by(PointerButton::Secondary)
+            || cv.response.dragged_by(PointerButton::Secondary)
+        {
+            self.erase_at(cv, cx);
+            return;
+        }
+
+        // Hover cursor feedback for resize handles / entity body
+        if self.drag.is_none() {
             if let Some(level) = cx.project().level(cv.active_level_id) {
                 if let Some(local) = local_pos(cv, level) {
                     let cur_selected = selected_in_level(cx.selection(), level);
+                    let mut set_cursor = false;
                     if cur_selected.len() == 1 {
                         if let Some(entity) = level.entity(cur_selected[0]) {
                             if let Some(def) = cx.project().defs.entity(entity.def_id) {
@@ -541,25 +573,23 @@ impl CanvasTool for EntityCanvasTool {
                                     def.resizable_y,
                                 ) {
                                     cv.response.ctx.set_cursor_icon(resize_cursor_icon(handle));
-                                } else if !place_mode
-                                    && pick_entity_at_with_defs(
-                                        cx.project(),
-                                        level,
-                                        local,
-                                        cv.viewport.zoom,
-                                    ) == Some(entity.id)
-                                {
-                                    cv.response.ctx.set_cursor_icon(egui::CursorIcon::Grab);
+                                    set_cursor = true;
                                 }
                             }
                         }
+                    }
+                    if !set_cursor
+                        && pick_entity_at_with_defs(cx.project(), level, local, cv.viewport.zoom)
+                            .is_some()
+                    {
+                        cv.response.ctx.set_cursor_icon(egui::CursorIcon::Grab);
                     }
                 }
             }
         }
 
-        if cv.response.drag_started_by(PointerButton::Primary) && !erase_mode {
-            self.begin_drag(cv, cx, !place_mode);
+        if cv.response.drag_started_by(PointerButton::Primary) {
+            self.begin_drag(cv, cx, true);
         }
 
         if cv.response.dragged_by(PointerButton::Primary) && self.drag.is_some() {
@@ -578,13 +608,20 @@ impl CanvasTool for EntityCanvasTool {
                 self.just_finished_drag = false;
                 return;
             }
-            if place_mode {
-                self.place_at(cv, cx);
-            } else if erase_mode {
-                self.erase_at(cv, cx);
+            let hit_entity = cx
+                .project()
+                .level(cv.active_level_id)
+                .and_then(|level| {
+                    local_pos(cv, level).and_then(|local| {
+                        pick_entity_at_with_defs(cx.project(), level, local, cv.viewport.zoom)
+                    })
+                })
+                .is_some();
+
+            if hit_entity || cv.modifiers.shift {
+                self.select_at(cv, cx, cv.modifiers.shift);
             } else {
-                let additive = cv.modifiers.shift;
-                self.select_at(cv, cx, additive);
+                self.place_at(cv, cx);
             }
         } else {
             self.just_finished_drag = false;
@@ -691,18 +728,21 @@ impl CanvasTool for EntityCanvasTool {
             return;
         }
 
-        if self.drag.is_some() {
+        if self.drag.is_some()
+            || cv.modifiers.alt
+            || cv.modifiers.shift
+            || cv.response.ctx.input(|i| i.pointer.secondary_down())
+        {
             return;
         }
 
         let tool_name = cx.active_tool_name();
-        let place_mode = tool_name == "Paint" || tool_name.starts_with("Place");
-        if !place_mode {
-            return;
-        }
         let Some(local) = local_pos(cv, level) else {
             return;
         };
+        if pick_entity_at_with_defs(cx.project(), level, local, cv.viewport.zoom).is_some() {
+            return;
+        }
         let Some(layer_def_id) = active_entities_layer(cx, cv, level) else {
             return;
         };
