@@ -1321,7 +1321,7 @@ pub fn install_fonts(ctx: &egui::Context) {
     const INTER: &[u8] = include_bytes!("../../../assets/fonts/Inter-Variable.ttf");
     const ARCHIVO: &[u8] = include_bytes!("../../../assets/fonts/Archivo-Variable.ttf");
     const GEIST_MONO: &[u8] = include_bytes!("../../../assets/fonts/GeistMono-Variable.ttf");
-    const LE_MURMURE: &[u8] = include_bytes!("../../../assets/fonts/le-murmure.ttf");
+    const MARCELLUS_SC: &[u8] = include_bytes!("../../../assets/fonts/MarcellusSC-Regular.ttf");
 
     let mut fonts = FontDefinitions::default();
     // Keep egui's own fonts behind ours for symbols and emoji ours don't have.
@@ -1374,7 +1374,7 @@ pub fn install_fonts(ctx: &egui::Context) {
             &[(*b"wght", 700.0)],
             mono_bold(),
         ),
-        ("LeMurmure", LE_MURMURE, &[], brand()),
+        ("MarcellusSC", MARCELLUS_SC, &[], brand()),
     ];
 
     for (name, bytes, coords, family) in faces {

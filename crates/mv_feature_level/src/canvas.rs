@@ -273,7 +273,21 @@ pub fn render_level_canvas(
         || level_min_world.y > vis_max.y;
 
     if !level_offscreen {
-        for layer in &level.layers {
+        // Render layers in `defs.layers` bottom-to-top order (`rev()`) so the topmost
+        // layer in the Layers panel always renders on top of lower layers (including
+        // `Auto` layers interleaved with `IntGrid` / `Tiles` / `Entities` layers).
+        for def in cx.project().defs.layers.iter().rev() {
+            let virtual_auto;
+            let layer: &mv_core::layer::LayerInstance = if let Some(inst) = level.layer(def.id) {
+                inst
+            } else if def.kind == mv_core::layer::LayerKind::Auto {
+                virtual_auto =
+                    mv_core::layer::LayerInstance::new(def.id, mv_core::layer::LayerData::Auto);
+                &virtual_auto
+            } else {
+                continue;
+            };
+
             if !layer.visible {
                 continue;
             }

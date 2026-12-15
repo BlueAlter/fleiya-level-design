@@ -372,7 +372,7 @@ pub(super) fn render_multi_tileset_modal(
 
     let screen_rect = ui.ctx().content_rect();
     egui::Area::new(egui::Id::new("layer_multi_tileset_backdrop"))
-        .order(egui::Order::Foreground)
+        .order(egui::Order::Middle)
         .fade_in(false)
         .fixed_pos(screen_rect.min)
         .show(ui.ctx(), |ui| {

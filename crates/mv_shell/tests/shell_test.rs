@@ -502,6 +502,79 @@ fn test_bottom_dock_expand_restores_height_and_clamps_stale_state() {
     );
 }
 
+struct WidePanelView {
+    id: PanelId,
+}
+
+impl PanelView for WidePanelView {
+    fn id(&self) -> PanelId {
+        self.id.clone()
+    }
+
+    fn title(&self) -> &str {
+        "Wide Panel"
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut EditorCtx) {
+        ui.label("W".repeat(400));
+    }
+}
+
+/// Dock panels keep the width the user picked even when a panel body asks for
+/// more room; otherwise changing Inspector rows would resize the whole editor.
+#[test]
+fn test_dock_panels_never_widen_to_fit_their_content() {
+    use mv_shell::features::editor::dock_layout::DEFAULT_SIDE_DOCK_WIDTH;
+
+    let screen_size = egui::vec2(1280.0, 720.0);
+    let mut app = ShellApp::new(Project::new("FixedDockWidthTest"));
+    app.active_mode = AppMode::Editor;
+    app.registry_mut().register_panel(Box::new(WidePanelView {
+        id: PanelId::new("wide_left"),
+    }));
+    app.registry_mut().register_panel(Box::new(WidePanelView {
+        id: PanelId::new("wide_right"),
+    }));
+    app.dock_layout.left.panels = vec![PanelId::new("wide_left")];
+    app.dock_layout.left.active = Some(PanelId::new("wide_left"));
+    app.dock_layout.right.panels = vec![PanelId::new("wide_right")];
+    app.dock_layout.right.active = Some(PanelId::new("wide_right"));
+
+    let ctx = Context::default();
+    let raw_input = egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, screen_size)),
+        ..Default::default()
+    };
+
+    let mut previous: Option<(f32, f32)> = None;
+    for frame in 0..3 {
+        let mut output = ctx.run_ui(raw_input.clone(), |ui| {
+            app.ui(ui);
+        });
+        output.textures_delta.clear();
+
+        let left = egui::panel::PanelState::load(&ctx, egui::Id::new("left_dock"))
+            .expect("left dock state");
+        let right = egui::panel::PanelState::load(&ctx, egui::Id::new("right_dock"))
+            .expect("right dock state");
+        let widths = (left.outer_rect.width(), right.outer_rect.width());
+
+        for (side, width) in [("left", widths.0), ("right", widths.1)] {
+            assert!(
+                (width - DEFAULT_SIDE_DOCK_WIDTH).abs() <= 1.0,
+                "frame {frame}: {side} dock must stay at {DEFAULT_SIDE_DOCK_WIDTH}px, got {width}"
+            );
+        }
+        if let Some(before) = previous {
+            assert_eq!(
+                before, widths,
+                "frame {frame}: dock widths must not move between frames"
+            );
+        }
+        previous = Some(widths);
+    }
+}
+
 #[test]
 fn test_dock_layout_memory_persistence() {
     let ctx = Context::default();

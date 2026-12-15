@@ -873,6 +873,8 @@ pub struct AutoRuleWizardSpec {
     pub slot_tiles: BTreeMap<usize, u32>,
     /// Whether generated rules stack instead of stopping cascade (`!break_on_match`).
     pub allow_stack: bool,
+    /// Optional explicit tileset ID for generated output tiles (`None` = layer's primary tileset).
+    pub tileset_id: Option<mv_core::id::TilesetDefId>,
 }
 
 impl Default for AutoRuleWizardSpec {
@@ -885,6 +887,7 @@ impl Default for AutoRuleWizardSpec {
             sample_tiles: Vec::new(),
             slot_tiles: BTreeMap::new(),
             allow_stack: false,
+            tileset_id: None,
         }
     }
 }
@@ -918,7 +921,11 @@ pub fn build_wizard_group(
         r.flip_y = flip_y;
         r.break_on_match = !spec.allow_stack;
         r.out_of_bounds_value = Some(0);
-        r.tile_rects.push(AutoTileRect::single(tile_id));
+        let rect = match spec.tileset_id {
+            Some(ts_id) => AutoTileRect::single_in_tileset(tile_id, ts_id),
+            None => AutoTileRect::single(tile_id),
+        };
+        r.tile_rects.push(rect);
         r
     };
 

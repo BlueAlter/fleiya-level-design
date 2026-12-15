@@ -173,6 +173,7 @@ fn render_assistant_footer(
                 sample_tiles: state.assistant.sample_tiles.clone(),
                 slot_tiles: state.assistant.slot_tiles.clone(),
                 allow_stack: state.assistant.allow_stack,
+                tileset_id: state.active_auto_tileset_id,
             };
             let mut grp = build_wizard_group(next_gid, next_rid, &spec);
             if state.assistant.terrain_locked {
@@ -401,11 +402,30 @@ fn render_assistant_left_form(
             interactive,
         );
     });
-    ui.label(
-        RichText::new("Click a slot, then click a tile on the Tileset to map it.")
-            .size(10.0)
-            .color(t.muted),
-    );
+    ui.horizontal(|ui| {
+        let can_auto = tileset.is_some() && tileset_tex.is_some() && interactive;
+        if ui
+            .add_enabled(can_auto, egui::Button::new("Auto Select"))
+            .on_hover_text("Auto-map all 47 slots in order from a standard 12x4 autotile sheet")
+            .clicked()
+        {
+            if let (Some(ts), Some(tex)) = (tileset, tileset_tex) {
+                auto_select_assistant_slots(&mut state.assistant.slot_tiles, ts, tex.size_vec2());
+            }
+        }
+        if !state.assistant.slot_tiles.is_empty()
+            && ui
+                .add_enabled(interactive, egui::Button::new("Clear"))
+                .clicked()
+        {
+            state.assistant.slot_tiles.clear();
+        }
+        ui.label(
+            RichText::new("Click a slot, then click a tile on the Tileset to map it.")
+                .size(10.0)
+                .color(t.muted),
+        );
+    });
 
     ui.add_space(8.0);
     // 4. OPTIONS
@@ -1140,6 +1160,56 @@ mod tests {
                 slot.svg_row,
                 slot.svg_col
             );
+        }
+    }
+
+    #[test]
+    fn auto_select_maps_all_47_slots_for_12x4_sheet() {
+        let ts = TilesetDef {
+            id: TilesetDefId(1),
+            name: "Grass".to_string(),
+            path: "grass.png".to_string(),
+            tile_size: glam::UVec2::new(16, 16),
+            spacing: 0,
+            padding: 0,
+            ..Default::default()
+        };
+        let mut map = std::collections::BTreeMap::new();
+        super::auto_select_assistant_slots(&mut map, &ts, egui::vec2(192.0, 80.0));
+        assert_eq!(map.len(), 47);
+        assert_eq!(map.get(&0), Some(&0));
+        assert!(map.values().any(|&tid| tid == 4));
+    }
+}
+
+fn auto_select_assistant_slots(
+    slot_tiles: &mut std::collections::BTreeMap<usize, u32>,
+    ts: &mv_core::defs::TilesetDef,
+    tex_size: egui::Vec2,
+) {
+    let tw = ts.tile_size.x.max(1);
+    let th = ts.tile_size.y.max(1);
+    let eff_w = (tex_size.x as u32).saturating_sub(ts.padding * 2);
+    let eff_h = (tex_size.y as u32).saturating_sub(ts.padding * 2);
+    let cols = (eff_w + ts.spacing)
+        .checked_div(tw + ts.spacing)
+        .unwrap_or(1)
+        .max(1);
+    let rows = (eff_h + ts.spacing)
+        .checked_div(th + ts.spacing)
+        .unwrap_or(1)
+        .max(1);
+
+    slot_tiles.clear();
+    for (idx, slot) in AUTOTILE_ASSISTANT_SLOTS.iter().enumerate() {
+        let atlas_col = if slot.panel == 0 {
+            slot.col as u32
+        } else {
+            4 + slot.col as u32
+        };
+        let atlas_row = slot.row as u32;
+        if atlas_col < cols && atlas_row < rows {
+            slot_tiles.insert(idx, atlas_row * cols + atlas_col);
         }
     }
 }
