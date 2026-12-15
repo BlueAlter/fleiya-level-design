@@ -331,3 +331,8 @@ Headless Xvfb screenshots inspected at `/tmp/opencode/dock_reexpanded.png`,
 - [ ] Clicking a value's tile icon in `Grid values` opens the tile picker; its floating top-left combo lists the checked icon tilesets under `LAYER TILESETS` and the rest under `PROJECT TILESETS`.
 - [ ] Picking a tile after switching the combo stores the tile with the newly selected tileset, and the value row renders the icon from that tileset.
 - [ ] Right-clicking a value's tile icon still clears the bound tile.
+
+## Themed Sliders
+- [ ] In Settings > GENERAL, `World zoom-out threshold` shows a visible rail (not blending into the card), a purple filled portion up to the handle, and an outlined handle.
+- [ ] In Settings > CANVAS, `Zoom Speed` and `Pan Speed` use the same rail/fill/handle treatment in both Dark and Light themes.
+- [ ] Hovering and dragging a slider still moves the handle, updates the value, and keeps the numeric field in sync.

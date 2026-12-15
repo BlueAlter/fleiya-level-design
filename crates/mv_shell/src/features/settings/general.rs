@@ -115,9 +115,11 @@ pub fn render_general_section(
                     .world_zoom_out_threshold_pct
                     .clamp(10, 80);
                 ui.spacing_mut().slider_width = 140.0;
-                if ui
-                    .add(egui::Slider::new(&mut pct, 10..=80).show_value(false))
-                    .changed()
+                if crate::shared::ui::slider::themed_slider(
+                    ui,
+                    egui::Slider::new(&mut pct, 10..=80).show_value(false),
+                )
+                .changed()
                 {
                     app.preferences.general.world_zoom_out_threshold_pct = pct;
                     changed = true;

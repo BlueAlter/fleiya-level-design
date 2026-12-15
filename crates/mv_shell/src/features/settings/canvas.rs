@@ -42,13 +42,13 @@ pub fn render_canvas_section(app: &mut ShellApp, ui: &mut Ui, t: &Tokens) {
 
             ui.horizontal(|ui| {
                 card_label(ui, "Zoom Speed", t);
-                if ui
-                    .add(
-                        Slider::new(&mut app.preferences.canvas.zoom_sensitivity, 0.25..=3.0)
-                            .step_by(0.05)
-                            .suffix("x"),
-                    )
-                    .changed()
+                if crate::shared::ui::slider::themed_slider(
+                    ui,
+                    Slider::new(&mut app.preferences.canvas.zoom_sensitivity, 0.25..=3.0)
+                        .step_by(0.05)
+                        .suffix("x"),
+                )
+                .changed()
                 {
                     changed = true;
                 }
@@ -57,13 +57,13 @@ pub fn render_canvas_section(app: &mut ShellApp, ui: &mut Ui, t: &Tokens) {
 
             ui.horizontal(|ui| {
                 card_label(ui, "Pan Speed", t);
-                if ui
-                    .add(
-                        Slider::new(&mut app.preferences.canvas.pan_speed, 0.25..=3.0)
-                            .step_by(0.05)
-                            .suffix("x"),
-                    )
-                    .changed()
+                if crate::shared::ui::slider::themed_slider(
+                    ui,
+                    Slider::new(&mut app.preferences.canvas.pan_speed, 0.25..=3.0)
+                        .step_by(0.05)
+                        .suffix("x"),
+                )
+                .changed()
                 {
                     changed = true;
                 }
