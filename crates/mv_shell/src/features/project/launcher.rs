@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use egui::{
     vec2, Align, Color32, CornerRadius, Frame, Layout, Margin, Pos2, Rect, RichText, Sense, Ui,
 };
-use mv_canvas::theme::Tokens;
+use mv_canvas::theme::{self, Tokens};
 use mv_canvas::widgets::{button, ButtonKind};
 
 use crate::features::editor::app_mode::AppMode;
@@ -113,9 +113,8 @@ pub fn render_launcher(app: &mut ShellApp, ui: &mut Ui) {
 
             ui.horizontal(|ui| {
                 ui.label(
-                    RichText::new("MAPVEIL LEVEL DESIGN")
-                        .size(20.0)
-                        .strong()
+                    RichText::new("Mapveil Level Design")
+                        .font(egui::FontId::new(22.0, theme::brand_for(ui.ctx())))
                         .color(t.ink_strong),
                 );
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {

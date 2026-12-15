@@ -64,39 +64,43 @@ pub fn render_menu_bar(app: &mut ShellApp, ui: &mut Ui) {
                 );
                 ui.add_space(12.0);
 
-                menu_button(ui, "FILE", |ui| {
-                    if ui.button("New").clicked() {
-                        app.project = Project::new("Untitled");
-                        app.project_path = None;
-                        app.undo_stack.clear();
-                        app.open_documents.clear();
-                        app.dock_state = DockState::new(Vec::new());
-                        app.active_mode = AppMode::Editor;
-                        app.launcher.opened_settings_from_launcher = false;
-                        app.is_dirty = false;
-                        app.status_message = "New project created".to_string();
-                        ui.close();
-                    }
-                    if ui.button("PROJECT LAUNCHER…").clicked() {
-                        app.open_launcher();
-                        ui.close();
-                    }
-                    if ui.button("Open...").clicked() {
-                        app.request_open_project_dialog();
-                        ui.close();
-                    }
-                    if ui.button("Save (Ctrl+S)").clicked() {
-                        app.events.push(EditorEvent::SaveProject);
-                        ui.close();
-                    }
-                    if ui.button("Save As...").clicked() {
-                        app.request_save_project_as_dialog();
-                        ui.close();
-                    }
-                });
+                // The launcher owns its own chrome: no FILE menu or workspace
+                // title behind it.
+                if !app.launcher.visible {
+                    menu_button(ui, "FILE", |ui| {
+                        if ui.button("New").clicked() {
+                            app.project = Project::new("Untitled");
+                            app.project_path = None;
+                            app.undo_stack.clear();
+                            app.open_documents.clear();
+                            app.dock_state = DockState::new(Vec::new());
+                            app.active_mode = AppMode::Editor;
+                            app.launcher.opened_settings_from_launcher = false;
+                            app.is_dirty = false;
+                            app.status_message = "New project created".to_string();
+                            ui.close();
+                        }
+                        if ui.button("PROJECT LAUNCHER…").clicked() {
+                            app.open_launcher();
+                            ui.close();
+                        }
+                        if ui.button("Open...").clicked() {
+                            app.request_open_project_dialog();
+                            ui.close();
+                        }
+                        if ui.button("Save (Ctrl+S)").clicked() {
+                            app.events.push(EditorEvent::SaveProject);
+                            ui.close();
+                        }
+                        if ui.button("Save As...").clicked() {
+                            app.request_save_project_as_dialog();
+                            ui.close();
+                        }
+                    });
+                }
 
                 // Centered workspace title in the top bar (elided if narrow)
-                if app.preferences.appearance.show_workspace_titles {
+                if !app.launcher.visible && app.preferences.appearance.show_workspace_titles {
                     let title_text = app.active_mode.workspace_title();
                     let bar_rect = ui.max_rect();
                     let left_bound = ui.cursor().min.x + 8.0;
@@ -280,5 +284,78 @@ fn dispatch_shortcut_action(app: &mut ShellApp, action: ShortcutAction) {
         ShortcutAction::WorkspaceSettings | ShortcutAction::OpenSettingsAlt => {
             app.active_mode = AppMode::Settings;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::epaint::ClippedShape;
+    use egui::{Context, Pos2, RawInput, Rect};
+
+    fn collect_texts(shapes: &[ClippedShape], out: &mut Vec<String>) {
+        fn walk(shape: &egui::Shape, out: &mut Vec<String>) {
+            match shape {
+                egui::Shape::Text(t) => out.push(t.galley.text().to_string()),
+                egui::Shape::Vec(v) => {
+                    for child in v {
+                        walk(child, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+        for s in shapes {
+            walk(&s.shape, out);
+        }
+    }
+
+    fn render_texts(app: &mut ShellApp) -> Vec<String> {
+        let ctx = Context::default();
+        theme::install_fonts(&ctx);
+        theme::apply(&ctx, theme::ThemeChoice::Dark);
+        let mut out = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(1366.0, 768.0))),
+                ..Default::default()
+            },
+            |ui| render_menu_bar(app, ui),
+        );
+        out.textures_delta.clear();
+        let mut texts = Vec::new();
+        collect_texts(&out.shapes, &mut texts);
+        texts
+    }
+
+    #[test]
+    fn launcher_hides_the_file_menu_and_workspace_title() {
+        let mut app = ShellApp::default();
+        app.launcher.open();
+        let texts = render_texts(&mut app);
+
+        assert!(
+            texts.iter().any(|t| t == "Mapveil Level Design"),
+            "the wordmark must stay visible: {texts:?}"
+        );
+        assert!(
+            !texts.iter().any(|t| t == "FILE"),
+            "the FILE dropdown belongs to the editor, not the launcher: {texts:?}"
+        );
+        assert!(
+            !texts.iter().any(|t| t.contains("EDITOR WORKSPACE")),
+            "the workspace title must be hidden behind the launcher: {texts:?}"
+        );
+    }
+
+    #[test]
+    fn editor_keeps_the_file_menu_and_workspace_title() {
+        let mut app = ShellApp::default();
+        let texts = render_texts(&mut app);
+
+        assert!(texts.iter().any(|t| t == "FILE"), "{texts:?}");
+        assert!(
+            texts.iter().any(|t| t.contains("EDITOR WORKSPACE")),
+            "{texts:?}"
+        );
     }
 }

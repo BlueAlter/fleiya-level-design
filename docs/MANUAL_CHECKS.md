@@ -300,6 +300,8 @@ Headless Xvfb screenshots inspected at `/tmp/opencode/dock_reexpanded.png`,
 
 ## Project Launcher, Startup Policy & Banner
 - [ ] With no CLI argument and `show_launcher_on_startup` enabled, Mapveil starts on the launcher instead of an empty workspace; the top bar and status bar stay visible.
+- [ ] While the launcher is open, the top bar shows only the app icon, the `Mapveil Level Design` wordmark and the window controls — the `FILE` dropdown and the centred workspace title (`EDITOR WORKSPACE`, etc.) are hidden, and both come back after leaving the launcher.
+- [ ] The launcher heading `Mapveil Level Design` uses the same Marcellus SC brand face as the top-left wordmark, not the bold sans heading font.
 - [ ] The banner touches the left, right and top edges of the launcher area with no margin, padding, rounded corner or letterbox bar, and no text is painted over the art.
 - [ ] Resizing the window very wide, very tall or narrow keeps the banner cover-cropped with its aspect ratio intact (no stretch); the launcher content stays centred at up to 860 px wide.
 - [ ] A clean profile with no history shows `No recent projects yet.` and the actions remain usable.

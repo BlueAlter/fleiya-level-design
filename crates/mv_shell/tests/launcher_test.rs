@@ -275,3 +275,54 @@ fn typing_a_name_and_pressing_enter_starts_the_create_flow() {
         "Enter must start the new-project Save flow"
     );
 }
+
+#[test]
+fn launcher_wordmark_uses_the_same_brand_font_as_the_top_bar() {
+    fn collect_brand(shape: &egui::Shape, out: &mut Option<egui::FontFamily>) {
+        match shape {
+            egui::Shape::Text(t) => {
+                if t.galley.text() == "Mapveil Level Design" && out.is_none() {
+                    if let Some(section) = t.galley.job.sections.first() {
+                        *out = Some(section.format.font_id.family.clone());
+                    }
+                }
+            }
+            egui::Shape::Vec(v) => {
+                for child in v {
+                    collect_brand(child, out);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    let ctx = egui::Context::default();
+    mv_canvas::theme::install_fonts(&ctx);
+    mv_canvas::theme::apply(&ctx, mv_canvas::theme::ThemeChoice::Dark);
+
+    let mut app = ShellApp::default();
+    app.launcher.open();
+
+    let mut out = ctx.run_ui(
+        egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1366.0, 768.0),
+            )),
+            ..Default::default()
+        },
+        |ui| render_launcher(&mut app, ui),
+    );
+    out.textures_delta.clear();
+
+    let mut family = None;
+    for shape in &out.shapes {
+        collect_brand(&shape.shape, &mut family);
+    }
+
+    assert_eq!(
+        family,
+        Some(mv_canvas::theme::brand()),
+        "the launcher wordmark must use the Marcellus SC brand face"
+    );
+}
