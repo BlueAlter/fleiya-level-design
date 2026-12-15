@@ -96,6 +96,7 @@ pub fn render_launcher(app: &mut ShellApp, ui: &mut Ui) {
     let mut open_path: Option<PathBuf> = None;
     let mut open_dialog = false;
     let mut create_new = false;
+    let mut name_submitted = false;
     let mut go_settings = false;
 
     ui.add_space(24.0);
@@ -150,7 +151,7 @@ pub fn render_launcher(app: &mut ShellApp, ui: &mut Ui) {
                     Layout::left_to_right(Align::Center),
                     |ui| {
                         ui.add_enabled_ui(can_switch, |ui| {
-                            let _ = crate::shared::ui::text_field::text_field(
+                            let res = crate::shared::ui::text_field::text_field(
                                 ui,
                                 &mut app.launcher.new_project_name,
                                 crate::shared::ui::text_field::FieldStyle::default()
@@ -158,6 +159,9 @@ pub fn render_launcher(app: &mut ShellApp, ui: &mut Ui) {
                                     .with_height(mv_canvas::theme::CONTROL_H)
                                     .with_outline(true),
                             );
+                            if res.committed {
+                                name_submitted = true;
+                            }
                         });
                     },
                 );
@@ -229,5 +233,9 @@ pub fn render_launcher(app: &mut ShellApp, ui: &mut Ui) {
         if let Err(err) = app.open_recent_project(&path) {
             app.launcher.error = Some(format!("Failed to open {}: {err}", path.display()));
         }
+    } else if name_submitted && !app.launcher.new_project_name.trim().is_empty() {
+        // Enter or clicking away confirms the name and starts the Save flow.
+        let name = app.launcher.new_project_name.clone();
+        app.request_new_project(&name);
     }
 }

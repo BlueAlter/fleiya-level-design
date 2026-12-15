@@ -1,4 +1,6 @@
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 
 use mv_io::RecentProject;
 use mv_shell::features::editor::app_mode::AppMode;
@@ -6,6 +8,24 @@ use mv_shell::features::editor::shell_app::ShellApp;
 use mv_shell::features::project::launcher::{cover_uv, render_launcher};
 use mv_shell::features::project::recent::visible_recent_projects;
 use mv_shell::features::project::startup::{resolve_startup_target, StartupTarget};
+use mv_shell::shared::file_dialog::{FileDialogHandle, FileDialogOutcome, FileDialogService};
+
+/// Dialog backend that records how often a save dialog was requested.
+#[derive(Default)]
+struct CountingDialogs {
+    save_requests: AtomicUsize,
+}
+
+impl FileDialogService for CountingDialogs {
+    fn open_project(&self) -> FileDialogHandle {
+        FileDialogHandle::ready(FileDialogOutcome::Cancelled)
+    }
+
+    fn save_project_as(&self) -> FileDialogHandle {
+        self.save_requests.fetch_add(1, Ordering::SeqCst);
+        FileDialogHandle::ready(FileDialogOutcome::Cancelled)
+    }
+}
 
 #[test]
 fn startup_prefers_cli_then_last_project_then_launcher() {
@@ -164,4 +184,94 @@ fn disabling_the_launcher_persists_and_clearing_recent_empties_the_list() {
 
     app.clear_recent_projects();
     assert!(app.preferences.general.recent_projects.is_empty());
+}
+
+#[test]
+fn typing_a_name_and_pressing_enter_starts_the_create_flow() {
+    fn render(
+        ctx: &egui::Context,
+        app: &mut ShellApp,
+        events: Vec<egui::Event>,
+    ) -> egui::FullOutput {
+        let mut out = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1200.0, 800.0),
+                )),
+                events,
+                ..Default::default()
+            },
+            |ui| render_launcher(app, ui),
+        );
+        out.textures_delta.clear();
+        out
+    }
+
+    let ctx = egui::Context::default();
+    mv_canvas::theme::install_fonts(&ctx);
+    mv_canvas::theme::apply(&ctx, mv_canvas::theme::ThemeChoice::Dark);
+
+    let mut app = ShellApp::default();
+    app.launcher.open();
+    let dialogs = Arc::new(CountingDialogs::default());
+    app.set_file_dialog_service(dialogs.clone());
+
+    let first = render(&ctx, &mut app, Vec::new());
+    let tokens = mv_canvas::theme::Tokens::get(&ctx);
+    let field_rect = first
+        .shapes
+        .iter()
+        .find_map(|shape| match &shape.shape {
+            egui::Shape::Rect(rect)
+                if rect.corner_radius == egui::CornerRadius::same(3)
+                    && (rect.rect.height() - mv_canvas::theme::CONTROL_H).abs() < 0.5
+                    && rect.fill == tokens.sunken =>
+            {
+                Some(rect.rect)
+            }
+            _ => None,
+        })
+        .expect("the launcher name field must render");
+
+    let inside = field_rect.center();
+    let click = |pos, pressed| {
+        vec![
+            egui::Event::PointerMoved(pos),
+            egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ]
+    };
+
+    for pressed in [true, false] {
+        render(&ctx, &mut app, click(inside, pressed));
+    }
+    render(
+        &ctx,
+        &mut app,
+        vec![egui::Event::Text("Demo Project".to_string())],
+    );
+    assert_eq!(app.launcher.new_project_name, "Demo Project");
+
+    render(
+        &ctx,
+        &mut app,
+        vec![egui::Event::Key {
+            key: egui::Key::Enter,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }],
+    );
+
+    assert_eq!(
+        dialogs.save_requests.load(Ordering::SeqCst),
+        1,
+        "Enter must start the new-project Save flow"
+    );
 }

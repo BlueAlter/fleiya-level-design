@@ -220,11 +220,20 @@ pub fn text_field(ui: &mut Ui, text: &mut String, style: FieldStyle<'_>) -> Fiel
     let esc_pressed = response.has_focus() && ui.input(|i| i.key_pressed(Key::Escape));
     let enter_pressed = response.has_focus() && ui.input(|i| i.key_pressed(Key::Enter));
     let lost_focus = response.lost_focus();
+    // Explicit guard: some hosts keep focus when the click lands on empty canvas,
+    // so also treat a press outside the field as a commit.
+    let clicked_outside = response.has_focus()
+        && ui.input(|i| {
+            i.pointer.any_pressed()
+                && i.pointer
+                    .interact_pos()
+                    .is_some_and(|pos| !response.rect.contains(pos))
+        });
 
     let cancelled = esc_pressed;
-    let committed = (lost_focus && !cancelled) || enter_pressed;
+    let committed = (lost_focus && !cancelled) || enter_pressed || (clicked_outside && !cancelled);
 
-    if cancelled {
+    if cancelled || clicked_outside {
         response.surrender_focus();
     }
 
@@ -344,6 +353,78 @@ mod tests {
         assert_eq!(
             IdentifierError::Duplicate.message_key(),
             "errors.identifier.duplicate"
+        );
+    }
+
+    #[test]
+    fn test_text_field_commits_when_clicking_outside() {
+        fn render(ctx: &Context, val: &mut String, events: Vec<egui::Event>) -> (Rect, bool) {
+            let mut field_rect = Rect::NOTHING;
+            let mut committed = false;
+            let mut out = ctx.run_ui(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    let res = text_field(ui, val, FieldStyle::default().with_outline(true));
+                    field_rect = res.response.rect;
+                    committed = res.committed;
+                },
+            );
+            out.textures_delta.clear();
+            (field_rect, committed)
+        }
+
+        let ctx = Context::default();
+        theme::install_fonts(&ctx);
+        theme::apply(&ctx, ThemeChoice::Dark);
+
+        let mut val = "Project Name".to_string();
+        let (field_rect, _) = render(&ctx, &mut val, vec![]);
+        assert!(field_rect.is_positive(), "the field must allocate a rect");
+
+        let mut saw_commit = false;
+        let inside = field_rect.center();
+        for pressed in [true, false] {
+            let (_, committed) = render(
+                &ctx,
+                &mut val,
+                vec![
+                    egui::Event::PointerMoved(inside),
+                    egui::Event::PointerButton {
+                        pos: inside,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                ],
+            );
+            saw_commit |= committed;
+        }
+
+        let outside = Pos2::new(field_rect.right() + 60.0, field_rect.center().y);
+        for pressed in [true, false] {
+            let (_, committed) = render(
+                &ctx,
+                &mut val,
+                vec![
+                    egui::Event::PointerMoved(outside),
+                    egui::Event::PointerButton {
+                        pos: outside,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                ],
+            );
+            saw_commit |= committed;
+        }
+
+        assert!(
+            saw_commit,
+            "clicking outside a focused field must commit its value"
         );
     }
 

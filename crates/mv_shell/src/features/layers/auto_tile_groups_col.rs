@@ -491,9 +491,15 @@ fn render_colored_group_block(
                         }
                         let enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
                         let esc = ui.input(|i| i.key_pressed(egui::Key::Escape));
+                        let clicked_outside = ui.input(|i| {
+                            i.pointer.any_pressed()
+                                && i.pointer
+                                    .interact_pos()
+                                    .is_some_and(|pos| !edit_resp.rect.contains(pos))
+                        });
                         if esc {
                             state.renaming_group_id = None;
-                        } else if enter || edit_resp.lost_focus() {
+                        } else if enter || edit_resp.lost_focus() || clicked_outside {
                             let trimmed = state.group_rename_buf.trim();
                             if !trimmed.is_empty() && trimmed != grp.name {
                                 let mut upd = grp.clone();
@@ -529,12 +535,10 @@ fn render_colored_group_block(
                             state.renaming_group_id = Some(grp.id);
                             state.group_rename_buf = grp.name.clone();
                         } else if name_resp.clicked() && interactive {
+                            // Select only: collapsing is the chevron's job. Toggling here
+                            // would collapse the group on the first click of a rename
+                            // double-click, hiding the field the user is about to edit.
                             state.selected_group_id = Some(grp.id);
-                            if is_collapsed {
-                                state.collapsed_rule_groups.remove(&grp.id);
-                            } else {
-                                state.collapsed_rule_groups.insert(grp.id);
-                            }
                         }
                         header_ctx_resp = Some(name_resp);
                     }

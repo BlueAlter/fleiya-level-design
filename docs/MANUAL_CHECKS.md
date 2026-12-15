@@ -317,3 +317,9 @@ Headless Xvfb screenshots inspected at `/tmp/opencode/dock_reexpanded.png`,
 - [ ] A CLI path such as `mapveil path/to/project.mvproj` still wins over preferences; an unreadable path falls back to the launcher instead of blocking startup.
 - [ ] `Settings > STARTUP & WORKFLOW` shows `Show project launcher on startup` and `CLEAR RECENT PROJECTS` (disabled when the list is empty); both changes persist across restarts.
 - [ ] An older `preferences.json` without the launcher fields loads with the launcher enabled, an empty recent list, and no parse error.
+
+## Inline Rename and Text-Input Commit
+- [ ] In AUTO TILE, double-clicking a rule-group name starts rename mode without expanding or collapsing the group; the chevron alone still toggles expand/collapse.
+- [ ] While renaming a rule group, pressing Enter, clicking outside the field, or clicking another group commits the new name; Escape reverts it.
+- [ ] Clicking outside any shared text field (project name in Settings, launcher project name, identifier fields) commits the value without requiring Enter; Escape still cancels.
+- [ ] Typing a project name in the launcher and pressing Enter starts the Create-project Save flow without clicking `Create project…`; clicking empty launcher space does the same, while clicking another launcher action performs that action instead.
