@@ -943,6 +943,7 @@ fn test_assistant_slots_bake_auto_layer_and_move_entities_commands() {
             sample_tiles: Vec::new(),
             slot_tiles: slots.clone(),
             allow_stack: false,
+            tileset_id: None,
         },
     );
     assert_eq!(grp.rules.len(), 2);
@@ -958,6 +959,7 @@ fn test_assistant_slots_bake_auto_layer_and_move_entities_commands() {
             sample_tiles: Vec::new(),
             slot_tiles: slots,
             allow_stack: true,
+            tileset_id: None,
         },
     );
     assert!(!grp_stacked.rules[0].break_on_match);
@@ -1017,4 +1019,134 @@ fn test_assistant_slots_bake_auto_layer_and_move_entities_commands() {
     }
     cmd_move.revert(&mut project);
     assert_eq!(project, before_move);
+}
+
+/// Auto layers are derived from their source IntGrid layer, so levels created
+/// without any layer instances render a virtual, visible one. Toggling such a
+/// layer must still work by materialising the per-level instance.
+fn setup_project_with_auto_layer_and_no_instance() -> (Project, LayerDefId, LevelId) {
+    let auto_id = LayerDefId(2);
+    let mut project = Project::new("Auto Toggle");
+
+    let mut src_def = LayerDef::new(LayerDefId(1), "Collisions", LayerKind::IntGrid);
+    src_def.grid_size = UVec2::new(16, 16);
+    // Keep the source layer out of the panel so the tests can target the Auto row.
+    src_def.hide_in_list = true;
+    let mut auto_def = LayerDef::new(auto_id, "Walls", LayerKind::Auto);
+    auto_def.grid_size = UVec2::new(16, 16);
+    auto_def.auto_source_layer_def_id = Some(LayerDefId(1));
+    project.defs.layers.extend([src_def, auto_def]);
+
+    let level = Level::new(LevelId(1), "Level_0", UVec2::new(320, 240));
+    let mut world = World::new(WorldId(1), "World_0");
+    world.levels.push(level);
+    project.worlds.push(world);
+
+    (project, auto_id, LevelId(1))
+}
+
+#[test]
+fn toggling_a_missing_auto_layer_materialises_and_reverts_its_instance() {
+    let (mut project, auto_id, level_id) = setup_project_with_auto_layer_and_no_instance();
+    assert!(project.level(level_id).unwrap().layer(auto_id).is_none());
+
+    let mut undo = UndoStack::new();
+    undo.execute(
+        Box::new(ToggleLayerVisibilityCommand::new(level_id, auto_id)),
+        &mut project,
+    )
+    .expect("toggling an Auto layer without an instance must succeed");
+
+    let instance = project
+        .level(level_id)
+        .unwrap()
+        .layer(auto_id)
+        .expect("the toggle must materialise the Auto layer instance");
+    assert!(
+        !instance.visible,
+        "the first toggle must hide the layer (virtual instances default to visible)"
+    );
+
+    undo.undo(&mut project).unwrap();
+    assert!(
+        project.level(level_id).unwrap().layer(auto_id).is_none(),
+        "undo must remove the instance that the toggle created"
+    );
+
+    undo.redo(&mut project).unwrap();
+    assert!(
+        !project
+            .level(level_id)
+            .unwrap()
+            .layer(auto_id)
+            .unwrap()
+            .visible
+    );
+}
+
+#[test]
+fn toggling_a_missing_non_auto_layer_still_reports_layer_not_found() {
+    let (mut project, _, level_id) = setup_project_with_auto_layer_and_no_instance();
+    let mut cmd = ToggleLayerVisibilityCommand::new(level_id, LayerDefId(1));
+    assert!(
+        cmd.apply(&mut project).is_err(),
+        "only Auto layers render without an instance; other kinds must keep failing"
+    );
+}
+
+#[test]
+fn auto_layer_without_instance_renders_the_eye_toggle_and_toggles_afterwards() {
+    let (mut project, auto_id, level_id) = setup_project_with_auto_layer_and_no_instance();
+    let mut panel = LayersPanel::new();
+    let session = SessionState {
+        active_level: Some(level_id),
+        active_layer: Some(auto_id),
+        ..Default::default()
+    };
+    let mut events = Vec::new();
+    let mut pending_commands = Vec::new();
+    let ctx = egui::Context::default();
+
+    let shapes = run_panel_frame(
+        &ctx,
+        &mut panel,
+        &project,
+        &session,
+        &mut events,
+        &mut pending_commands,
+        Vec::new(),
+    );
+    let eye_center = panel_text_center(&shapes, Icon::Eye.glyph())
+        .expect("a virtual Auto layer must show the 'visible' eye");
+
+    click_panel_at(
+        &ctx,
+        &mut panel,
+        &project,
+        &session,
+        &mut events,
+        &mut pending_commands,
+        eye_center,
+    );
+    assert_eq!(pending_commands.len(), 1);
+    assert_eq!(pending_commands[0].label(), "Toggle Layer Visibility");
+
+    for cmd in pending_commands.drain(..) {
+        let mut cmd = cmd;
+        cmd.apply(&mut project).unwrap();
+    }
+
+    let shapes = run_panel_frame(
+        &ctx,
+        &mut panel,
+        &project,
+        &session,
+        &mut events,
+        &mut pending_commands,
+        Vec::new(),
+    );
+    assert!(
+        panel_text_center(&shapes, Icon::EyeOff.glyph()).is_some(),
+        "after hiding, the Auto layer row must swap to the crossed-out eye"
+    );
 }

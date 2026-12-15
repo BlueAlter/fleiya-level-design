@@ -4,6 +4,7 @@ use std::sync::Arc;
 use egui::{pos2, vec2, Rect};
 use glam::{IVec2, UVec2};
 use mv_core::command::{DocKind, UndoStack};
+use mv_core::defs::LayerDef;
 use mv_core::grid::Grid;
 use mv_core::id::{LayerDefId, LevelId, WorldId};
 use mv_core::layer::{LayerData, LayerInstance, LayerKind};
@@ -77,11 +78,12 @@ fn create_test_project_with_level() -> (Project, LevelId, LayerDefId) {
     level.world_pos = IVec2::new(0, 0);
 
     let layer_def_id = LayerDefId::new(100);
-    let layer = LayerInstance {
-        def_id: layer_def_id,
-        visible: true,
-        data: LayerData::IntGrid(Grid::new(20, 15, 0)),
-    };
+    project.defs.layers.push(LayerDef::new(
+        layer_def_id,
+        "Collisions",
+        LayerKind::IntGrid,
+    ));
+    let layer = LayerInstance::new(layer_def_id, LayerData::IntGrid(Grid::new(20, 15, 0)));
     level.layers.push(layer);
 
     world.levels.push(level);
@@ -339,4 +341,73 @@ fn test_factory_registration() {
 
     // Other doc kinds should return None
     assert!(registry.create_document(DocKind::ProjectSettings).is_none());
+}
+
+#[test]
+fn test_hidden_auto_layer_is_not_rendered_even_without_a_stored_instance() {
+    // A level can have no instance for an Auto layer (new levels start empty and
+    // Auto layers are derived from an IntGrid source). The canvas paints a
+    // virtual, visible instance in that case, so toggling visibility must
+    // materialise a hidden instance and stop the render.
+    let auto_id = LayerDefId::new(300);
+    let mut project = Project::new("AutoVisibility");
+    let mut world = World::new(WorldId::new(1), "World_1");
+    let level_id = LevelId::new(20);
+    let mut level = Level::new(level_id, "Auto_Level", UVec2::new(320, 240));
+    level.world_pos = IVec2::new(0, 0);
+    world.levels.push(level);
+    project.worlds.push(world);
+    project.defs.layers.push(mv_core::defs::LayerDef::new(
+        auto_id,
+        "Walls",
+        LayerKind::Auto,
+    ));
+
+    let render_counter = Arc::new(AtomicUsize::new(0));
+    let handler = Box::new(MockLayerHandler {
+        kind: LayerKind::Auto,
+        render_count: render_counter.clone(),
+    });
+    let mut view = LevelDocumentView::new(level_id).with_handler(handler);
+
+    let ctx = egui::Context::default();
+    let undo_stack = UndoStack::new();
+    let session = SessionState::default();
+    let mut events = Vec::new();
+    let mut pending_commands = Vec::new();
+    let assets = NoopAssetService;
+
+    let mut render_frame = |project: &Project| {
+        let mut output = ctx.run_ui(Default::default(), |ui| {
+            let mut cx = EditorCtx::new(
+                project,
+                &undo_stack,
+                &session,
+                &mut events,
+                &mut pending_commands,
+                &assets,
+            );
+            view.ui(ui, &mut cx);
+        });
+        output.textures_delta.clear();
+    };
+
+    // No instance yet: the virtual Auto layer is visible and renders.
+    render_frame(&project);
+    assert_eq!(render_counter.load(Ordering::SeqCst), 1);
+
+    // Storing a hidden instance (what the visibility toggle does) stops it.
+    project
+        .level_mut(level_id)
+        .expect("level exists")
+        .layers
+        .push(LayerInstance::new(auto_id, LayerData::Auto));
+    project
+        .level_mut(level_id)
+        .expect("level exists")
+        .layer_mut(auto_id)
+        .expect("instance exists")
+        .visible = false;
+    render_frame(&project);
+    assert_eq!(render_counter.load(Ordering::SeqCst), 1);
 }

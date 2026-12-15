@@ -569,11 +569,17 @@ impl Command for ReorderLayerDefsCommand {
 }
 
 /// Toggles the visibility flag of a layer instance in a specific level.
+///
+/// `Auto` layers are derived from a source `IntGrid` layer, so a level can exist
+/// without an instance for them; the canvas paints a virtual, visible instance in
+/// that case. Toggling such a layer materialises the instance so the flag has a
+/// home, and undo removes it again.
 #[derive(Debug, Clone)]
 pub struct ToggleLayerVisibilityCommand {
     level_id: LevelId,
     layer_def_id: LayerDefId,
     previous_visible: Option<bool>,
+    created_instance: bool,
 }
 
 impl ToggleLayerVisibilityCommand {
@@ -583,31 +589,58 @@ impl ToggleLayerVisibilityCommand {
             level_id,
             layer_def_id,
             previous_visible: None,
+            created_instance: false,
         }
     }
 }
 
 impl Command for ToggleLayerVisibilityCommand {
     fn apply(&mut self, p: &mut Project) -> Result<(), CoreError> {
+        let def_kind = p.defs.layer(self.layer_def_id).map(|d| d.kind);
         let level = p
             .level_mut(self.level_id)
             .ok_or(CoreError::LevelNotFound(self.level_id))?;
 
-        let layer = level
-            .layer_mut(self.layer_def_id)
-            .ok_or(CoreError::LayerNotFound(self.layer_def_id))?;
+        if let Some(layer) = level.layer_mut(self.layer_def_id) {
+            self.previous_visible = Some(layer.visible);
+            layer.visible = !layer.visible;
+            return Ok(());
+        }
 
-        self.previous_visible = Some(layer.visible);
-        layer.visible = !layer.visible;
+        // Only Auto layers render without an instance, so only they can be
+        // toggled from the virtual, visible state.
+        if def_kind != Some(LayerKind::Auto) {
+            return Err(CoreError::LayerNotFound(self.layer_def_id));
+        }
+
+        let mut instance = LayerInstance::new(self.layer_def_id, LayerData::Auto);
+        instance.visible = false;
+        level.layers.push(instance);
+        self.previous_visible = None;
+        self.created_instance = true;
         Ok(())
     }
 
     fn revert(&mut self, p: &mut Project) {
+        let Some(level) = p.level_mut(self.level_id) else {
+            return;
+        };
+
+        if self.created_instance {
+            self.created_instance = false;
+            if let Some(idx) = level
+                .layers
+                .iter()
+                .position(|l| l.def_id == self.layer_def_id)
+            {
+                level.layers.remove(idx);
+            }
+            return;
+        }
+
         if let Some(prev) = self.previous_visible.take() {
-            if let Some(level) = p.level_mut(self.level_id) {
-                if let Some(layer) = level.layer_mut(self.layer_def_id) {
-                    layer.visible = prev;
-                }
+            if let Some(layer) = level.layer_mut(self.layer_def_id) {
+                layer.visible = prev;
             }
         }
     }

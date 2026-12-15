@@ -148,6 +148,7 @@ Headless Xvfb screenshots inspected at `/tmp/opencode/dock_reexpanded.png`,
 - [ ] Clicking a layer row selects the layer, emits `SetActiveLayer(Some(id))`, and highlights the row with accent styling.
 - [ ] Double-clicking a layer row opens the layer definition document view tab.
 - [ ] Clicking the eye icon toggles layer visibility via `ToggleLayerVisibilityCommand` and updates the icon.
+- [ ] Auto rule layers hide and show from the eye icon even on levels that never stored an instance for them (new levels start empty): the first click stores a hidden instance, the canvas stops painting the Auto tiles, and `Ctrl+Z` removes the instance again.
 - [ ] Clicking "+ Add Layer" allows adding a new Tiles, IntGrid, or Entities layer, which instantiates layer instances across levels and selects the new layer.
 - [ ] Moving layers up (▲) or down (▼) reorders project definitions and synchronizes level render order via `ReorderLayerDefsCommand`.
 - [ ] Deleting a layer (🗑) cascades removal from the project definitions and all level layer instances with complete revert support.
