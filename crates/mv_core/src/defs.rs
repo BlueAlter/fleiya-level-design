@@ -350,6 +350,9 @@ pub struct LayerDef {
     /// Optional separate tileset used to render `Values interface icons` in IntGrid settings & rules.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub int_grid_icons_tileset_id: Option<TilesetDefId>,
+    /// Additional tilesets available when picking IntGrid `Values interface icons` (multi-tileset).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub int_grid_icons_tileset_ids: Vec<TilesetDefId>,
     /// Configured integer values if this is an IntGrid layer.
     pub int_grid_values: Vec<IntGridValueDef>,
     /// Category tags for left-panel grouping and per-World layer filtering.
@@ -433,6 +436,7 @@ impl Default for LayerDef {
             tileset_id: None,
             tileset_ids: Vec::new(),
             int_grid_icons_tileset_id: None,
+            int_grid_icons_tileset_ids: Vec::new(),
             int_grid_values: Vec::new(),
             tags: Vec::new(),
             doc: None,
@@ -525,10 +529,59 @@ impl LayerDef {
         }
     }
 
+    /// Returns all unique tileset IDs available for IntGrid `Values interface icons`.
+    ///
+    /// Explicit icon tilesets come first (`int_grid_icons_tileset_id` then
+    /// `int_grid_icons_tileset_ids`). When none are configured, the layer's own
+    /// bound tilesets are used so existing projects keep working.
+    pub fn effective_int_grid_icons_tileset_ids(&self) -> Vec<TilesetDefId> {
+        let mut out = Vec::new();
+        if let Some(id) = self.int_grid_icons_tileset_id {
+            out.push(id);
+        }
+        for &id in &self.int_grid_icons_tileset_ids {
+            if !out.contains(&id) {
+                out.push(id);
+            }
+        }
+        if out.is_empty() {
+            out = self.effective_tileset_ids();
+        }
+        out
+    }
+
+    /// Returns `true` if at least one tileset is available for IntGrid interface icons.
+    pub fn has_int_grid_icons_tileset(&self) -> bool {
+        !self.effective_int_grid_icons_tileset_ids().is_empty()
+    }
+
+    /// Adds a tileset to the IntGrid interface icons set if not already present.
+    pub fn add_int_grid_icons_tileset(&mut self, id: TilesetDefId) {
+        if self.int_grid_icons_tileset_id.is_none() {
+            self.int_grid_icons_tileset_id = Some(id);
+        } else if self.int_grid_icons_tileset_id != Some(id)
+            && !self.int_grid_icons_tileset_ids.contains(&id)
+        {
+            self.int_grid_icons_tileset_ids.push(id);
+        }
+    }
+
+    /// Removes a tileset from the IntGrid interface icons set, promoting the next one if needed.
+    pub fn remove_int_grid_icons_tileset(&mut self, id: TilesetDefId) {
+        if self.int_grid_icons_tileset_id == Some(id) {
+            self.int_grid_icons_tileset_id = if self.int_grid_icons_tileset_ids.is_empty() {
+                None
+            } else {
+                Some(self.int_grid_icons_tileset_ids.remove(0))
+            };
+        } else {
+            self.int_grid_icons_tileset_ids.retain(|&x| x != id);
+        }
+    }
+
     /// Returns the effective tileset ID for IntGrid value interface icons (`int_grid_icons_tileset_id` or fallback primary `tileset_id`).
     pub fn effective_int_grid_icons_tileset(&self) -> Option<TilesetDefId> {
-        self.int_grid_icons_tileset_id
-            .or_else(|| self.primary_tileset_id())
+        self.effective_int_grid_icons_tileset_ids().first().copied()
     }
 
     /// Finds an auto-rule group by ID.
@@ -699,5 +752,61 @@ mod tests {
         assert_eq!(layer.biome_enum_id, None);
         layer.biome_enum_id = Some(EnumDefId(42));
         assert_eq!(layer.biome_enum_id, Some(EnumDefId(42)));
+    }
+
+    #[test]
+    fn test_int_grid_icons_tilesets_follow_layer_when_unset() {
+        let mut layer = LayerDef::new(LayerDefId(1), "Collisions", LayerKind::IntGrid);
+        layer.tileset_id = Some(TilesetDefId(3));
+        layer.tileset_ids = vec![TilesetDefId(4)];
+
+        assert_eq!(
+            layer.effective_int_grid_icons_tileset_ids(),
+            vec![TilesetDefId(3), TilesetDefId(4)]
+        );
+        assert!(layer.has_int_grid_icons_tileset());
+        assert_eq!(
+            layer.effective_int_grid_icons_tileset(),
+            Some(TilesetDefId(3))
+        );
+    }
+
+    #[test]
+    fn test_int_grid_icons_tilesets_add_remove_and_promote() {
+        let mut layer = LayerDef::new(LayerDefId(1), "Collisions", LayerKind::IntGrid);
+        layer.tileset_id = Some(TilesetDefId(9));
+
+        layer.add_int_grid_icons_tileset(TilesetDefId(1));
+        layer.add_int_grid_icons_tileset(TilesetDefId(2));
+        layer.add_int_grid_icons_tileset(TilesetDefId(1));
+        assert_eq!(
+            layer.effective_int_grid_icons_tileset_ids(),
+            vec![TilesetDefId(1), TilesetDefId(2)]
+        );
+        assert_eq!(layer.int_grid_icons_tileset_id, Some(TilesetDefId(1)));
+
+        layer.remove_int_grid_icons_tileset(TilesetDefId(1));
+        assert_eq!(layer.int_grid_icons_tileset_id, Some(TilesetDefId(2)));
+        assert!(layer.int_grid_icons_tileset_ids.is_empty());
+
+        layer.remove_int_grid_icons_tileset(TilesetDefId(2));
+        assert_eq!(layer.int_grid_icons_tileset_id, None);
+        // With no explicit icons, the layer fallback takes over again.
+        assert_eq!(
+            layer.effective_int_grid_icons_tileset_ids(),
+            vec![TilesetDefId(9)]
+        );
+    }
+
+    #[test]
+    fn test_int_grid_icons_tilesets_serialize_backwards_compatible() -> Result<(), ron::Error> {
+        let mut layer = LayerDef::new(LayerDefId(1), "Collisions", LayerKind::IntGrid);
+        layer.tileset_id = Some(TilesetDefId(9));
+        let text = ron::ser::to_string(&layer)?;
+        assert!(!text.contains("int_grid_icons_tileset_ids"));
+
+        let parsed: LayerDef = ron::from_str(&text)?;
+        assert!(parsed.int_grid_icons_tileset_ids.is_empty());
+        Ok(())
     }
 }

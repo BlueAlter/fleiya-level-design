@@ -323,3 +323,11 @@ Headless Xvfb screenshots inspected at `/tmp/opencode/dock_reexpanded.png`,
 - [ ] While renaming a rule group, pressing Enter, clicking outside the field, or clicking another group commits the new name; Escape reverts it.
 - [ ] Clicking outside any shared text field (project name in Settings, launcher project name, identifier fields) commits the value without requiring Enter; Escape still cancels.
 - [ ] Typing a project name in the launcher and pressing Enter starts the Create-project Save flow without clicking `Create project…`; clicking empty launcher space does the same, while clicking another launcher action performs that action instead.
+
+## IntGrid Interface Icons and Multi-Tileset Picking
+- [ ] In `LAYERS DEF` > `INTGRID SETTINGS`, `Values interface icons` shows an always-enabled `Select Tilesets` button with a `(N)` count — it is never disabled, even when the layer has no tileset.
+- [ ] The `Select Tilesets` dialog lists every project tileset with checkboxes and a search field; checking several keeps all of them, and the first checked one is marked `DEFAULT`.
+- [ ] Unchecking the default promotes the next checked tileset; unchecking everything falls back to the layer's own tilesets (the dialog note explains this).
+- [ ] Clicking a value's tile icon in `Grid values` opens the tile picker; its floating top-left combo lists the checked icon tilesets under `LAYER TILESETS` and the rest under `PROJECT TILESETS`.
+- [ ] Picking a tile after switching the combo stores the tile with the newly selected tileset, and the value row renders the icon from that tileset.
+- [ ] Right-clicking a value's tile icon still clears the bound tile.

@@ -205,6 +205,10 @@ pub struct LayerViewState {
     pub multi_tileset_search: String,
     /// Pending confirmation to remove a tileset that still has tiles used in the layer `(layer_id, tileset_id, usage_count)`.
     pub pending_remove_tileset: Option<(LayerDefId, mv_core::id::TilesetDefId, usize)>,
+    /// Layer ID whose IntGrid `Values interface icons` multi-tileset dialog is open.
+    pub intgrid_icons_tileset_modal: Option<LayerDefId>,
+    /// Search query inside the IntGrid interface-icons tileset dialog.
+    pub intgrid_icons_tileset_search: String,
     /// Group currently being renamed inline in the left `AUTO RULES` panel.
     pub renaming_group_id: Option<AutoRuleGroupId>,
     /// Transient text buffer for inline group renaming.
@@ -276,6 +280,8 @@ impl Default for LayerViewState {
             multi_tileset_modal: None,
             multi_tileset_search: String::new(),
             pending_remove_tileset: None,
+            intgrid_icons_tileset_modal: None,
+            intgrid_icons_tileset_search: String::new(),
             renaming_group_id: None,
             group_rename_buf: String::new(),
             copied_rule_group: None,
@@ -301,6 +307,8 @@ impl LayerViewState {
             self.pending_move_entities = None;
             self.pending_bake_auto = None;
             self.intgrid_tile_picker = None;
+            self.intgrid_icons_tileset_modal = None;
+            self.intgrid_icons_tileset_search.clear();
             self.selected_group_id = None;
             self.selected_rule_id = None;
             self.hovered_rule_id = None;

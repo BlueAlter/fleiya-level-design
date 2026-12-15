@@ -488,13 +488,34 @@ pub(crate) fn configure_layer_tile_picker(
     initial_sel: Option<crate::shared::ui::tile_bounds::TileRect>,
 ) -> Option<TilePicker> {
     let bound_ids = def.effective_tileset_ids();
+    configure_tile_picker(
+        app,
+        &bound_ids,
+        def.primary_tileset_id(),
+        initial_ts_id.or(state.active_auto_tileset_id),
+        initial_sel,
+    )
+}
+
+/// Builds a [`TilePicker`] scoped to an explicit tileset list.
+///
+/// The first entry (or `primary_id`) is labelled `DEFAULT`, and every other
+/// project tileset is offered under `PROJECT TILESETS` so the floating combo
+/// can switch freely.
+pub(crate) fn configure_tile_picker(
+    app: &ShellApp,
+    tileset_ids: &[mv_core::id::TilesetDefId],
+    primary_id: Option<mv_core::id::TilesetDefId>,
+    initial_ts_id: Option<mv_core::id::TilesetDefId>,
+    initial_sel: Option<crate::shared::ui::tile_bounds::TileRect>,
+) -> Option<TilePicker> {
     let ts_id = initial_ts_id
-        .or(state.active_auto_tileset_id)
-        .or_else(|| def.primary_tileset_id())
+        .or(primary_id)
+        .or_else(|| tileset_ids.first().copied())
         .or_else(|| app.project.defs.tilesets.first().map(|ts| ts.id))?;
-    let primary_id = def.primary_tileset_id();
+    let primary_id = primary_id.or_else(|| tileset_ids.first().copied());
     let mut picker = TilePicker::new();
-    picker.available_tilesets = bound_ids
+    picker.available_tilesets = tileset_ids
         .iter()
         .filter_map(|id| {
             app.project.defs.tileset(*id).map(|ts| {
@@ -512,7 +533,7 @@ pub(crate) fn configure_layer_tile_picker(
         .defs
         .tilesets
         .iter()
-        .filter(|ts| !bound_ids.contains(&ts.id))
+        .filter(|ts| !tileset_ids.contains(&ts.id))
         .map(|ts| (ts.id, ts.name.clone()))
         .collect();
     picker.open(None, Some(ts_id), initial_sel);

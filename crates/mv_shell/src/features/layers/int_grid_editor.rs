@@ -9,6 +9,7 @@ use mv_feature_layers::{next_int_grid_value_id, UpdateLayerDefCommand};
 use mv_ui_api::AssetService;
 
 use super::attributes_card::attr_row;
+use super::auto_tile_rule_card::configure_tile_picker;
 use super::state::LayerViewState;
 use super::type_settings_card::render_layer_ops_modals;
 use super::visuals_card::render_autolayer_bindings;
@@ -19,8 +20,7 @@ use crate::shared::ui::reorder_row::{GhostPreview, Slot as BodySlot, Trailing, R
 use crate::shared::ui::section_container::SectionContainer;
 use crate::shared::ui::swatch::{color_swatch, tile_icon_button, TileIconData};
 use crate::shared::ui::text_field::{text_field, FieldOutline, FieldStyle};
-use crate::shared::ui::tile_picker::{TilePicker, TilePickerEvent, TilesetData};
-use crate::shared::ui::tileset_select::{tileset_select_full_width, TilesetSelectItem};
+use crate::shared::ui::tile_picker::{TilePickerEvent, TilesetData};
 use crate::shared::ui::workspace_metrics::{CONTROL_HEIGHT_COMPACT, CONTROL_HEIGHT_FORM};
 
 const INTGRID_PALETTE: [[u8; 4]; 6] = [
@@ -52,6 +52,266 @@ pub(crate) fn resolve_tile_icon_data(
     Some(TileIconData::new(tex.id(), uv))
 }
 
+/// Renders the always-enabled multi-tileset picker button for `Values interface icons`.
+fn render_icons_tilesets_button(
+    ui: &mut Ui,
+    t: &Tokens,
+    state: &mut LayerViewState,
+    def: &LayerDef,
+) {
+    let count = def.effective_int_grid_icons_tileset_ids().len();
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 8.0;
+        let btn = egui::Button::new(
+            RichText::new("Select Tilesets")
+                .size(11.5)
+                .strong()
+                .color(t.ink_strong),
+        )
+        .fill(t.sunken)
+        .stroke(t.hairline())
+        .corner_radius(CornerRadius::ZERO);
+        if ui.add_sized([124.0, CONTROL_HEIGHT_COMPACT], btn).clicked() {
+            state.intgrid_icons_tileset_modal = Some(def.id);
+            state.intgrid_icons_tileset_search.clear();
+        }
+        ui.label(
+            RichText::new(format!("({count})"))
+                .size(11.5)
+                .color(t.muted),
+        );
+    });
+}
+
+/// Explicitly configured interface-icon tilesets (no layer fallback).
+fn explicit_icons_tileset_ids(def: &LayerDef) -> Vec<mv_core::id::TilesetDefId> {
+    let mut out = Vec::new();
+    if let Some(id) = def.int_grid_icons_tileset_id {
+        out.push(id);
+    }
+    for &id in &def.int_grid_icons_tileset_ids {
+        if !out.contains(&id) {
+            out.push(id);
+        }
+    }
+    out
+}
+
+/// Renders the `Select Tilesets` dialog used by `Values interface icons`.
+fn render_intgrid_icons_tileset_modal(
+    app: &mut ShellApp,
+    ui: &mut Ui,
+    t: &Tokens,
+    state: &mut LayerViewState,
+) {
+    let Some(layer_id) = state.intgrid_icons_tileset_modal else {
+        return;
+    };
+    let Some(def) = app.project.defs.layer(layer_id).cloned() else {
+        state.intgrid_icons_tileset_modal = None;
+        return;
+    };
+
+    let screen_rect = ui.ctx().content_rect();
+    egui::Area::new(egui::Id::new("intgrid_icons_tileset_backdrop"))
+        .order(egui::Order::Middle)
+        .fade_in(false)
+        .fixed_pos(screen_rect.min)
+        .show(ui.ctx(), |ui| {
+            let (_, bg_resp) =
+                ui.allocate_exact_size(screen_rect.size(), egui::Sense::click_and_drag());
+            ui.painter().rect_filled(
+                bg_resp.rect,
+                CornerRadius::ZERO,
+                egui::Color32::from_black_alpha(150),
+            );
+        });
+
+    let mut draft = def.clone();
+    let mut changed = false;
+    let mut close_clicked = false;
+
+    egui::Area::new(egui::Id::new("intgrid_icons_tileset_dialog"))
+        .order(egui::Order::Foreground)
+        .fade_in(false)
+        .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0))
+        .show(ui.ctx(), |ui| {
+            crate::shared::ui::modal::dialog_shell_with_header(
+                ui,
+                t,
+                440.0,
+                &format!("VALUES INTERFACE ICONS — {}", def.name),
+                |ui| {
+                    close_clicked = ui
+                        .add(
+                            egui::Button::new(
+                                mv_canvas::icons::Icon::Close.rich(ui.ctx(), 13.0, t.ink),
+                            )
+                            .fill(egui::Color32::TRANSPARENT)
+                            .stroke(egui::Stroke::NONE),
+                        )
+                        .on_hover_text("Close")
+                        .clicked();
+                },
+                |ui| {
+                    ui.set_height(348.0);
+                    crate::shared::ui::split_panel::lock_panel_content_width(ui, |ui| {
+                        let explicit = explicit_icons_tileset_ids(&draft);
+                        let list_w = ui.available_width().max(220.0);
+                        let list_h = (ui.available_height() - 76.0).max(140.0);
+
+                        ui.label(
+                            RichText::new("TILESETS (check to enable for interface icons)")
+                                .size(11.0)
+                                .strong()
+                                .color(t.accent_ink),
+                        );
+                        ui.add_space(4.0);
+                        ui.add(
+                            egui::TextEdit::singleline(&mut state.intgrid_icons_tileset_search)
+                                .hint_text("Search tilesets...")
+                                .desired_width(list_w),
+                        );
+                        ui.add_space(6.0);
+
+                        let query = state.intgrid_icons_tileset_search.trim().to_lowercase();
+                        egui::Frame::new()
+                            .fill(t.canvas)
+                            .stroke(t.hairline())
+                            .corner_radius(CornerRadius::ZERO)
+                            .inner_margin(egui::Margin::same(6))
+                            .show(ui, |ui| {
+                                ui.set_width((list_w - 14.0).max(200.0));
+                                ui.set_min_height(list_h);
+                                egui::ScrollArea::vertical()
+                                    .id_salt("intgrid_icons_ts_scroll")
+                                    .max_height(list_h)
+                                    .auto_shrink([false, false])
+                                    .show(ui, |ui| {
+                                        ui.set_width(ui.available_width());
+                                        let mut any = false;
+                                        for ts in &app.project.defs.tilesets {
+                                            if !query.is_empty()
+                                                && !ts.name.to_lowercase().contains(&query)
+                                            {
+                                                continue;
+                                            }
+                                            any = true;
+                                            let already = explicit.contains(&ts.id);
+                                            let is_default = explicit.first() == Some(&ts.id);
+                                            let mut marked = already;
+                                            egui::Frame::new()
+                                                .fill(t.sunken)
+                                                .stroke(if already {
+                                                    egui::Stroke::new(1.0, t.accent)
+                                                } else {
+                                                    t.hairline()
+                                                })
+                                                .corner_radius(CornerRadius::ZERO)
+                                                .inner_margin(egui::Margin::symmetric(8, 6))
+                                                .show(ui, |ui| {
+                                                    ui.set_width(ui.available_width());
+                                                    ui.horizontal(|ui| {
+                                                        let name_color = if already {
+                                                            t.ink_strong
+                                                        } else {
+                                                            t.muted
+                                                        };
+                                                        if ui
+                                                            .checkbox(
+                                                                &mut marked,
+                                                                RichText::new(&ts.name)
+                                                                    .size(11.5)
+                                                                    .strong()
+                                                                    .color(name_color),
+                                                            )
+                                                            .changed()
+                                                        {
+                                                            if marked {
+                                                                draft.add_int_grid_icons_tileset(
+                                                                    ts.id,
+                                                                );
+                                                            } else {
+                                                                draft
+                                                                    .remove_int_grid_icons_tileset(
+                                                                        ts.id,
+                                                                    );
+                                                            }
+                                                            changed = true;
+                                                        }
+                                                        ui.with_layout(
+                                                            egui::Layout::right_to_left(
+                                                                egui::Align::Center,
+                                                            ),
+                                                            |ui| {
+                                                                let meta = if is_default {
+                                                                    format!(
+                                                                        "DEFAULT • {}×{}px",
+                                                                        ts.tile_size.x,
+                                                                        ts.tile_size.y
+                                                                    )
+                                                                } else {
+                                                                    format!(
+                                                                        "{}×{}px",
+                                                                        ts.tile_size.x,
+                                                                        ts.tile_size.y
+                                                                    )
+                                                                };
+                                                                ui.label(
+                                                                    RichText::new(meta)
+                                                                        .size(10.5)
+                                                                        .color(t.muted),
+                                                                );
+                                                            },
+                                                        );
+                                                    });
+                                                });
+                                            ui.add_space(4.0);
+                                        }
+                                        if !any {
+                                            ui.label(
+                                                RichText::new("No matching tilesets.")
+                                                    .size(11.0)
+                                                    .color(t.muted),
+                                            );
+                                        }
+                                    });
+                            });
+
+                        ui.add_space(10.0);
+                        ui.label(
+                            RichText::new(
+                                "Checked tilesets appear in the tile picker for IntGrid value icons. With none checked, the layer's own tilesets are used.",
+                            )
+                            .size(10.5)
+                            .color(t.muted),
+                        );
+                        ui.add_space(8.0);
+                        let done_btn =
+                            egui::Button::new(RichText::new("Done").size(11.5).strong().color(t.invert_fg))
+                                .fill(t.accent)
+                                .corner_radius(CornerRadius::ZERO);
+                        if ui
+                            .add_sized([ui.available_width(), 26.0], done_btn)
+                            .clicked()
+                        {
+                            state.intgrid_icons_tileset_modal = None;
+                        }
+                    });
+                },
+            );
+        });
+
+    if changed && draft != def {
+        let stroke = def.id.0.wrapping_add(0x4C59_5206);
+        app.execute_command(Box::new(UpdateLayerDefCommand::with_stroke(draft, stroke)));
+    }
+
+    if close_clicked || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+        state.intgrid_icons_tileset_modal = None;
+    }
+}
+
 /// Renders Section 3 (`INTGRID SETTINGS`) for an `IntGrid` layer definition.
 pub fn render_intgrid_settings_section(
     app: &mut ShellApp,
@@ -74,25 +334,14 @@ pub fn render_intgrid_settings_section(
             &mut collapse,
             |_| {},
             |ui| {
-                // 1. Values interface icons tileset
+                // 1. Values interface icons tilesets (multi-tileset, always enabled)
                 attr_row(ui, t, "Values interface icons", |ui| {
-                    let ts_items: Vec<TilesetSelectItem<_>> = app
-                        .project
-                        .defs
-                        .tilesets
-                        .iter()
-                        .map(|ts| TilesetSelectItem::new(ts.id, ts.name.clone()))
-                        .collect();
-                    let mut sel_icons = draft.int_grid_icons_tileset_id;
-                    if tileset_select_full_width(ui, &ts_items, &mut sel_icons, true) {
-                        draft.int_grid_icons_tileset_id = sel_icons;
-                        changed = true;
-                    }
+                    render_icons_tilesets_button(ui, t, state, &draft);
                 });
                 ui.add_space(6.0);
 
                 // 2. Framed Grid values table (LDtk Screenshot 6)
-                let icon_ts_id = draft.effective_int_grid_icons_tileset();
+                let icon_ts_ids = draft.effective_int_grid_icons_tileset_ids();
                 attr_row(ui, t, "Grid values", |ui| {
                     egui::Frame::new()
                         .fill(t.canvas)
@@ -112,7 +361,7 @@ pub fn render_intgrid_settings_section(
                                     &mut changed,
                                     &mut add_clicked,
                                     &mut add_group_clicked,
-                                    icon_ts_id,
+                                    &icon_ts_ids,
                                 );
                             });
                         });
@@ -156,6 +405,7 @@ pub fn render_intgrid_settings_section(
     }
 
     render_intgrid_tile_picker(app, ui, state, def);
+    render_intgrid_icons_tileset_modal(app, ui, t, state);
     render_layer_ops_modals(app, ui, state, def);
 }
 
@@ -170,7 +420,7 @@ fn render_grid_values_inner(
     changed: &mut bool,
     add_clicked: &mut bool,
     add_group_clicked: &mut bool,
-    icon_ts_id: Option<mv_core::id::TilesetDefId>,
+    icon_ts_ids: &[mv_core::id::TilesetDefId],
 ) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
@@ -355,7 +605,7 @@ fn render_grid_values_inner(
                 body.slot(ui, 2, |ui| {
                     let preview = icon_previews.get(idx).copied().flatten();
                     let resp = tile_icon_button(ui, preview);
-                    if resp.clicked() && icon_ts_id.is_some() {
+                    if resp.clicked() {
                         open_tile_idx = Some(idx);
                     } else if resp.secondary_clicked() && val.tile.is_some() {
                         val.tile = None;
@@ -410,9 +660,18 @@ fn render_grid_values_inner(
         );
 
         if let Some(idx) = open_tile_idx {
-            if let Some(ts_id) = icon_ts_id {
-                let mut picker = TilePicker::new();
-                picker.open(None, Some(ts_id), None);
+            let current_ts = draft
+                .int_grid_values
+                .get(idx)
+                .and_then(|v| v.tile)
+                .map(|tile| tile.tileset_id);
+            if let Some(picker) = configure_tile_picker(
+                app,
+                icon_ts_ids,
+                icon_ts_ids.first().copied(),
+                current_ts,
+                None,
+            ) {
                 state.intgrid_tile_picker = Some((def.id, idx, picker));
             }
         }
@@ -501,5 +760,215 @@ fn render_intgrid_tile_picker(
 
     if keep_open && picker.is_open {
         state.intgrid_tile_picker = Some((layer_id, val_idx, picker));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::epaint::ClippedShape;
+    use egui::{Context, Pos2, RawInput};
+    use mv_core::defs::{IntGridValueDef, TilesetDef};
+    use mv_core::id::{LayerDefId, TilesetDefId};
+    use mv_core::layer::LayerKind;
+
+    fn collect_texts(shapes: &[ClippedShape], out: &mut Vec<String>) {
+        fn walk(shape: &egui::Shape, out: &mut Vec<String>) {
+            match shape {
+                egui::Shape::Text(t) => out.push(t.galley.text().to_string()),
+                egui::Shape::Vec(v) => {
+                    for child in v {
+                        walk(child, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+        for s in shapes {
+            walk(&s.shape, out);
+        }
+    }
+
+    fn clickable_button_rects(shapes: &[ClippedShape]) -> Vec<Rect> {
+        fn walk(shape: &egui::Shape, out: &mut Vec<Rect>) {
+            match shape {
+                egui::Shape::Rect(r)
+                    if (r.rect.width() - 124.0).abs() < 0.5
+                        && (r.rect.height() - CONTROL_HEIGHT_COMPACT).abs() < 0.5 =>
+                {
+                    out.push(r.rect);
+                }
+                egui::Shape::Vec(v) => {
+                    for child in v {
+                        walk(child, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        for s in shapes {
+            walk(&s.shape, &mut out);
+        }
+        out.sort_by(|a, b| a.min.y.total_cmp(&b.min.y));
+        out
+    }
+
+    fn run_section(
+        ctx: &Context,
+        app: &mut ShellApp,
+        state: &mut LayerViewState,
+        def: &LayerDef,
+        events: Vec<egui::Event>,
+    ) -> (Vec<String>, Vec<Rect>) {
+        let mut out = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    Pos2::ZERO,
+                    egui::vec2(900.0, 700.0),
+                )),
+                events,
+                ..Default::default()
+            },
+            |ui| {
+                let t = Tokens::get(ui.ctx());
+                render_intgrid_settings_section(app, ui, &t, state, def);
+            },
+        );
+        out.textures_delta.clear();
+        let mut texts = Vec::new();
+        collect_texts(&out.shapes, &mut texts);
+        (texts, clickable_button_rects(&out.shapes))
+    }
+
+    fn fresh_ctx() -> Context {
+        let ctx = Context::default();
+        mv_canvas::theme::install_fonts(&ctx);
+        mv_canvas::theme::apply(&ctx, mv_canvas::theme::ThemeChoice::Dark);
+        ctx
+    }
+
+    fn test_app_with_tilesets() -> (ShellApp, LayerDef) {
+        let mut app = ShellApp::default();
+        for (id, name) in [(TilesetDefId(1), "Terrain"), (TilesetDefId(2), "Props")] {
+            let ts = TilesetDef {
+                id,
+                name: name.to_string(),
+                path: format!("{name}.png"),
+                ..Default::default()
+            };
+            app.project.defs.tilesets.push(ts);
+        }
+        let mut def = LayerDef::new(LayerDefId(1), "Collisions", LayerKind::IntGrid);
+        def.int_grid_values.push(IntGridValueDef {
+            value: 1,
+            name: "Solid".to_string(),
+            color: [255, 0, 0, 255],
+            ..Default::default()
+        });
+        app.project.defs.layers.push(def.clone());
+        (app, def)
+    }
+
+    #[test]
+    fn icons_row_uses_always_enabled_select_tilesets_button() {
+        let ctx = fresh_ctx();
+        let (mut app, def) = test_app_with_tilesets();
+        let mut state = LayerViewState::default();
+        let (texts, buttons) = run_section(&ctx, &mut app, &mut state, &def, Vec::new());
+
+        assert!(texts.iter().any(|t| t == "Values interface icons"));
+        assert!(
+            texts.iter().any(|t| t == "Select Tilesets"),
+            "the icons control must stay an enabled multi-select button, got {texts:?}"
+        );
+        assert!(texts.iter().any(|t| t == "(0)"));
+        assert!(
+            !buttons.is_empty(),
+            "the Select Tilesets button must be allocated and clickable"
+        );
+    }
+
+    #[test]
+    fn clicking_icons_select_tilesets_opens_the_modal() {
+        let ctx = fresh_ctx();
+        let (mut app, def) = test_app_with_tilesets();
+        let mut state = LayerViewState {
+            intgrid_icons_tileset_search: "stale".to_string(),
+            ..Default::default()
+        };
+
+        let (_, buttons) = run_section(&ctx, &mut app, &mut state, &def, Vec::new());
+        let icons_btn = buttons
+            .first()
+            .copied()
+            .expect("icons Select Tilesets button must exist");
+        let pos = icons_btn.center();
+
+        for pressed in [true, false] {
+            run_section(
+                &ctx,
+                &mut app,
+                &mut state,
+                &def,
+                vec![
+                    egui::Event::PointerMoved(pos),
+                    egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                ],
+            );
+        }
+
+        assert_eq!(state.intgrid_icons_tileset_modal, Some(def.id));
+        assert!(
+            state.intgrid_icons_tileset_search.is_empty(),
+            "opening the dialog must reset the search query"
+        );
+    }
+
+    #[test]
+    fn opened_tile_picker_offers_tileset_combo() {
+        let (app, def) = test_app_with_tilesets();
+        let icon_ids = def.effective_int_grid_icons_tileset_ids();
+        let picker = configure_tile_picker(&app, &icon_ids, icon_ids.first().copied(), None, None)
+            .expect("a picker must open even without bound icon tilesets");
+
+        assert_eq!(picker.tileset_id, Some(TilesetDefId(1)));
+        assert!(picker.available_tilesets.is_empty());
+        assert!(
+            picker
+                .project_tilesets
+                .iter()
+                .any(|(id, _)| *id == TilesetDefId(1))
+                && picker
+                    .project_tilesets
+                    .iter()
+                    .any(|(id, _)| *id == TilesetDefId(2)),
+            "every project tileset must be reachable from the picker combo"
+        );
+    }
+
+    #[test]
+    fn icon_tilesets_are_used_by_the_tile_picker_combo() {
+        let (app, mut def) = test_app_with_tilesets();
+        def.add_int_grid_icons_tileset(TilesetDefId(2));
+        let icon_ids = def.effective_int_grid_icons_tileset_ids();
+        assert_eq!(icon_ids, vec![TilesetDefId(2)]);
+
+        let picker = configure_tile_picker(&app, &icon_ids, icon_ids.first().copied(), None, None)
+            .expect("picker must open for icon tilesets");
+        assert_eq!(picker.tileset_id, Some(TilesetDefId(2)));
+        assert_eq!(
+            picker.available_tilesets,
+            vec![(TilesetDefId(2), "Props (DEFAULT)".to_string())]
+        );
+        assert!(picker
+            .project_tilesets
+            .iter()
+            .any(|(id, _)| *id == TilesetDefId(1)));
     }
 }
