@@ -462,3 +462,69 @@ fn test_tileset_workspace_headless_rect_target_layout_1366x768() {
     let tags_row = text_items.iter().find(|(t, _)| t.contains("Tags"));
     assert!(tags_row.is_some(), "Tags row must exist");
 }
+
+#[test]
+fn tagged_tilesets_render_tag_groups_in_left_panel() {
+    let mut p = Project::new("Tileset Tag Groups");
+    let mut terrain = TilesetDef::new(
+        TilesetDefId(1),
+        "Cavern",
+        "assets/tilesets/cavern.png",
+        UVec2::new(16, 16),
+    );
+    terrain.tags = vec!["terrain".to_string()];
+    let mut props = TilesetDef::new(
+        TilesetDefId(2),
+        "Props",
+        "assets/tilesets/props.png",
+        UVec2::new(16, 16),
+    );
+    props.tags = vec!["actor".to_string()];
+    let untagged = TilesetDef::new(
+        TilesetDefId(3),
+        "Misc",
+        "assets/tilesets/misc.png",
+        UVec2::new(16, 16),
+    );
+    p.defs.tilesets.push(terrain);
+    p.defs.tilesets.push(props);
+    p.defs.tilesets.push(untagged);
+
+    let mut app = ShellApp::new(p);
+    app.active_mode = AppMode::Tilesets;
+
+    let ctx = Context::default();
+    let mut output = ctx.run_ui(Default::default(), |ui| {
+        render_tileset_view(&mut app, ui);
+    });
+    output.textures_delta.clear();
+
+    let mut texts = Vec::new();
+    fn extract_text(s: &egui::Shape, out: &mut Vec<String>) {
+        match s {
+            egui::Shape::Text(t) => out.push(t.galley.text().to_string()),
+            egui::Shape::Vec(children) => {
+                for c in children {
+                    extract_text(c, out);
+                }
+            }
+            _ => {}
+        }
+    }
+    for s in &output.shapes {
+        extract_text(&s.shape, &mut texts);
+    }
+
+    assert!(
+        texts.iter().any(|t| t == "UNTAGGED (1)"),
+        "untagged tilesets must get their own group, got {texts:?}"
+    );
+    assert!(
+        texts.iter().any(|t| t == "ACTOR (1)"),
+        "tilesets tagged actor must be grouped, got {texts:?}"
+    );
+    assert!(
+        texts.iter().any(|t| t == "TERRAIN (1)"),
+        "tilesets tagged terrain must be grouped, got {texts:?}"
+    );
+}

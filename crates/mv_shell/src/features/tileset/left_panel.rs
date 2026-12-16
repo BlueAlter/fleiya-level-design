@@ -34,7 +34,7 @@ pub fn render_left_panel(
         .defs
         .tilesets
         .iter()
-        .map(|ts| DefItem::new(ts.id, ts.name.clone()))
+        .map(|ts| DefItem::new(ts.id, ts.name.clone()).with_tags(ts.tags.clone()))
         .collect();
 
     let config = DefLeftPanelConfig::new(tr(keys::NEW_BUTTON), tr(keys::HEADER));
