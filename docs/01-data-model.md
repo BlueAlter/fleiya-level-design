@@ -1,6 +1,6 @@
 # 01 — Data model (mv_core)
 
-Definitions (templates) are separate from Instances (level content). IDs are stable (u64 newtypes or UUID), never Vec indices.
+Definitions (templates) are separate from Instances (level content). IDs are stable (u64 newtypes plus UUID-v1-shaped string IIDs per ADR-0024), never Vec indices.
 All structs below are created in the CONTRACT phase (T-0004) for ALL domains, so feature agents only add Commands + UI + tests, not new fields
 (adding a field later = contract change, see workflow doc).
 
@@ -59,7 +59,43 @@ Rules
 - Cascades from enum removal, value deletion, and value renaming automatically update or clear bound tileset markings, with full command undo/revert parity.
 - `Grid<T>` is dense (`Vec<T>` + width/height). Sparse/chunked storage is a later ADR if needed (target v1: up to 1024x1024 cells per layer).
 
-## File format (ADR-0001, ADR-0021): multi-file JSON, every file has `"version"`, asset paths relative
+## Instance identifiers (IIDs, ADR-0024)
+
+- `Project`, `World`, `Level`, `LayerInstance` and `EntityInstance` carry a
+  `#[serde(default)] pub iid: Iid`. `Iid` is a transparent newtype around a
+  string; `""` / `Iid::default()` means unset. Valid IIDs are 36-character
+  lowercase UUID-v1-shaped strings (`8-4-4-4-12`, version nibble `1`, variant
+  nibble `8..=b`); helpers live in `mv_core::iid`.
+- Definitions (`LayerDef`, `EntityDef`, `FieldDef`, `EnumDef`, `TilesetDef`,
+  rules), tiles, IntGrid cells, grid points, fields and field instances have
+  **no** IID. Their identity remains the existing numeric ID / definition `uid`.
+- Internal identity and references remain `u64` (`WorldId`, `LevelId`,
+  `LayerDefId`, `EntityId`, `EntityRef`). IIDs are an additional stable string
+  used by the file format, the inspector and future LDtk import/export.
+- Generation is deterministic from `Project.iid_seed` and
+  `Project.next_iid`: `Project::new` uses seed `0` for reproducible tests and
+  the golden fixture; launcher-created projects use `Project::new_seeded(seed)`
+  with a shell-derived seed. `Project::allocate_iid()` advances the counter and
+  skips values already present. `Project::ensure_iids()` fills only missing
+  values (project → worlds → levels → layer instances → entity instances) and is
+  idempotent.
+- Lifecycle: `mv_io::load_project` calls `ensure_iids()` after mapping old files,
+  so v1/v2 projects gain valid IIDs on load and are saved as version 3 with all
+  IIDs. Commands allocate IIDs inside `Command::apply` and restore `next_iid` on
+  `revert`; redo reuses the same values. Renaming any object never changes its
+  IID. `DuplicateLevelCommand` gives the copy fresh level/layer/entity IIDs and
+  fresh `EntityId`s, remaps `EntityRef` values inside the copy, and clears refs
+  that point outside it. Entity duplication also assigns fresh entity IIDs.
+- `LayerInstance` IIDs are created with layer instances. In-scope creation paths
+  (`AddLayerDefCommand`, auto-layer materialisation, lazy Entities layers in
+  entity commands) assign them immediately; lazy layers created in
+  `mv_feature_tileset`/`mv_feature_level` are a logged follow-up and get filled
+  on the next load.
+- The inspector shows the real IID for world settings, level properties, the
+  selected layer instance and a single selected entity, with a `Copy` button and
+  full-value hover text. Fake `world-{id}` / `level-{id}` values are retired.
+
+## File format (ADR-0001, ADR-0021, ADR-0024): multi-file JSON, every file has `"version"`, asset paths relative
 ```
 project.mvproj                     project settings, ordered def refs, world list
 entity.mve                         entity definitions (one list)

@@ -10,11 +10,11 @@ use std::fs;
 use std::path::Path;
 
 /// Version currently supported by this binary.
-pub const SUPPORTED_VERSION: u32 = 2;
+pub const SUPPORTED_VERSION: u32 = 3;
 
-/// Version written to `world.json` and level files. Their schema did not change
-/// when the project file moved definitions out, so they stay at version 1.
-const WORLD_LEVEL_VERSION: u32 = 1;
+/// Version written to `world.json` and level files. Version 2 added `iid`
+/// fields to worlds, levels and their instances.
+const WORLD_LEVEL_VERSION: u32 = 2;
 
 /// Loads a multi-file project workspace from disk.
 pub fn load_project(project_file: &Path) -> Result<Project, IoError> {
@@ -136,6 +136,7 @@ pub fn load_project(project_file: &Path) -> Result<Project, IoError> {
 
             levels.push(Level {
                 id: level_file_data.id,
+                iid: level_file_data.iid,
                 name: level_file_data.name,
                 world_pos: level_file_data.world_pos,
                 world_depth: level_file_data.world_depth,
@@ -150,6 +151,7 @@ pub fn load_project(project_file: &Path) -> Result<Project, IoError> {
 
         worlds.push(World {
             id: world_file_data.id,
+            iid: world_file_data.iid,
             name: world_file_data.name,
             layout: world_file_data.layout,
             default_grid: world_file_data.default_grid,
@@ -160,14 +162,22 @@ pub fn load_project(project_file: &Path) -> Result<Project, IoError> {
         });
     }
 
-    Ok(Project {
+    let mut project = Project {
         version: project_file_data.version,
         name: project_file_data.name,
         defs,
         worlds,
         settings: project_file_data.settings,
         next_entity_id: project_file_data.next_entity_id,
-    })
+        iid: project_file_data.iid,
+        iid_seed: project_file_data.iid_seed,
+        next_iid: project_file_data.next_iid,
+    };
+    // Old files have no IIDs; fill them in memory and report the current
+    // version so the next save writes the upgraded schema.
+    project.ensure_iids();
+    project.version = SUPPORTED_VERSION;
+    Ok(project)
 }
 
 /// Saves a project workspace to multi-file JSON on disk.
@@ -212,6 +222,7 @@ pub fn save_project(project: &Project, project_file: &Path) -> Result<(), IoErro
             let level_file_data = LevelFile {
                 version: WORLD_LEVEL_VERSION,
                 id: level.id,
+                iid: level.iid.clone(),
                 name: level.name.clone(),
                 world_pos: level.world_pos,
                 world_depth: level.world_depth,
@@ -235,6 +246,7 @@ pub fn save_project(project: &Project, project_file: &Path) -> Result<(), IoErro
         let world_file_data = WorldFile {
             version: WORLD_LEVEL_VERSION,
             id: world.id,
+            iid: world.iid.clone(),
             name: world.name.clone(),
             layout: world.layout,
             default_grid: world.default_grid,
@@ -266,6 +278,9 @@ pub fn save_project(project: &Project, project_file: &Path) -> Result<(), IoErro
         def_refs: Some(def_refs.clone()),
         worlds: world_manifest_entries,
         next_entity_id: project.next_entity_id,
+        iid: project.iid.clone(),
+        iid_seed: project.iid_seed,
+        next_iid: project.next_iid,
     };
 
     let project_json = format_json(&project_file_data, project_file)?;

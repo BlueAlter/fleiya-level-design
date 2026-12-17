@@ -32,6 +32,28 @@ enum FileDialogAction {
     NewProject,
 }
 
+/// Derives a non-zero IID seed for a real project created from the launcher.
+///
+/// `SystemTime` lives only in the shell; `mv_core` stays wall-clock-free. The
+/// process-local counter and PID keep two projects created in the same
+/// nanosecond from sharing an IID sequence.
+fn fresh_iid_seed() -> u64 {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos() as u64)
+        .unwrap_or(0);
+    let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
+    let pid = u64::from(std::process::id());
+    let seed = nanos ^ pid.rotate_left(17) ^ seq.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    if seed == 0 {
+        1
+    } else {
+        seed
+    }
+}
+
 /// A file dialog whose worker thread has not reported back yet.
 struct PendingFileDialog {
     action: FileDialogAction,
@@ -732,7 +754,7 @@ impl ShellApp {
         name: &str,
         path: &std::path::Path,
     ) -> Result<(), mv_io::IoError> {
-        let project = Project::new(name);
+        let project = Project::new_seeded(name, fresh_iid_seed());
         self.project = project;
         self.enum_saved = self.project.defs.enums.clone();
         self.enum_draft = self.project.defs.enums.clone();

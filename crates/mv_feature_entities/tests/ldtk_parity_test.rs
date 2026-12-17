@@ -128,6 +128,7 @@ fn limit_behaviors_move_discard_and_prevent_revert_cleanly() {
 
     // 1. Place first Boss
     let e1 = EntityInstance {
+        iid: Default::default(),
         id: next_entity_id(&project),
         def_id: def_b,
         pos_px: IVec2::new(16, 16),
@@ -144,6 +145,7 @@ fn limit_behaviors_move_discard_and_prevent_revert_cleanly() {
     // 2. MoveLastOne: placing second moves the existing Boss
     let snapshot_after_first = project.clone();
     let e2 = EntityInstance {
+        iid: Default::default(),
         id: next_entity_id(&project),
         def_id: def_b,
         pos_px: IVec2::new(64, 48),
@@ -177,6 +179,7 @@ fn limit_behaviors_move_discard_and_prevent_revert_cleanly() {
     let snapshot_before_discard = project.clone();
     let new_id = next_entity_id(&project);
     let e3 = EntityInstance {
+        iid: Default::default(),
         id: new_id,
         def_id: def_b,
         pos_px: IVec2::new(96, 96),
@@ -211,6 +214,7 @@ fn limit_behaviors_move_discard_and_prevent_revert_cleanly() {
         &project, def_b, world_id, level_1_id, layer_id
     ));
     let e4 = EntityInstance {
+        iid: Default::default(),
         id: next_entity_id(&project),
         def_id: def_b,
         pos_px: IVec2::ZERO,
@@ -241,6 +245,7 @@ fn symmetrical_entity_ref_updates_and_reverts_both_ends() {
     {
         for (idx, id) in [id1, id2, id3].into_iter().enumerate() {
             list.push(EntityInstance {
+                iid: Default::default(),
                 id,
                 def_id: def_a,
                 pos_px: IVec2::new(idx as i32 * 32, 0),
@@ -318,6 +323,7 @@ fn allowed_refs_filters_and_smart_color_resolves() {
         .data
     {
         list.push(EntityInstance {
+            iid: Default::default(),
             id: id_a,
             def_id: def_a,
             pos_px: IVec2::ZERO,
@@ -325,6 +331,7 @@ fn allowed_refs_filters_and_smart_color_resolves() {
             fields: FieldValues::new(),
         });
         list.push(EntityInstance {
+            iid: Default::default(),
             id: id_b,
             def_id: def_b,
             pos_px: IVec2::new(32, 0),

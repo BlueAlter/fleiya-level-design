@@ -122,6 +122,9 @@ impl InspectorSection for EntityInspectorSection {
                     left_label(ui, LABEL_W, "LEVEL", t.faint);
                     ui.label(RichText::new(format!("Level #{}", level_id.0)).color(t.muted));
                 });
+                if entities.len() == 1 {
+                    render_iid_row(ui, &t, LABEL_W, &entities[0].iid);
+                }
 
                 if entities.len() == 1 {
                     let allow_oob = defs.first().is_some_and(|d| d.allow_out_of_bounds);
@@ -472,6 +475,35 @@ fn left_label(ui: &mut Ui, width: f32, text: &str, color: egui::Color32) {
             ui.label(RichText::new(text).size(10.5).color(color));
         },
     );
+}
+
+/// Read-only entity IID row with truncation, full-value hover and Copy.
+fn render_iid_row(ui: &mut Ui, t: &Tokens, label_w: f32, iid: &mv_core::Iid) {
+    let iid_str = iid.as_str();
+    ui.horizontal(|ui| {
+        left_label(ui, label_w, "IID", t.faint);
+        let w = ui.available_width();
+        let btn_w = 44.0;
+        let text_w = (w - btn_w - 4.0).max(24.0);
+        ui.allocate_ui_with_layout(
+            vec2(text_w, 20.0),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                ui.add(
+                    egui::Label::new(RichText::new(iid_str).size(10.5).monospace().color(t.muted))
+                        .truncate()
+                        .selectable(false),
+                )
+                .on_hover_text(iid_str);
+            },
+        );
+        if ui
+            .add_sized([btn_w, 20.0], egui::Button::new("Copy"))
+            .clicked()
+        {
+            ui.ctx().copy_text(iid_str.to_string());
+        }
+    });
 }
 
 struct LevelTransform<'a> {

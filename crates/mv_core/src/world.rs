@@ -2,6 +2,7 @@
 
 use crate::defs::LayerDef;
 use crate::id::{LevelId, WorldId};
+use crate::iid::Iid;
 use crate::layer::LayerKind;
 use crate::level::Level;
 use crate::marking::tags_eq;
@@ -30,6 +31,9 @@ fn default_new_level_size() -> UVec2 {
 pub struct World {
     /// Stable identifier for this world.
     pub id: WorldId,
+    /// Stable string IID for this world (UUID-v1-shaped).
+    #[serde(default)]
+    pub iid: Iid,
     /// Display name (e.g. "Overworld", "Nether").
     pub name: String,
     /// Level arrangement layout style.
@@ -53,6 +57,7 @@ impl Default for World {
     fn default() -> Self {
         Self {
             id: WorldId(0),
+            iid: Iid::nil(),
             name: String::new(),
             layout: WorldLayout::Free,
             default_grid: None,
@@ -69,6 +74,7 @@ impl World {
     pub fn new(id: WorldId, name: impl Into<String>) -> Self {
         Self {
             id,
+            iid: Iid::nil(),
             name: name.into(),
             ..Self::default()
         }

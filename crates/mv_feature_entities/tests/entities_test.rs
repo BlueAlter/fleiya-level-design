@@ -115,6 +115,7 @@ fn fixture() -> Fixture {
         layer_def_id,
         LayerData::Entities(vec![
             EntityInstance {
+                iid: Default::default(),
                 id: EntityId::new(1),
                 def_id: enemy_def_id,
                 pos_px: IVec2::new(16, 16),
@@ -127,6 +128,7 @@ fn fixture() -> Fixture {
                 },
             },
             EntityInstance {
+                iid: Default::default(),
                 id: EntityId::new(2),
                 def_id: entity_def_id,
                 pos_px: IVec2::new(64, 16),
@@ -138,6 +140,7 @@ fn fixture() -> Fixture {
                 },
             },
             EntityInstance {
+                iid: Default::default(),
                 id: EntityId::new(3),
                 def_id: enemy_def_id,
                 pos_px: IVec2::new(96, 16),

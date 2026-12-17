@@ -3,6 +3,7 @@
 use crate::fields::FieldValues;
 use crate::grid::Grid;
 use crate::id::{EntityDefId, EntityId, LayerDefId, TilesetDefId};
+use crate::iid::Iid;
 use glam::{IVec2, UVec2};
 use serde::{Deserialize, Serialize};
 
@@ -49,6 +50,9 @@ impl TileRef {
 pub struct EntityInstance {
     /// Stable entity instance ID.
     pub id: EntityId,
+    /// Stable string IID for this entity instance (UUID-v1-shaped).
+    #[serde(default)]
+    pub iid: Iid,
     /// Identifier of the entity template definition.
     pub def_id: EntityDefId,
     /// Position in level pixel coordinates.
@@ -63,6 +67,7 @@ impl Default for EntityInstance {
     fn default() -> Self {
         Self {
             id: EntityId(0),
+            iid: Iid::nil(),
             def_id: EntityDefId(0),
             pos_px: IVec2::ZERO,
             size_px: UVec2::new(16, 16),
@@ -99,6 +104,9 @@ fn is_zero_ivec2(v: &IVec2) -> bool {
 /// Concrete layer instance attached to a level.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LayerInstance {
+    /// Stable string IID for this layer instance (UUID-v1-shaped).
+    #[serde(default)]
+    pub iid: Iid,
     /// Identifier of the defining layer template.
     pub def_id: LayerDefId,
     /// Visibility toggle state.
@@ -120,6 +128,7 @@ impl LayerInstance {
     /// Creates a new layer instance.
     pub fn new(def_id: LayerDefId, data: LayerData) -> Self {
         Self {
+            iid: Iid::nil(),
             def_id,
             visible: true,
             opacity: 1.0,

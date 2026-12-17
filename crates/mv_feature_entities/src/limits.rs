@@ -123,6 +123,9 @@ pub struct PlaceEntityWithLimitsCommand {
     layer_def_id: LayerDefId,
     entity: EntityInstance,
     prev_next_entity_id: Option<u64>,
+    prev_next_iid: Option<Option<u64>>,
+    next_iid_after: Option<Option<u64>>,
+    created_layer: bool,
     removed_excess: Vec<RemovedExcess>,
     cleared_refs: Vec<ClearedRef>,
     moved_last: Option<MovedLast>,
@@ -137,6 +140,9 @@ impl PlaceEntityWithLimitsCommand {
             layer_def_id,
             entity,
             prev_next_entity_id: None,
+            prev_next_iid: None,
+            next_iid_after: None,
+            created_layer: false,
             removed_excess: Vec::new(),
             cleared_refs: Vec::new(),
             moved_last: None,
@@ -166,6 +172,11 @@ impl Command for PlaceEntityWithLimitsCommand {
             .entity(self.entity.def_id)
             .cloned()
             .ok_or(CoreError::EntityDefNotFound(self.entity.def_id))?;
+        crate::instance_commands::validate_entities_layer_target(
+            p,
+            self.level_id,
+            self.layer_def_id,
+        )?;
 
         self.removed_excess.clear();
         self.cleared_refs.clear();
@@ -262,11 +273,20 @@ impl Command for PlaceEntityWithLimitsCommand {
         let next_floor = self.entity.id.0.saturating_add(1);
         p.next_entity_id = Some(p.next_entity_id.unwrap_or(next_floor).max(next_floor));
 
-        let entities = crate::instance_commands::ensure_entities_layer_mut(
-            p,
-            self.level_id,
-            self.layer_def_id,
-        )?;
+        self.prev_next_iid = Some(p.next_iid);
+        self.created_layer =
+            crate::instance_commands::ensure_entities_layer(p, self.level_id, self.layer_def_id)?;
+        if self.entity.iid.is_empty() {
+            self.entity.iid = p.allocate_iid();
+        }
+        if self.next_iid_after.is_none() {
+            self.next_iid_after = Some(p.next_iid);
+        } else {
+            p.next_iid = self.next_iid_after.flatten();
+        }
+
+        let entities =
+            crate::instance_commands::entities_layer_mut(p, self.level_id, self.layer_def_id)?;
         entities.push(self.entity.clone());
         self.inserted = true;
         Ok(())
@@ -289,13 +309,23 @@ impl Command for PlaceEntityWithLimitsCommand {
         }
 
         if self.inserted {
-            if let Some(LayerData::Entities(entities)) = p
-                .level_mut(self.level_id)
-                .and_then(|l| l.layer_mut(self.layer_def_id))
-                .map(|layer| &mut layer.data)
-            {
-                if let Some(pos) = entities.iter().rposition(|e| e.id == self.entity.id) {
-                    entities.remove(pos);
+            if let Some(level) = p.level_mut(self.level_id) {
+                if let Some(layer) = level.layer_mut(self.layer_def_id) {
+                    if let LayerData::Entities(entities) = &mut layer.data {
+                        if let Some(pos) = entities.iter().rposition(|e| e.id == self.entity.id) {
+                            entities.remove(pos);
+                        }
+                    }
+                }
+                if self.created_layer {
+                    if let Some(pos) = level
+                        .layers
+                        .iter()
+                        .position(|l| l.def_id == self.layer_def_id)
+                    {
+                        level.layers.remove(pos);
+                    }
+                    self.created_layer = false;
                 }
             }
             self.inserted = false;
@@ -316,6 +346,9 @@ impl Command for PlaceEntityWithLimitsCommand {
         }
 
         p.next_entity_id = self.prev_next_entity_id.take();
+        if let Some(prev) = self.prev_next_iid.take() {
+            p.next_iid = prev;
+        }
     }
 
     fn merge(&mut self, _next: &dyn Command) -> bool {
@@ -365,6 +398,7 @@ mod tests {
         assert!(p.level(lvl_id).unwrap().layer(ldef_id).is_none());
 
         let ent = EntityInstance {
+            iid: Default::default(),
             id: EntityId::new(10),
             def_id: edef_id,
             pos_px: glam::IVec2::new(32, 32),
@@ -372,6 +406,7 @@ mod tests {
             fields: FieldValues::default(),
         };
         let mut cmd = PlaceEntityWithLimitsCommand::new(lvl_id, ldef_id, ent);
+        let before = p.clone();
         cmd.apply(&mut p).expect("places onto new level");
 
         let layer = p
@@ -379,10 +414,14 @@ mod tests {
             .unwrap()
             .layer(ldef_id)
             .expect("layer lazily created");
+        assert!(layer.iid.is_valid());
         assert!(matches!(&layer.data, LayerData::Entities(list) if list.len() == 1));
 
         cmd.revert(&mut p);
-        let layer_after = p.level(lvl_id).unwrap().layer(ldef_id).unwrap();
-        assert!(matches!(&layer_after.data, LayerData::Entities(list) if list.is_empty()));
+        assert!(
+            p.level(lvl_id).unwrap().layer(ldef_id).is_none(),
+            "revert removes the lazily created layer"
+        );
+        assert_eq!(p, before, "revert restores the IID counter and layer list");
     }
 }

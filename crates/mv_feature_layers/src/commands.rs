@@ -20,6 +20,8 @@ pub struct AddLayerDefCommand {
     def: LayerDef,
     inserted_index: Option<usize>,
     inserted_level_layers: Vec<InsertedLevelLayer>,
+    prev_next_iid: Option<Option<u64>>,
+    next_iid_after: Option<Option<u64>>,
 }
 
 impl AddLayerDefCommand {
@@ -29,6 +31,8 @@ impl AddLayerDefCommand {
             def,
             inserted_index: None,
             inserted_level_layers: Vec::new(),
+            prev_next_iid: None,
+            next_iid_after: None,
         }
     }
 
@@ -51,6 +55,19 @@ impl Command for AddLayerDefCommand {
         self.inserted_index = Some(idx);
         p.defs.layers.push(self.def.clone());
 
+        self.prev_next_iid = Some(p.next_iid);
+        let instance_count: usize = p
+            .worlds
+            .iter()
+            .filter(|world| world.layer_matches(&self.def))
+            .map(|world| world.levels.len())
+            .sum();
+        let mut new_iids = Vec::with_capacity(instance_count);
+        for _ in 0..instance_count {
+            new_iids.push(p.allocate_iid());
+        }
+        let mut new_iids = new_iids.into_iter();
+
         // Instantiate layer instance in each level matching LayerDef (filtered by World layer tags)
         self.inserted_level_layers.clear();
         for world in &mut p.worlds {
@@ -68,12 +85,20 @@ impl Command for AddLayerDefCommand {
                     LayerKind::Auto => LayerData::Auto,
                 };
 
-                let instance = LayerInstance::new(self.def.id, data);
+                let mut instance = LayerInstance::new(self.def.id, data);
+                if let Some(iid) = new_iids.next() {
+                    instance.iid = iid;
+                }
                 let inst_idx = level.layers.len();
                 level.layers.push(instance);
                 self.inserted_level_layers
                     .push((world.id, level.id, inst_idx));
             }
+        }
+        if self.next_iid_after.is_none() {
+            self.next_iid_after = Some(p.next_iid);
+        } else {
+            p.next_iid = self.next_iid_after.flatten();
         }
 
         Ok(())
@@ -100,6 +125,10 @@ impl Command for AddLayerDefCommand {
                     }
                 }
             }
+        }
+
+        if let Some(prev) = self.prev_next_iid.take() {
+            p.next_iid = prev;
         }
     }
 
@@ -580,6 +609,8 @@ pub struct ToggleLayerVisibilityCommand {
     layer_def_id: LayerDefId,
     previous_visible: Option<bool>,
     created_instance: bool,
+    prev_next_iid: Option<Option<u64>>,
+    next_iid_after: Option<Option<u64>>,
 }
 
 impl ToggleLayerVisibilityCommand {
@@ -590,6 +621,8 @@ impl ToggleLayerVisibilityCommand {
             layer_def_id,
             previous_visible: None,
             created_instance: false,
+            prev_next_iid: None,
+            next_iid_after: None,
         }
     }
 }
@@ -613,8 +646,18 @@ impl Command for ToggleLayerVisibilityCommand {
             return Err(CoreError::LayerNotFound(self.layer_def_id));
         }
 
+        self.prev_next_iid = Some(p.next_iid);
         let mut instance = LayerInstance::new(self.layer_def_id, LayerData::Auto);
+        instance.iid = p.allocate_iid();
+        if self.next_iid_after.is_none() {
+            self.next_iid_after = Some(p.next_iid);
+        } else {
+            p.next_iid = self.next_iid_after.flatten();
+        }
         instance.visible = false;
+        let level = p
+            .level_mut(self.level_id)
+            .ok_or(CoreError::LevelNotFound(self.level_id))?;
         level.layers.push(instance);
         self.previous_visible = None;
         self.created_instance = true;
@@ -634,6 +677,9 @@ impl Command for ToggleLayerVisibilityCommand {
                 .position(|l| l.def_id == self.layer_def_id)
             {
                 level.layers.remove(idx);
+            }
+            if let Some(prev) = self.prev_next_iid.take() {
+                p.next_iid = prev;
             }
             return;
         }

@@ -5,11 +5,13 @@
 //! world overview.
 
 use std::any::Any;
+use std::collections::HashMap;
 
 use glam::IVec2;
 use mv_core::command::{Command, DocKind};
 use mv_core::error::CoreError;
-use mv_core::id::{LevelId, WorldId};
+use mv_core::id::{EntityId, LevelId, WorldId};
+use mv_core::layer::LayerData;
 use mv_core::project::Project;
 use mv_core::world::WorldLayout;
 
@@ -23,6 +25,10 @@ pub struct DuplicateLevelCommand {
     offset: IVec2,
     created: Option<mv_core::level::Level>,
     inserted_at: Option<usize>,
+    prev_next_iid: Option<Option<u64>>,
+    next_iid_after: Option<Option<u64>>,
+    prev_next_entity_id: Option<Option<u64>>,
+    next_entity_id_after: Option<Option<u64>>,
 }
 
 impl DuplicateLevelCommand {
@@ -42,6 +48,10 @@ impl DuplicateLevelCommand {
             offset,
             created: None,
             inserted_at: None,
+            prev_next_iid: None,
+            next_iid_after: None,
+            prev_next_entity_id: None,
+            next_entity_id_after: None,
         }
     }
 
@@ -53,11 +63,18 @@ impl DuplicateLevelCommand {
 
 impl Command for DuplicateLevelCommand {
     fn apply(&mut self, p: &mut Project) -> Result<(), CoreError> {
-        let world = p
-            .world_mut(self.world_id)
-            .ok_or(CoreError::WorldNotFound(self.world_id))?;
-
         if let Some(copy) = self.created.clone() {
+            self.prev_next_iid = Some(p.next_iid);
+            self.prev_next_entity_id = Some(p.next_entity_id);
+            if let Some(after) = self.next_iid_after {
+                p.next_iid = after;
+            }
+            if let Some(after) = self.next_entity_id_after {
+                p.next_entity_id = after;
+            }
+            let world = p
+                .world_mut(self.world_id)
+                .ok_or(CoreError::WorldNotFound(self.world_id))?;
             let at = self
                 .inserted_at
                 .map(|index| index.min(world.levels.len()))
@@ -66,6 +83,9 @@ impl Command for DuplicateLevelCommand {
             return Ok(());
         }
 
+        let world = p
+            .world(self.world_id)
+            .ok_or(CoreError::WorldNotFound(self.world_id))?;
         let source = world
             .level(self.source_id)
             .cloned()
@@ -76,12 +96,47 @@ impl Command for DuplicateLevelCommand {
             .position(|level| level.id == self.source_id)
             .ok_or(CoreError::LevelNotFound(self.source_id))?;
 
+        self.prev_next_iid = Some(p.next_iid);
+        self.prev_next_entity_id = Some(p.next_entity_id);
+
         let mut copy = source;
         copy.id = self.new_id;
         copy.name = self.new_name.clone();
         copy.world_pos += self.offset;
+        copy.iid = p.allocate_iid();
+        for layer in &mut copy.layers {
+            layer.iid = p.allocate_iid();
+        }
 
-        let at = source_index.saturating_add(1).min(world.levels.len());
+        let mut entity_map: HashMap<EntityId, EntityId> = HashMap::new();
+        for layer in &mut copy.layers {
+            if let LayerData::Entities(entities) = &mut layer.data {
+                for entity in entities {
+                    let old_id = entity.id;
+                    let new_entity_id = p.allocate_entity_id();
+                    entity.id = new_entity_id;
+                    entity.iid = p.allocate_iid();
+                    entity_map.insert(old_id, new_entity_id);
+                }
+            }
+        }
+        copy.fields.remap_entity_refs(&entity_map);
+        for layer in &mut copy.layers {
+            if let LayerData::Entities(entities) = &mut layer.data {
+                for entity in entities {
+                    entity.fields.remap_entity_refs(&entity_map);
+                }
+            }
+        }
+
+        self.next_iid_after = Some(p.next_iid);
+        self.next_entity_id_after = Some(p.next_entity_id);
+        let at = source_index.saturating_add(1);
+        // Re-borrow after the counter allocations above.
+        let world = p
+            .world_mut(self.world_id)
+            .ok_or(CoreError::WorldNotFound(self.world_id))?;
+        let at = at.min(world.levels.len());
         world.levels.insert(at, copy.clone());
         self.inserted_at = Some(at);
         self.created = Some(copy);
@@ -97,6 +152,12 @@ impl Command for DuplicateLevelCommand {
             {
                 self.created = Some(world.levels.remove(index));
             }
+        }
+        if let Some(prev) = self.prev_next_iid.take() {
+            p.next_iid = prev;
+        }
+        if let Some(prev) = self.prev_next_entity_id.take() {
+            p.next_entity_id = prev;
         }
     }
 
@@ -310,6 +371,9 @@ impl<C: Command> Command for WorldScopedCommand<C> {
 mod tests {
     use super::*;
     use glam::UVec2;
+    use mv_core::fields::{FieldValue, FieldValues};
+    use mv_core::id::{EntityDefId, EntityId, LayerDefId};
+    use mv_core::layer::{EntityInstance, LayerData, LayerInstance};
     use mv_core::level::Level;
     use mv_core::world::World;
 
@@ -384,6 +448,159 @@ mod tests {
             Err(CoreError::LevelNotFound(LevelId::new(99)))
         );
         assert_eq!(project, before);
+    }
+
+    #[test]
+    fn duplicate_level_remaps_entity_ids_iids_and_refs() {
+        let mut project = Project::new("Duplicate IIDs");
+        let world_id = WorldId::new(1);
+        let mut world = World::new(world_id, "Overworld");
+
+        let mut source = Level::new(LevelId(1), "Source", UVec2::new(100, 80));
+        let mut first_fields = FieldValues::new();
+        first_fields.set("ally", FieldValue::EntityRef(Some(EntityId(2))));
+        first_fields.set("note", FieldValue::String("keep".to_string()));
+        let mut second_fields = FieldValues::new();
+        second_fields.set(
+            "buddy",
+            FieldValue::Array(vec![
+                FieldValue::EntityRef(Some(EntityId(1))),
+                FieldValue::EntityRef(Some(EntityId(99))),
+            ]),
+        );
+        let mut layer = LayerInstance::new(
+            LayerDefId(5),
+            LayerData::Entities(vec![
+                EntityInstance {
+                    id: EntityId(1),
+                    def_id: EntityDefId(1),
+                    pos_px: IVec2::new(10, 10),
+                    size_px: UVec2::splat(16),
+                    fields: first_fields,
+                    ..Default::default()
+                },
+                EntityInstance {
+                    id: EntityId(2),
+                    def_id: EntityDefId(1),
+                    pos_px: IVec2::new(30, 10),
+                    size_px: UVec2::splat(16),
+                    fields: second_fields,
+                    ..Default::default()
+                },
+            ]),
+        );
+        layer.iid = mv_core::Iid::new("11111111-1111-1111-8111-111111111111");
+        source.layers.push(layer);
+        source
+            .fields
+            .set("focus", FieldValue::EntityRef(Some(EntityId(2))));
+        source
+            .fields
+            .set("external", FieldValue::EntityRef(Some(EntityId(99))));
+
+        let mut other = Level::new(LevelId(2), "Other", UVec2::new(100, 80));
+        let mut other_layer = LayerInstance::new(
+            LayerDefId(5),
+            LayerData::Entities(vec![EntityInstance {
+                id: EntityId(99),
+                def_id: EntityDefId(1),
+                pos_px: IVec2::ZERO,
+                size_px: UVec2::splat(16),
+                ..Default::default()
+            }]),
+        );
+        other_layer.iid = mv_core::Iid::new("22222222-2222-1222-8222-222222222222");
+        other.layers.push(other_layer);
+
+        world.levels.push(source);
+        world.levels.push(other);
+        project.worlds.push(world);
+        project.ensure_iids();
+        let before = project.clone();
+        let source_before = before
+            .world(world_id)
+            .and_then(|w| w.level(LevelId(1)))
+            .cloned()
+            .expect("source exists");
+
+        let mut command = DuplicateLevelCommand::new(
+            world_id,
+            LevelId(1),
+            LevelId(3),
+            "Source copy",
+            IVec2::new(0, 120),
+        );
+        command.apply(&mut project).expect("duplicate applies");
+        let after = project.clone();
+
+        let world = project.world(world_id).expect("world exists");
+        let source_after = world.level(LevelId(1)).expect("source untouched");
+        assert_eq!(
+            source_after, &source_before,
+            "source level must remain untouched"
+        );
+
+        let copy = world.level(LevelId(3)).expect("copy exists");
+        assert!(copy.iid.is_valid());
+        assert_ne!(copy.iid, source_after.iid);
+        let copy_layer = copy.layer(LayerDefId(5)).expect("copy layer");
+        let source_layer = source_after.layer(LayerDefId(5)).expect("source layer");
+        assert!(copy_layer.iid.is_valid());
+        assert_ne!(copy_layer.iid, source_layer.iid);
+
+        let LayerData::Entities(copy_entities) = &copy_layer.data else {
+            panic!("copy layer is Entities");
+        };
+        assert_eq!(copy_entities.len(), 2);
+        let new_first = copy_entities[0].id;
+        let new_second = copy_entities[1].id;
+        assert_ne!(new_first, EntityId(1));
+        assert_ne!(new_second, EntityId(2));
+        assert_ne!(new_first, new_second);
+        assert!(copy_entities[0].iid.is_valid());
+        assert!(copy_entities[1].iid.is_valid());
+        assert_ne!(copy_entities[0].iid, copy_entities[1].iid);
+        assert_ne!(copy_entities[0].iid, source_layer_iid(source_layer));
+
+        assert_eq!(
+            copy_entities[0].fields.get("ally"),
+            Some(&FieldValue::EntityRef(Some(new_second)))
+        );
+        assert_eq!(
+            copy_entities[0].fields.get("note"),
+            Some(&FieldValue::String("keep".to_string()))
+        );
+        assert_eq!(
+            copy_entities[1].fields.get("buddy"),
+            Some(&FieldValue::Array(vec![
+                FieldValue::EntityRef(Some(new_first)),
+                FieldValue::EntityRef(None),
+            ]))
+        );
+        assert_eq!(
+            copy.fields.get("focus"),
+            Some(&FieldValue::EntityRef(Some(new_second)))
+        );
+        assert_eq!(
+            copy.fields.get("external"),
+            Some(&FieldValue::EntityRef(None))
+        );
+
+        let mut all = project.all_iids();
+        let count = all.len();
+        all.sort();
+        all.dedup();
+        assert_eq!(all.len(), count, "duplicated IIDs must stay unique");
+
+        command.revert(&mut project);
+        assert_eq!(project, before, "revert restores level and counters");
+
+        command.apply(&mut project).expect("redo applies");
+        assert_eq!(project, after, "redo reuses duplicated ids and counters");
+    }
+
+    fn source_layer_iid(layer: &mv_core::layer::LayerInstance) -> mv_core::Iid {
+        layer.iid.clone()
     }
 
     #[test]

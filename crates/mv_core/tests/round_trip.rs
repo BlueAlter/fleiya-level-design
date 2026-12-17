@@ -263,6 +263,7 @@ fn test_core_model_serde_round_trip() {
     );
 
     let entity_inst = EntityInstance {
+        iid: Default::default(),
         id: entity_inst_id,
         def_id: entity_def_id,
         pos_px: IVec2::new(32, 48),

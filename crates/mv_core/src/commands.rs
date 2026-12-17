@@ -3,6 +3,7 @@
 use crate::command::{Command, DocKind};
 use crate::error::CoreError;
 use crate::id::{LevelId, WorldId};
+use crate::layer::LayerData;
 use crate::level::Level;
 use crate::project::Project;
 use crate::world::World;
@@ -14,6 +15,8 @@ use std::any::Any;
 pub struct AddWorldCommand {
     world: Option<World>,
     created_id: Option<WorldId>,
+    prev_next_iid: Option<Option<u64>>,
+    next_iid_after: Option<Option<u64>>,
 }
 
 impl AddWorldCommand {
@@ -22,16 +25,27 @@ impl AddWorldCommand {
         Self {
             world: Some(world),
             created_id: None,
+            prev_next_iid: None,
+            next_iid_after: None,
         }
     }
 }
 
 impl Command for AddWorldCommand {
     fn apply(&mut self, p: &mut Project) -> Result<(), CoreError> {
-        let world = self
+        let mut world = self
             .world
             .take()
             .ok_or_else(|| CoreError::DefNotFound("World already applied".to_string()))?;
+        self.prev_next_iid = Some(p.next_iid);
+        if world.iid.is_empty() {
+            world.iid = p.allocate_iid();
+        }
+        if self.next_iid_after.is_none() {
+            self.next_iid_after = Some(p.next_iid);
+        } else {
+            p.next_iid = self.next_iid_after.flatten();
+        }
         self.created_id = Some(world.id);
         p.worlds.push(world);
         Ok(())
@@ -43,6 +57,9 @@ impl Command for AddWorldCommand {
                 let removed = p.worlds.remove(idx);
                 self.world = Some(removed);
             }
+        }
+        if let Some(prev) = self.prev_next_iid.take() {
+            p.next_iid = prev;
         }
     }
 
@@ -189,6 +206,8 @@ pub struct AddLevelCommand {
     pub world_id: WorldId,
     level: Option<Level>,
     created_id: Option<LevelId>,
+    prev_next_iid: Option<Option<u64>>,
+    next_iid_after: Option<Option<u64>>,
 }
 
 impl AddLevelCommand {
@@ -198,16 +217,42 @@ impl AddLevelCommand {
             world_id,
             level: Some(level),
             created_id: None,
+            prev_next_iid: None,
+            next_iid_after: None,
         }
     }
 }
 
 impl Command for AddLevelCommand {
     fn apply(&mut self, p: &mut Project) -> Result<(), CoreError> {
-        let level = self
+        if p.world(self.world_id).is_none() {
+            return Err(CoreError::WorldNotFound(self.world_id));
+        }
+        let mut level = self
             .level
             .take()
             .ok_or_else(|| CoreError::DefNotFound("Level already added".to_string()))?;
+        self.prev_next_iid = Some(p.next_iid);
+        if level.iid.is_empty() {
+            level.iid = p.allocate_iid();
+        }
+        for layer in &mut level.layers {
+            if layer.iid.is_empty() {
+                layer.iid = p.allocate_iid();
+            }
+            if let LayerData::Entities(entities) = &mut layer.data {
+                for entity in entities {
+                    if entity.iid.is_empty() {
+                        entity.iid = p.allocate_iid();
+                    }
+                }
+            }
+        }
+        if self.next_iid_after.is_none() {
+            self.next_iid_after = Some(p.next_iid);
+        } else {
+            p.next_iid = self.next_iid_after.flatten();
+        }
         self.created_id = Some(level.id);
         let world = p
             .world_mut(self.world_id)
@@ -224,6 +269,9 @@ impl Command for AddLevelCommand {
                     self.level = Some(removed);
                 }
             }
+        }
+        if let Some(prev) = self.prev_next_iid.take() {
+            p.next_iid = prev;
         }
     }
 

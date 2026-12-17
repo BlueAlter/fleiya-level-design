@@ -339,3 +339,14 @@ Headless Xvfb screenshots inspected at `/tmp/opencode/dock_reexpanded.png`,
 - [ ] In Settings > GENERAL, `World zoom-out threshold` shows a visible rail (not blending into the card), a purple filled portion up to the handle, and an outlined handle.
 - [ ] In Settings > CANVAS, `Zoom Speed` and `Pan Speed` use the same rail/fill/handle treatment in both Dark and Light themes.
 - [ ] Hovering and dragging a slider still moves the handle, updates the value, and keeps the numeric field in sync.
+
+## Instance Identifiers (IIDs)
+- [ ] World Settings, Level Properties, the selected Layer (Level) group and the single-entity inspector each show a real UUID-v1-shaped IID instead of `world-{id}` / `level-{id}` placeholder strings.
+- [ ] Every IID row has a `Copy` button that copies the exact untruncated IID string to the system clipboard.
+- [ ] Narrowing the inspector truncates a long IID without widening the panel, and hovering the value shows the full IID in a tooltip.
+- [ ] Renaming a project, world, level, layer or entity leaves its displayed IID unchanged.
+- [ ] Saving a project and reopening it keeps the same IIDs for project, worlds, levels, layers and entities.
+- [ ] Creating a new project from the launcher gives it a valid project IID, and creating two projects does not reuse the same IID sequence.
+- [ ] Opening an older project file (without IIDs) loads successfully and populates valid unique IIDs for all instances; saving writes them as format version 3.
+- [ ] Duplicating a level gives the copy fresh level, layer and entity IIDs, keeps references between entities in the copy pointing at the copied entities, and leaves the source level unchanged.
+- [ ] Multi-selecting several entities does not show an IID row (single entity only), and the inspector still renders without changes to the custom-field editors.

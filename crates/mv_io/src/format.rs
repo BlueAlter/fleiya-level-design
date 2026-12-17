@@ -3,7 +3,7 @@
 use glam::{IVec2, UVec2};
 use mv_core::id::{EntityDefId, EnumDefId, LayerDefId, TilesetDefId};
 use mv_core::{
-    Definitions, FieldValues, LayerInstance, LevelId, ProjectSettings, WorldId, WorldLayout,
+    Definitions, FieldValues, Iid, LayerInstance, LevelId, ProjectSettings, WorldId, WorldLayout,
 };
 use serde::{Deserialize, Serialize};
 
@@ -33,6 +33,15 @@ pub struct ProjectFile {
     /// Monotonic high-water mark for allocating non-reusable `EntityId` values.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next_entity_id: Option<u64>,
+    /// Stable string IID for this project (UUID-v1-shaped).
+    #[serde(default)]
+    pub iid: Iid,
+    /// Seed for deterministic project-scoped IID generation.
+    #[serde(default)]
+    pub iid_seed: u64,
+    /// Monotonic counter for allocating non-reusable IIDs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_iid: Option<u64>,
 }
 
 /// One definition stored in an external file. `file` is relative to the
@@ -80,6 +89,9 @@ pub struct WorldFile {
     pub version: u32,
     /// World identifier.
     pub id: WorldId,
+    /// Stable string IID for this world (UUID-v1-shaped).
+    #[serde(default)]
+    pub iid: Iid,
     /// World title.
     pub name: String,
     /// World layout arrangement style.
@@ -118,6 +130,9 @@ pub struct LevelFile {
     pub version: u32,
     /// Level identifier.
     pub id: LevelId,
+    /// Stable string IID for this level (UUID-v1-shaped).
+    #[serde(default)]
+    pub iid: Iid,
     /// Level title.
     pub name: String,
     /// Position within world.

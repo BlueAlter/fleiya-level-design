@@ -166,30 +166,7 @@ fn render_world_settings_group(ui: &mut Ui, cx: &mut EditorCtx, t: &Tokens, worl
             let mut changed = false;
 
             table_row(ui, t, "IID", |ui| {
-                let w = ui.available_width();
-                let iid_str = format!("world-{}", world.id.0);
-                let btn_w = 44.0;
-                let text_w = (w - btn_w - 4.0).max(24.0);
-                ui.horizontal(|ui| {
-                    ui.allocate_ui_with_layout(
-                        vec2(text_w, ROW_H),
-                        egui::Layout::left_to_right(egui::Align::Center),
-                        |ui| {
-                            ui.add(
-                                egui::Label::new(
-                                    RichText::new(&iid_str).monospace().color(t.muted),
-                                )
-                                .truncate(),
-                            );
-                        },
-                    );
-                    if ui
-                        .add_sized([btn_w, ROW_H], egui::Button::new("Copy"))
-                        .clicked()
-                    {
-                        ui.ctx().copy_text(iid_str);
-                    }
-                });
+                render_iid_row(ui, t, &world.iid);
             });
 
             table_row(ui, t, "World identifier", |ui| {
@@ -359,30 +336,7 @@ fn render_level_properties_group(ui: &mut Ui, cx: &mut EditorCtx, t: &Tokens, le
             let mut changed = false;
 
             table_row(ui, t, "IID", |ui| {
-                let w = ui.available_width();
-                let iid_str = format!("level-{}", level.id.0);
-                let btn_w = 44.0;
-                let text_w = (w - btn_w - 4.0).max(24.0);
-                ui.horizontal(|ui| {
-                    ui.allocate_ui_with_layout(
-                        vec2(text_w, ROW_H),
-                        egui::Layout::left_to_right(egui::Align::Center),
-                        |ui| {
-                            ui.add(
-                                egui::Label::new(
-                                    RichText::new(&iid_str).monospace().color(t.muted),
-                                )
-                                .truncate(),
-                            );
-                        },
-                    );
-                    if ui
-                        .add_sized([btn_w, ROW_H], egui::Button::new("Copy"))
-                        .clicked()
-                    {
-                        ui.ctx().copy_text(iid_str);
-                    }
-                });
+                render_iid_row(ui, t, &level.iid);
             });
 
             table_row(ui, t, "Level identifier", |ui| {
@@ -579,6 +533,9 @@ fn render_layer_instance_group(
         Some(t.accent),
         |ui| {
             ui.spacing_mut().item_spacing.y = ROW_GAP;
+            table_row(ui, t, "IID", |ui| {
+                render_iid_row(ui, t, &layer_inst.iid);
+            });
             table_row(ui, t, "NAME", |ui| {
                 ui.spacing_mut().interact_size.x = ROW_H;
                 ui.label(RichText::new(&layer_def.name).strong().color(t.ink_strong));
@@ -876,6 +833,35 @@ fn row_text_edit(buf: &mut String) -> TextEdit<'_> {
         .clip_text(true)
 }
 
+/// Read-only IID row: monospace muted text truncated to fit with the full value
+/// on hover, plus a `Copy` button that copies the untouched IID string.
+fn render_iid_row(ui: &mut Ui, t: &Tokens, iid: &mv_core::Iid) {
+    let iid_str = iid.as_str();
+    let w = ui.available_width();
+    let btn_w = 44.0;
+    let text_w = (w - btn_w - 4.0).max(24.0);
+    ui.horizontal(|ui| {
+        ui.allocate_ui_with_layout(
+            vec2(text_w, ROW_H),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                ui.add(
+                    egui::Label::new(RichText::new(iid_str).monospace().color(t.muted))
+                        .truncate()
+                        .selectable(false),
+                )
+                .on_hover_text(iid_str);
+            },
+        );
+        if ui
+            .add_sized([btn_w, ROW_H], egui::Button::new("Copy"))
+            .clicked()
+        {
+            ui.ctx().copy_text(iid_str.to_string());
+        }
+    });
+}
+
 /// One inspector row: fixed label cell followed by a value column strictly
 /// constrained to the remaining group width (`panel > margin > group > fields`).
 /// Supports single-line or multi-line stacked controls inside the value column.
@@ -967,6 +953,7 @@ mod tests {
         let mut world = World::new(WORLD, "World_1");
         world.levels.push(level);
         project.worlds.push(world);
+        project.ensure_iids();
         project
     }
 
@@ -1104,6 +1091,69 @@ mod tests {
         assert!(
             text.contains("CUSTOM FIELDS"),
             "level fields should stay reachable"
+        );
+    }
+
+    #[test]
+    fn inspector_shows_real_world_and_level_iids_with_copy() {
+        let project = fixture();
+        let world_iid = project.world(WORLD).expect("world").iid.to_string();
+        let level_iid = project.level(LEVEL).expect("level").iid.to_string();
+        assert!(project.world(WORLD).expect("world").iid.is_valid());
+        assert!(project.level(LEVEL).expect("level").iid.is_valid());
+
+        let session = SessionState {
+            active_world_mode: Some(WORLD),
+            active_level: Some(LEVEL),
+            ..Default::default()
+        };
+        let text = render(&project, &session);
+        assert!(
+            text.contains(&world_iid),
+            "world IID missing from inspector:\n{text}"
+        );
+        assert!(
+            text.contains(&level_iid),
+            "level IID missing from inspector:\n{text}"
+        );
+        assert!(!text.contains("world-1"), "fake world id must be gone");
+        assert!(!text.contains("level-1"), "fake level id must be gone");
+        assert!(
+            text.matches("Copy").count() >= 2,
+            "world and level IID rows need Copy buttons:\n{text}"
+        );
+    }
+
+    #[test]
+    fn inspector_shows_real_layer_iid_with_copy() {
+        let project = fixture();
+        let layer_iid = project
+            .level(LEVEL)
+            .and_then(|level| level.layer(LAYER))
+            .expect("layer instance")
+            .iid
+            .to_string();
+        assert!(project.level(LEVEL).expect("level").iid.is_valid());
+        assert!(
+            project
+                .level(LEVEL)
+                .and_then(|level| level.layer(LAYER))
+                .is_some_and(|layer| layer.iid.is_valid()),
+            "fixture layer must have a valid IID"
+        );
+        let session = SessionState {
+            active_level: Some(LEVEL),
+            active_layer: Some(LAYER),
+            ..Default::default()
+        };
+        let text = render(&project, &session);
+        assert!(
+            text.contains(&layer_iid),
+            "layer IID missing from inspector:\n{text}"
+        );
+        assert!(
+            text.matches("Copy").count() >= 2,
+            "layer and level IID rows need Copy buttons:\n{text}"
         );
     }
 }

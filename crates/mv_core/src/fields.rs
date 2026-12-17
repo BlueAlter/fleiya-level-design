@@ -4,7 +4,7 @@ use crate::defs::TilesetRect;
 use crate::id::{EntityDefId, EntityId, EnumDefId, FieldDefId, TilesetDefId};
 use glam::IVec2;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 /// Supported primitive and structured field types (100% LDtk parity).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -64,6 +64,24 @@ pub enum FieldValue {
     Tile(Option<TilesetRect>),
     /// Array of child field values.
     Array(Vec<FieldValue>),
+}
+
+impl FieldValue {
+    /// Remaps `EntityRef` values in place through `map` (see
+    /// [`FieldValues::remap_entity_refs`]).
+    pub fn remap_entity_refs(&mut self, map: &HashMap<EntityId, EntityId>) {
+        match self {
+            FieldValue::EntityRef(target) => {
+                *target = target.and_then(|id| map.get(&id).copied());
+            }
+            FieldValue::Array(items) => {
+                for item in items {
+                    item.remap_entity_refs(map);
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 /// Language mode for `FieldType::Multilines` syntax/editor hints.
@@ -402,5 +420,68 @@ impl FieldValues {
     /// Iterates over all key-value pairs.
     pub fn iter(&self) -> impl Iterator<Item = (&String, &FieldValue)> {
         self.values.iter()
+    }
+
+    /// Rewrites every `EntityRef` value through `map`, recursing into arrays.
+    ///
+    /// Targets present in `map` are replaced by the mapped id; targets outside
+    /// the map are cleared to `None` (matching LDtk's duplication behaviour).
+    pub fn remap_entity_refs(&mut self, map: &HashMap<EntityId, EntityId>) {
+        for value in self.values.values_mut() {
+            value.remap_entity_refs(map);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn remap_entity_refs_remaps_inside_and_clears_outside_map() {
+        let mut map = HashMap::new();
+        map.insert(EntityId(1), EntityId(10));
+        map.insert(EntityId(2), EntityId(20));
+
+        let mut values = FieldValues::new();
+        values.set("inside", FieldValue::EntityRef(Some(EntityId(1))));
+        values.set("outside", FieldValue::EntityRef(Some(EntityId(9))));
+        values.set("none", FieldValue::EntityRef(None));
+        values.set(
+            "nested",
+            FieldValue::Array(vec![
+                FieldValue::EntityRef(Some(EntityId(2))),
+                FieldValue::Array(vec![
+                    FieldValue::EntityRef(Some(EntityId(1))),
+                    FieldValue::EntityRef(Some(EntityId(7))),
+                ]),
+                FieldValue::Int(42),
+            ]),
+        );
+        values.set("text", FieldValue::String("keep".to_string()));
+
+        values.remap_entity_refs(&map);
+
+        assert_eq!(
+            values.get("inside"),
+            Some(&FieldValue::EntityRef(Some(EntityId(10))))
+        );
+        assert_eq!(values.get("outside"), Some(&FieldValue::EntityRef(None)));
+        assert_eq!(values.get("none"), Some(&FieldValue::EntityRef(None)));
+        assert_eq!(
+            values.get("nested"),
+            Some(&FieldValue::Array(vec![
+                FieldValue::EntityRef(Some(EntityId(20))),
+                FieldValue::Array(vec![
+                    FieldValue::EntityRef(Some(EntityId(10))),
+                    FieldValue::EntityRef(None),
+                ]),
+                FieldValue::Int(42),
+            ]))
+        );
+        assert_eq!(
+            values.get("text"),
+            Some(&FieldValue::String("keep".to_string()))
+        );
     }
 }

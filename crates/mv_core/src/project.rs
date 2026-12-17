@@ -2,6 +2,7 @@
 
 use crate::defs::{Definitions, EntityDef, EnumDef, LayerDef, TilesetDef};
 use crate::id::{EntityDefId, EntityId, EnumDefId, LayerDefId, LevelId, TilesetDefId, WorldId};
+use crate::iid::{allocate_from_seed, Iid};
 use crate::layer::LayerData;
 use crate::level::Level;
 use crate::world::World;
@@ -39,22 +40,132 @@ pub struct Project {
     /// Monotonic high-water mark for allocating non-reusable `EntityId` values.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next_entity_id: Option<u64>,
+    /// Stable string IID for this project (UUID-v1-shaped).
+    #[serde(default)]
+    pub iid: Iid,
+    /// Seed for deterministic project-scoped IID generation.
+    #[serde(default)]
+    pub iid_seed: u64,
+    /// Monotonic counter for allocating non-reusable IIDs (`None` = none yet).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_iid: Option<u64>,
 }
 
 impl Project {
     /// Current format version for new projects.
-    pub const CURRENT_VERSION: u32 = 2;
+    pub const CURRENT_VERSION: u32 = 3;
 
-    /// Creates a new empty project with the specified name.
+    /// Creates a new empty project with the specified name and the default
+    /// deterministic IID seed (`0`).
     pub fn new(name: impl Into<String>) -> Self {
-        Self {
+        Self::new_seeded(name, 0)
+    }
+
+    /// Creates a new empty project whose IID sequence is derived from `seed`.
+    ///
+    /// The project IID is allocated immediately so a new project already has a
+    /// valid identifier; [`Project::new`] passes `0` so tests and fixtures are
+    /// byte-identical across runs.
+    pub fn new_seeded(name: impl Into<String>, seed: u64) -> Self {
+        let mut project = Self {
             version: Self::CURRENT_VERSION,
             name: name.into(),
             defs: Definitions::new(),
             worlds: Vec::new(),
             settings: ProjectSettings::default(),
             next_entity_id: None,
+            iid: Iid::nil(),
+            iid_seed: seed,
+            next_iid: None,
+        };
+        let mut next_iid = project.next_iid;
+        let iid = allocate_from_seed(seed, &mut next_iid, &[]);
+        project.next_iid = next_iid;
+        project.iid = iid;
+        project
+    }
+
+    /// Allocates the next deterministic IID for this project, skipping any value
+    /// already present in the project.
+    pub fn allocate_iid(&mut self) -> Iid {
+        let used = self.all_iids();
+        let mut next_iid = self.next_iid;
+        let iid = allocate_from_seed(self.iid_seed, &mut next_iid, &used);
+        self.next_iid = next_iid;
+        iid
+    }
+
+    /// Collects every IID currently assigned in the project (excluding empty).
+    pub fn all_iids(&self) -> Vec<Iid> {
+        let mut out = Vec::new();
+        if !self.iid.is_empty() {
+            out.push(self.iid.clone());
         }
+        for world in &self.worlds {
+            if !world.iid.is_empty() {
+                out.push(world.iid.clone());
+            }
+            for level in &world.levels {
+                if !level.iid.is_empty() {
+                    out.push(level.iid.clone());
+                }
+                for layer in &level.layers {
+                    if !layer.iid.is_empty() {
+                        out.push(layer.iid.clone());
+                    }
+                    if let LayerData::Entities(entities) = &layer.data {
+                        for entity in entities {
+                            if !entity.iid.is_empty() {
+                                out.push(entity.iid.clone());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// Assigns valid IIDs to every instance that does not have one yet.
+    ///
+    /// Walks project → worlds → levels → layer instances → entity instances in
+    /// stable order. Existing IIDs are never modified and calling this twice is
+    /// a no-op, so it is safe to run on old files at load time.
+    pub fn ensure_iids(&mut self) {
+        let seed = self.iid_seed;
+        let mut next_iid = self.next_iid;
+        let mut used = self.all_iids();
+
+        if self.iid.is_empty() {
+            self.iid = allocate_from_seed(seed, &mut next_iid, &used);
+        }
+        for world in &mut self.worlds {
+            if world.iid.is_empty() {
+                world.iid = allocate_from_seed(seed, &mut next_iid, &used);
+                used.push(world.iid.clone());
+            }
+            for level in &mut world.levels {
+                if level.iid.is_empty() {
+                    level.iid = allocate_from_seed(seed, &mut next_iid, &used);
+                    used.push(level.iid.clone());
+                }
+                for layer in &mut level.layers {
+                    if layer.iid.is_empty() {
+                        layer.iid = allocate_from_seed(seed, &mut next_iid, &used);
+                        used.push(layer.iid.clone());
+                    }
+                    if let LayerData::Entities(entities) = &mut layer.data {
+                        for entity in entities {
+                            if entity.iid.is_empty() {
+                                entity.iid = allocate_from_seed(seed, &mut next_iid, &used);
+                                used.push(entity.iid.clone());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        self.next_iid = next_iid;
     }
 
     /// Returns the highest live `EntityId` raw value across all worlds and levels.

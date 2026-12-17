@@ -121,6 +121,7 @@ fn fixture() -> Fixture {
         layer_def_id,
         LayerData::Entities(vec![
             EntityInstance {
+                iid: Default::default(),
                 id: EntityId::new(1),
                 def_id: player_def_id,
                 pos_px: IVec2::new(16, 16),
@@ -128,6 +129,7 @@ fn fixture() -> Fixture {
                 fields: player_values,
             },
             EntityInstance {
+                iid: Default::default(),
                 id: EntityId::new(2),
                 def_id: enemy_def_id,
                 pos_px: IVec2::new(64, 64),
@@ -135,6 +137,7 @@ fn fixture() -> Fixture {
                 fields: enemy_a,
             },
             EntityInstance {
+                iid: Default::default(),
                 id: EntityId::new(3),
                 def_id: enemy_def_id,
                 pos_px: IVec2::new(96, 64),
@@ -183,6 +186,7 @@ fn add_entity_instances_applies_and_reverts() {
         .expect("def");
     let instances = vec![
         EntityInstance {
+            iid: Default::default(),
             id: EntityId::new(10),
             def_id: def.id,
             pos_px: IVec2::new(32, 32),
@@ -190,6 +194,7 @@ fn add_entity_instances_applies_and_reverts() {
             fields: default_field_values(&def, &project.defs.enums),
         },
         EntityInstance {
+            iid: Default::default(),
             id: EntityId::new(11),
             def_id: def.id,
             pos_px: IVec2::new(48, 48),
@@ -230,6 +235,7 @@ fn add_entity_instances_rejects_duplicate_ids() {
         .cloned()
         .expect("def");
     let duplicate = EntityInstance {
+        iid: Default::default(),
         id: EntityId::new(2),
         def_id: def.id,
         pos_px: IVec2::ZERO,
@@ -800,6 +806,69 @@ fn inspector_applies_to_entity_selection_and_renders_headlessly() {
 }
 
 #[test]
+fn entity_inspector_shows_real_iid_with_copy() {
+    let fixture = fixture();
+    let entity_iid = {
+        let mut project = fixture.project.clone();
+        project.ensure_iids();
+        let iid = entity(&project, &fixture, 1).iid.clone();
+        assert!(iid.is_valid());
+
+        let undo = UndoStack::new();
+        let session = SessionState::default();
+        let mut events = Vec::new();
+        let mut pending = Vec::new();
+        let assets = NoopAssetService;
+        let mut section = EntityInspectorSection::new();
+        let selection = Selection::Entities(vec![EntityId::new(1)]);
+
+        let ctx = egui::Context::default();
+        let mut output = ctx.run_ui(Default::default(), |ui| {
+            let mut cx = EditorCtx::new(
+                &project,
+                &undo,
+                &session,
+                &mut events,
+                &mut pending,
+                &assets,
+            );
+            section.ui(ui, &mut cx, &selection);
+        });
+        output.textures_delta.clear();
+
+        let mut text = String::new();
+        fn walk(shape: &egui::Shape, out: &mut String) {
+            match shape {
+                egui::Shape::Text(t) => {
+                    out.push_str(t.galley.text());
+                    out.push('\n');
+                }
+                egui::Shape::Vec(items) => {
+                    for item in items {
+                        walk(item, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+        for clipped in &output.shapes {
+            walk(&clipped.shape, &mut text);
+        }
+        assert!(
+            text.contains(iid.as_str()),
+            "entity IID missing from inspector:\n{text}"
+        );
+        assert!(text.contains("Copy"), "entity IID row needs a Copy button");
+        iid
+    };
+    assert_eq!(
+        entity(&fixture.project, &fixture, 1).iid,
+        Default::default()
+    );
+    assert!(entity_iid.is_valid());
+}
+
+#[test]
 fn register_exposes_panel_handler_and_inspector() {
     let mut registry = Registry::new();
     register(&mut registry);
@@ -1196,6 +1265,7 @@ fn duplicate_keeps_copies_on_the_source_layer() {
         .push(LayerInstance::new(
             extra_layer,
             LayerData::Entities(vec![EntityInstance {
+                iid: Default::default(),
                 id: EntityId::new(4),
                 def_id: def.id,
                 pos_px: IVec2::new(16, 16),
@@ -1270,6 +1340,7 @@ fn add_and_remove_commands_do_not_merge() {
         .cloned()
         .expect("player def");
     let instance = |id: u64| EntityInstance {
+        iid: Default::default(),
         id: EntityId::new(id),
         def_id: def.id,
         pos_px: IVec2::ZERO,
@@ -1347,6 +1418,7 @@ fn entities_in_level_ignore_ids_from_other_levels() {
     first.layers.push(LayerInstance::new(
         LayerDefId::new(1),
         LayerData::Entities(vec![EntityInstance {
+            iid: Default::default(),
             id: EntityId::new(1),
             def_id: EntityDefId::new(1),
             pos_px: IVec2::ZERO,
@@ -1360,6 +1432,7 @@ fn entities_in_level_ignore_ids_from_other_levels() {
     second.layers.push(LayerInstance::new(
         LayerDefId::new(1),
         LayerData::Entities(vec![EntityInstance {
+            iid: Default::default(),
             id: EntityId::new(2),
             def_id: EntityDefId::new(1),
             pos_px: IVec2::ZERO,
@@ -1404,6 +1477,8 @@ fn hidden_entity_layer_renders_no_shapes() {
                 project: &project,
                 selection: &selection,
                 is_active: true,
+                show_intgrid_overlay: false,
+                show_collisions: false,
                 opacity: 1.0,
                 assets: &mv_ui_api::assets::NoopAssetService,
             };
@@ -1543,4 +1618,56 @@ fn set_entity_bounds_merges_and_undoes() {
 
     stack.undo(&mut project).expect("single undo");
     assert_eq!(project, snapshot);
+}
+
+#[test]
+fn add_entity_instances_assigns_unique_iids_and_reverts_cleanly() {
+    let fixture = fixture();
+    let mut project = fixture.project.clone();
+    let snapshot = project.clone();
+    let def = project
+        .defs
+        .entity(fixture.player_def_id)
+        .cloned()
+        .expect("def");
+    let instances = vec![
+        EntityInstance {
+            id: EntityId::new(10),
+            def_id: def.id,
+            size_px: def.size_px,
+            ..Default::default()
+        },
+        EntityInstance {
+            id: EntityId::new(11),
+            def_id: def.id,
+            size_px: def.size_px,
+            ..Default::default()
+        },
+    ];
+
+    let mut stack = UndoStack::new();
+    stack
+        .execute(
+            Box::new(AddEntityInstancesCommand::new(
+                fixture.level_id,
+                fixture.layer_def_id,
+                instances,
+            )),
+            &mut project,
+        )
+        .expect("place entities");
+    let after = project.clone();
+
+    let added_1 = entity(&project, &fixture, 10);
+    let added_2 = entity(&project, &fixture, 11);
+    assert!(added_1.iid.is_valid());
+    assert!(added_2.iid.is_valid());
+    assert_ne!(added_1.iid, added_2.iid);
+    assert_ne!(project.next_iid, snapshot.next_iid);
+
+    stack.undo(&mut project).expect("undo");
+    assert_eq!(project, snapshot, "undo restores IID counter and layer");
+
+    stack.redo(&mut project).expect("redo");
+    assert_eq!(project, after, "redo reuses the assigned IIDs");
 }

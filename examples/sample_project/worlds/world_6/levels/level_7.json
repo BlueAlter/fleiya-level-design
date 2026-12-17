@@ -1,6 +1,7 @@
 {
-  "version": 1,
+  "version": 2,
   "id": 7,
+  "iid": "00000002-0000-11e0-96ce-a9397b1dcdaf",
   "name": "StartRoom",
   "world_pos": [
     0,
@@ -13,6 +14,7 @@
   ],
   "layers": [
     {
+      "iid": "00000003-0000-11e0-8fed-a9397b1dcdaf",
       "def_id": 4,
       "visible": true,
       "data": {
@@ -281,12 +283,14 @@
       }
     },
     {
+      "iid": "00000004-0000-11e0-8aca-a9397b1dcdaf",
       "def_id": 5,
       "visible": true,
       "data": {
         "Entities": [
           {
             "id": 8,
+            "iid": "00000005-0000-11e0-835a-a9397b1dcdaf",
             "def_id": 3,
             "pos_px": [
               32,
@@ -314,6 +318,7 @@
       }
     },
     {
+      "iid": "00000006-0000-11e0-a000-a9397b1dcdaf",
       "def_id": 6,
       "visible": true,
       "data": {
@@ -582,6 +587,7 @@
       }
     },
     {
+      "iid": "00000007-0000-11e0-8dd7-a9397b1dcdaf",
       "def_id": 8,
       "visible": true,
       "data": {
@@ -850,6 +856,7 @@
       }
     },
     {
+      "iid": "00000008-0000-11e0-b636-a9397b1dcdaf",
       "def_id": 9,
       "visible": true,
       "data": {
@@ -1118,6 +1125,7 @@
       }
     },
     {
+      "iid": "00000009-0000-11e0-a064-a9397b1dcdaf",
       "def_id": 10,
       "visible": true,
       "data": {
@@ -1386,6 +1394,7 @@
       }
     },
     {
+      "iid": "0000000a-0000-11e0-afca-a9397b1dcdaf",
       "def_id": 11,
       "visible": true,
       "data": {
@@ -1654,6 +1663,7 @@
       }
     },
     {
+      "iid": "0000000b-0000-11e0-b09d-a9397b1dcdaf",
       "def_id": 12,
       "visible": true,
       "data": {
@@ -1922,6 +1932,7 @@
       }
     },
     {
+      "iid": "0000000c-0000-11e0-8f03-a9397b1dcdaf",
       "def_id": 13,
       "visible": true,
       "data": {
@@ -2190,6 +2201,7 @@
       }
     },
     {
+      "iid": "0000000d-0000-11e0-8aff-a9397b1dcdaf",
       "def_id": 14,
       "visible": true,
       "data": {
@@ -2458,6 +2470,7 @@
       }
     },
     {
+      "iid": "0000000e-0000-11e0-a63e-a9397b1dcdaf",
       "def_id": 15,
       "visible": true,
       "data": {
@@ -2726,6 +2739,7 @@
       }
     },
     {
+      "iid": "0000000f-0000-11e0-9005-a9397b1dcdaf",
       "def_id": 16,
       "visible": true,
       "data": {
@@ -2994,6 +3008,7 @@
       }
     },
     {
+      "iid": "00000010-0000-11e0-9207-a9397b1dcdaf",
       "def_id": 17,
       "visible": true,
       "data": {
@@ -3262,6 +3277,7 @@
       }
     },
     {
+      "iid": "00000011-0000-11e0-b363-a9397b1dcdaf",
       "def_id": 18,
       "visible": true,
       "data": {
@@ -3530,6 +3546,7 @@
       }
     },
     {
+      "iid": "00000012-0000-11e0-b032-a9397b1dcdaf",
       "def_id": 19,
       "visible": true,
       "data": {
@@ -3798,6 +3815,7 @@
       }
     },
     {
+      "iid": "00000013-0000-11e0-9a44-a9397b1dcdaf",
       "def_id": 20,
       "visible": true,
       "data": {
@@ -4066,6 +4084,7 @@
       }
     },
     {
+      "iid": "00000014-0000-11e0-818c-a9397b1dcdaf",
       "def_id": 21,
       "visible": true,
       "data": {
@@ -4334,6 +4353,7 @@
       }
     },
     {
+      "iid": "00000015-0000-11e0-a5c7-a9397b1dcdaf",
       "def_id": 22,
       "visible": true,
       "data": {
@@ -4602,6 +4622,7 @@
       }
     },
     {
+      "iid": "00000016-0000-11e0-8e0a-a9397b1dcdaf",
       "def_id": 23,
       "visible": true,
       "data": {

@@ -1,6 +1,7 @@
 {
-  "version": 1,
+  "version": 2,
   "id": 6,
+  "iid": "00000001-0000-11e0-9cc1-a9397b1dcdaf",
   "name": "SampleWorld",
   "layout": "Free",
   "default_grid": null,

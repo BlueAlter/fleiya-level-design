@@ -130,6 +130,7 @@ impl EntityCanvasTool {
             let offset = IVec2::new(grid.x.max(1), grid.y.max(1));
             let mut copy = source.clone();
             copy.id = EntityId::new(next_id);
+            copy.iid = mv_core::Iid::nil();
             next_id = next_id.saturating_add(1);
             copy.pos_px = clamp_position(source.pos_px + offset, copy.size_px, level.size_px);
             new_ids.push(copy.id);
@@ -196,6 +197,7 @@ impl EntityCanvasTool {
         let position =
             clamp_position_for_def(raw_pos, def.size_px, level.size_px, def.allow_out_of_bounds);
         let entity = EntityInstance {
+            iid: Default::default(),
             id: next_entity_id(cx.project()),
             def_id,
             pos_px: position,

@@ -1,5 +1,10 @@
-use mv_core::{EntityDef, EntityDefId, EnumDef, EnumDefId, LayerDef, LayerDefId, LayerKind};
-use mv_core::{Project, TilesetDef, TilesetDefId};
+use glam::UVec2;
+use mv_core::grid::Grid;
+use mv_core::layer::EntityInstance;
+use mv_core::{
+    EntityDef, EntityDefId, EntityId, EnumDef, EnumDefId, LayerData, LayerDef, LayerDefId,
+    LayerInstance, LayerKind, Level, LevelId, Project, TilesetDef, TilesetDefId, World, WorldId,
+};
 use mv_io::format::ProjectFile;
 use mv_io::{load_project, save_project, IoError};
 use std::fs;
@@ -79,7 +84,7 @@ fn save_writes_one_file_per_kind_and_refs_in_order() {
     let raw = fs::read_to_string(&project_file).expect("read project file");
     let value: serde_json::Value = serde_json::from_str(&raw).expect("parse project");
     assert_eq!(value["format"], "mapveil.project");
-    assert_eq!(value["version"], 2);
+    assert_eq!(value["version"], 3);
     assert!(value.get("defs").is_none(), "inline defs must be gone");
     assert_eq!(value["def_refs"]["layers"][0]["id"], 5);
     assert_eq!(value["def_refs"]["layers"][1]["id"], 6);
@@ -98,7 +103,200 @@ fn save_writes_one_file_per_kind_and_refs_in_order() {
     assert_eq!(loaded.defs.enums, project.defs.enums);
     assert_eq!(loaded.defs.entities, project.defs.entities);
     assert_eq!(loaded.defs.layers, project.defs.layers);
-    assert_eq!(loaded.version, 2);
+    assert_eq!(loaded.version, 3);
+    assert_eq!(loaded.iid, project.iid);
+    assert_eq!(loaded.iid_seed, project.iid_seed);
+    assert_eq!(loaded.next_iid, project.next_iid);
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn seeded_project_iid_metadata_survives_round_trip() {
+    let dir = temp_dir("seed_meta");
+    let project_file = dir.join("project.mvproj");
+    let project = Project::new_seeded("Seeded", 0xDEAD_BEEF);
+
+    save_project(&project, &project_file).expect("save succeeds");
+    let loaded = load_project(&project_file).expect("load succeeds");
+
+    assert_eq!(loaded.iid, project.iid);
+    assert!(loaded.iid.is_valid());
+    assert_eq!(loaded.iid_seed, 0xDEAD_BEEF);
+    assert_eq!(loaded.next_iid, project.next_iid);
+    assert_eq!(loaded, project);
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+fn strip_iid_fields(value: &mut serde_json::Value) {
+    match value {
+        serde_json::Value::Object(map) => {
+            map.remove("iid");
+            map.remove("iid_seed");
+            map.remove("next_iid");
+            for child in map.values_mut() {
+                strip_iid_fields(child);
+            }
+        }
+        serde_json::Value::Array(items) => {
+            for child in items {
+                strip_iid_fields(child);
+            }
+        }
+        _ => {}
+    }
+}
+
+#[test]
+fn legacy_v2_project_without_iids_loads_fills_and_saves_version_three() {
+    let dir = temp_dir("v2_iid_fill");
+    let project_file = dir.join("project.mvproj");
+    fs::create_dir_all(dir.join("assets/tilesets")).expect("assets dir");
+    write_png_header(&dir.join("assets/tilesets/dungeon.png"), 64, 32);
+
+    let mut project = sample_project();
+    project.iid = Default::default();
+    project.iid_seed = 0;
+    project.next_iid = None;
+    let mut world = World::new(WorldId(2), "OldWorld");
+    let mut level = Level::new(LevelId(4), "OldLevel", UVec2::new(64, 64));
+    level.layers.push(LayerInstance::new(
+        LayerDefId(5),
+        LayerData::IntGrid(Grid::new(4, 4, 0)),
+    ));
+    level.layers.push(LayerInstance::new(
+        LayerDefId(6),
+        LayerData::Entities(vec![EntityInstance {
+            id: EntityId(9),
+            def_id: EntityDefId(11),
+            size_px: UVec2::splat(16),
+            ..Default::default()
+        }]),
+    ));
+    world.levels.push(level);
+    project.worlds.push(world);
+    save_project(&project, &project_file).expect("write base project");
+
+    let project_json = fs::read_to_string(&project_file).expect("read project");
+    let mut project_value: serde_json::Value =
+        serde_json::from_str(&project_json).expect("parse project");
+    strip_iid_fields(&mut project_value);
+    project_value["version"] = serde_json::json!(2);
+    fs::write(
+        &project_file,
+        serde_json::to_string_pretty(&project_value).expect("serialize v2 project"),
+    )
+    .expect("write v2 project");
+
+    let world_path = dir.join(
+        project_value["worlds"][0]["file"]
+            .as_str()
+            .expect("world file path"),
+    );
+    let mut world_value: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&world_path).expect("read world"))
+            .expect("parse world");
+    strip_iid_fields(&mut world_value);
+    world_value["version"] = serde_json::json!(1);
+    fs::write(
+        &world_path,
+        serde_json::to_string_pretty(&world_value).expect("serialize v1 world"),
+    )
+    .expect("write v1 world");
+
+    let level_path = world_path.parent().expect("world dir").join(
+        world_value["levels"][0]["file"]
+            .as_str()
+            .expect("level file"),
+    );
+    let mut level_value: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&level_path).expect("read level"))
+            .expect("parse level");
+    strip_iid_fields(&mut level_value);
+    level_value["version"] = serde_json::json!(1);
+    fs::write(
+        &level_path,
+        serde_json::to_string_pretty(&level_value).expect("serialize v1 level"),
+    )
+    .expect("write v1 level");
+
+    // Sanity check: the written v2 fixture really has no IID keys anywhere.
+    let legacy_project = fs::read_to_string(&project_file).expect("read legacy project");
+    let legacy_world = fs::read_to_string(&world_path).expect("read legacy world");
+    let legacy_level = fs::read_to_string(&level_path).expect("read legacy level");
+    for (name, raw) in [
+        ("project", &legacy_project),
+        ("world", &legacy_world),
+        ("level", &legacy_level),
+    ] {
+        assert!(
+            !raw.contains("\"iid\""),
+            "{name} legacy fixture unexpectedly contains an IID"
+        );
+    }
+
+    let loaded = load_project(&project_file).expect("legacy project loads");
+    assert_eq!(loaded.version, 3);
+    assert!(loaded.iid.is_valid());
+    let loaded_world = loaded.world(WorldId(2)).expect("world loaded");
+    assert!(loaded_world.iid.is_valid());
+    let loaded_level = loaded_world.level(LevelId(4)).expect("level loaded");
+    assert!(loaded_level.iid.is_valid());
+    let int_grid = loaded_level
+        .layer(LayerDefId(5))
+        .expect("int grid layer loaded");
+    let entities = loaded_level
+        .layer(LayerDefId(6))
+        .expect("entities layer loaded");
+    assert!(int_grid.iid.is_valid());
+    assert!(entities.iid.is_valid());
+    let LayerData::Entities(list) = &entities.data else {
+        panic!("entity layer must stay an Entities layer");
+    };
+    let entity = list.first().expect("entity loaded");
+    assert!(entity.iid.is_valid());
+
+    let mut all_iids = loaded.all_iids();
+    let total = all_iids.len();
+    all_iids.sort();
+    all_iids.dedup();
+    assert_eq!(total, 6, "project + world + level + 2 layers + entity");
+    assert_eq!(all_iids.len(), total, "filled IIDs must be unique");
+
+    save_project(&loaded, &project_file).expect("save upgraded project");
+    let saved_project: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&project_file).expect("read saved project"))
+            .expect("parse saved project");
+    assert_eq!(saved_project["version"], 3);
+    assert_eq!(saved_project["iid"], loaded.iid.as_str());
+    assert_eq!(saved_project["iid_seed"], 0);
+    assert_eq!(saved_project["next_iid"], 6);
+
+    let saved_world: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&world_path).expect("read saved world"))
+            .expect("parse saved world");
+    assert_eq!(saved_world["version"], 2);
+    assert_eq!(saved_world["iid"], loaded_world.iid.as_str());
+
+    let saved_level: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&level_path).expect("read saved level"))
+            .expect("parse saved level");
+    assert_eq!(saved_level["version"], 2);
+    assert_eq!(saved_level["iid"], loaded_level.iid.as_str());
+    let saved_layers = saved_level["layers"].as_array().expect("saved layers");
+    for layer in saved_layers {
+        let iid = layer["iid"].as_str().expect("saved layer iid");
+        assert!(!iid.is_empty(), "saved layer iid must be populated");
+    }
+    let saved_entities = saved_layers[1]["data"]["Entities"]
+        .as_array()
+        .expect("saved entity list");
+    let saved_entity_iid = saved_entities[0]["iid"].as_str().expect("saved entity iid");
+    assert!(!saved_entity_iid.is_empty());
+
+    let reloaded = load_project(&project_file).expect("upgraded project reloads");
+    assert_eq!(reloaded, loaded, "IIDs and counters stay stable on reload");
 
     let _ = fs::remove_dir_all(&dir);
 }
@@ -118,6 +316,9 @@ fn version_one_inline_defs_load_and_convert_on_save() {
         def_refs: None,
         worlds: Vec::new(),
         next_entity_id: None,
+        iid: Default::default(),
+        iid_seed: 0,
+        next_iid: None,
     };
     fs::write(
         &project_file,
@@ -127,13 +328,13 @@ fn version_one_inline_defs_load_and_convert_on_save() {
 
     let loaded = load_project(&project_file).expect("v1 project loads");
     assert_eq!(loaded.defs, project.defs);
-    assert_eq!(loaded.version, 1);
+    assert_eq!(loaded.version, 3);
 
     save_project(&loaded, &project_file).expect("converting save succeeds");
 
     let raw = fs::read_to_string(&project_file).expect("read converted project");
     let value: serde_json::Value = serde_json::from_str(&raw).expect("parse converted project");
-    assert_eq!(value["version"], 2);
+    assert_eq!(value["version"], 3);
     assert!(value.get("defs").is_none());
     assert!(value["def_refs"]["tilesets"].is_array());
     assert!(dir.join("tilesets/Dungeon.mvt").exists());

@@ -1,6 +1,6 @@
 {
   "format": "mapveil.project",
-  "version": 2,
+  "version": 3,
   "name": "GoldenSample",
   "settings": {
     "default_grid_size": [
@@ -264,5 +264,8 @@
       "name": "SampleWorld",
       "file": "worlds/world_6/world.json"
     }
-  ]
+  ],
+  "iid": "00000000-0000-11e0-8daf-a9397b1dcdaf",
+  "iid_seed": 0,
+  "next_iid": 23
 }

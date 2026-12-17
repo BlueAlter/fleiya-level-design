@@ -159,6 +159,11 @@ fn creating_a_project_saves_it_and_records_it_as_recent() {
     assert!(path.is_file(), "the project file must exist");
     assert!(dir.join("worlds").is_dir() || app.project.worlds.is_empty());
     assert_eq!(app.project.name, "My Game");
+    assert!(
+        app.project.iid_seed != 0,
+        "launcher-created projects must not share the deterministic test seed"
+    );
+    assert!(app.project.iid.is_valid());
     assert_eq!(app.project_path.as_deref(), Some(path.as_path()));
     assert!(!app.is_dirty);
     assert!(!app.launcher.visible);

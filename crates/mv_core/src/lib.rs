@@ -19,6 +19,7 @@ pub mod error;
 pub mod fields;
 pub mod grid;
 pub mod id;
+pub mod iid;
 pub mod layer;
 pub mod level;
 pub mod marking;
@@ -53,6 +54,7 @@ pub use id::{
     AutoRuleGroupId, AutoRuleId, EntityDefId, EntityId, EnumDefId, FieldDefId, IdGenerator,
     LayerDefId, LevelId, ProjectId, TilesetDefId, WorldId,
 };
+pub use iid::Iid;
 pub use layer::{EntityInstance, LayerData, LayerInstance, LayerKind, TileRef};
 pub use level::Level;
 pub use marking::{known_tags, known_tags_for_project, normalize_tag, tags_eq, TileMarking};
@@ -118,6 +120,7 @@ mod tests {
         let mut level = Level::new(level_id, "Level_1", UVec2::new(100, 100));
 
         let entity = EntityInstance {
+            iid: Default::default(),
             id: entity_id,
             def_id: entity_def_id,
             pos_px: IVec2::new(10, 20),

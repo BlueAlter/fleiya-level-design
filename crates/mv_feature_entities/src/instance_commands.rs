@@ -12,24 +12,76 @@ use mv_core::id::{EntityId, LayerDefId, LevelId};
 use mv_core::layer::{EntityInstance, LayerData, LayerInstance, LayerKind};
 use mv_core::project::Project;
 
-pub(crate) fn ensure_entities_layer_mut(
-    p: &mut Project,
+/// Validates that `(level_id, layer_def_id)` can receive entity instances:
+/// the level must exist and the layer must either already be an Entities
+/// instance or be an Entities definition that `ensure_entities_layer` can
+/// materialise. Called before allocating counters so an invalid command leaves
+/// the project untouched.
+pub(crate) fn validate_entities_layer_target(
+    p: &Project,
     level_id: LevelId,
     layer_def_id: LayerDefId,
-) -> Result<&mut Vec<EntityInstance>, CoreError> {
+) -> Result<(), CoreError> {
+    let level = p
+        .level(level_id)
+        .ok_or(CoreError::LevelNotFound(level_id))?;
+    if let Some(layer) = level.layer(layer_def_id) {
+        if matches!(layer.data, LayerData::Entities(_)) {
+            return Ok(());
+        }
+        return Err(CoreError::LayerNotFound(layer_def_id));
+    }
     let is_entities_def = p
         .defs
         .layer(layer_def_id)
         .is_some_and(|d| d.kind == LayerKind::Entities);
+    if is_entities_def {
+        Ok(())
+    } else {
+        Err(CoreError::LayerNotFound(layer_def_id))
+    }
+}
+
+/// Creates the Entities layer instance lazily if `layer_def_id` has an Entities
+/// definition and the level does not have an instance yet. Returns `true` when
+/// a new instance was pushed (so the command can remove it again on revert).
+pub(crate) fn ensure_entities_layer(
+    p: &mut Project,
+    level_id: LevelId,
+    layer_def_id: LayerDefId,
+) -> Result<bool, CoreError> {
+    let is_entities_def = p
+        .defs
+        .layer(layer_def_id)
+        .is_some_and(|d| d.kind == LayerKind::Entities);
+    let needs_layer = {
+        let level = p
+            .level(level_id)
+            .ok_or(CoreError::LevelNotFound(level_id))?;
+        level.layer(layer_def_id).is_none() && is_entities_def
+    };
+    if !needs_layer {
+        return Ok(false);
+    }
+    let iid = p.allocate_iid();
     let level = p
         .level_mut(level_id)
         .ok_or(CoreError::LevelNotFound(level_id))?;
-    if level.layer(layer_def_id).is_none() && is_entities_def {
-        level.layers.push(LayerInstance::new(
-            layer_def_id,
-            LayerData::Entities(Vec::new()),
-        ));
-    }
+    let mut instance = LayerInstance::new(layer_def_id, LayerData::Entities(Vec::new()));
+    instance.iid = iid;
+    level.layers.push(instance);
+    Ok(true)
+}
+
+/// Returns the mutable entity list of an existing Entities layer instance.
+pub(crate) fn entities_layer_mut(
+    p: &mut Project,
+    level_id: LevelId,
+    layer_def_id: LayerDefId,
+) -> Result<&mut Vec<EntityInstance>, CoreError> {
+    let level = p
+        .level_mut(level_id)
+        .ok_or(CoreError::LevelNotFound(level_id))?;
     let layer = level
         .layer_mut(layer_def_id)
         .ok_or(CoreError::LayerNotFound(layer_def_id))?;
@@ -53,6 +105,9 @@ pub struct AddEntityInstancesCommand {
     level_id: LevelId,
     layer_def_id: LayerDefId,
     instances: Vec<EntityInstance>,
+    prev_next_iid: Option<Option<u64>>,
+    next_iid_after: Option<Option<u64>>,
+    created_layer: bool,
 }
 
 impl AddEntityInstancesCommand {
@@ -66,6 +121,9 @@ impl AddEntityInstancesCommand {
             level_id,
             layer_def_id,
             instances,
+            prev_next_iid: None,
+            next_iid_after: None,
+            created_layer: false,
         }
     }
 
@@ -88,9 +146,22 @@ impl Command for AddEntityInstancesCommand {
                 )));
             }
         }
+        validate_entities_layer_target(p, self.level_id, self.layer_def_id)?;
 
-        let entities = ensure_entities_layer_mut(p, self.level_id, self.layer_def_id)?;
+        self.prev_next_iid = Some(p.next_iid);
+        self.created_layer = ensure_entities_layer(p, self.level_id, self.layer_def_id)?;
+        for instance in &mut self.instances {
+            if instance.iid.is_empty() {
+                instance.iid = p.allocate_iid();
+            }
+        }
+        if self.next_iid_after.is_none() {
+            self.next_iid_after = Some(p.next_iid);
+        } else {
+            p.next_iid = self.next_iid_after.flatten();
+        }
 
+        let entities = entities_layer_mut(p, self.level_id, self.layer_def_id)?;
         for instance in &self.instances {
             entities.push(instance.clone());
         }
@@ -98,19 +169,29 @@ impl Command for AddEntityInstancesCommand {
     }
 
     fn revert(&mut self, p: &mut Project) {
-        let Some(level) = p.level_mut(self.level_id) else {
-            return;
-        };
-        let Some(layer) = level.layer_mut(self.layer_def_id) else {
-            return;
-        };
-        let LayerData::Entities(entities) = &mut layer.data else {
-            return;
-        };
-        for instance in self.instances.iter().rev() {
-            if let Some(pos) = entities.iter().position(|e| e.id == instance.id) {
-                entities.remove(pos);
+        if let Some(level) = p.level_mut(self.level_id) {
+            if let Some(layer) = level.layer_mut(self.layer_def_id) {
+                if let LayerData::Entities(entities) = &mut layer.data {
+                    for instance in self.instances.iter().rev() {
+                        if let Some(pos) = entities.iter().position(|e| e.id == instance.id) {
+                            entities.remove(pos);
+                        }
+                    }
+                }
             }
+            if self.created_layer {
+                if let Some(pos) = level
+                    .layers
+                    .iter()
+                    .position(|l| l.def_id == self.layer_def_id)
+                {
+                    level.layers.remove(pos);
+                }
+                self.created_layer = false;
+            }
+        }
+        if let Some(prev) = self.prev_next_iid.take() {
+            p.next_iid = prev;
         }
     }
 

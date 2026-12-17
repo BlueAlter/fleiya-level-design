@@ -37,7 +37,9 @@ fn test_project_file_without_marking_is_byte_identical() {
     "entities": [],
     "layers": []
   },
-  "worlds": []
+  "worlds": [],
+  "iid": "",
+  "iid_seed": 0
 }"#;
 
     // Parse the legacy JSON
@@ -122,6 +124,9 @@ fn test_tileset_tags_and_marking_json_round_trip() {
         def_refs: None,
         worlds: Vec::new(),
         next_entity_id: None,
+        iid: Default::default(),
+        iid_seed: 0,
+        next_iid: None,
     };
 
     // Serialize to JSON

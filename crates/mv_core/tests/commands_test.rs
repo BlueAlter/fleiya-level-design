@@ -21,6 +21,70 @@ fn assert_apply_revert<C: Command>(original: &Project, mut command: C) {
     );
 }
 
+#[test]
+fn add_world_assigns_valid_iid_reverts_and_reapplies_same_iid() {
+    let mut project = create_sample_project();
+    let before = project.clone();
+    let mut command = AddWorldCommand::new(World::new(WorldId(3), "SkyWorld"));
+
+    command.apply(&mut project).expect("AddWorld apply failed");
+    let after = project.clone();
+    let world = project.world(WorldId(3)).expect("added world exists");
+    assert!(world.iid.is_valid(), "world must receive a valid IID");
+    let assigned_iid = world.iid.clone();
+    assert_ne!(project.next_iid, before.next_iid);
+
+    command.revert(&mut project);
+    assert_eq!(project, before, "revert restores world list and counters");
+
+    command.apply(&mut project).expect("AddWorld redo failed");
+    assert_eq!(project, after, "redo reuses the same IID and counters");
+    assert_eq!(
+        project.world(WorldId(3)).map(|w| &w.iid),
+        Some(&assigned_iid)
+    );
+}
+
+#[test]
+fn add_level_assigns_iids_to_level_layers_and_entities() {
+    let mut project = create_sample_project();
+    let before = project.clone();
+    let mut level = Level::new(LevelId(200), "Dungeon", UVec2::new(256, 256));
+    let layer = LayerInstance::new(
+        LayerDefId(1),
+        LayerData::Entities(vec![EntityInstance {
+            id: EntityId(1),
+            ..Default::default()
+        }]),
+    );
+    level.layers.push(layer);
+
+    let mut command = AddLevelCommand::new(WorldId(1), level);
+    command.apply(&mut project).expect("AddLevel apply failed");
+    let after = project.clone();
+
+    let added = project.level(LevelId(200)).expect("added level exists");
+    let layer = added.layers.first().expect("layer exists");
+    let entity = match &layer.data {
+        LayerData::Entities(list) => list.first(),
+        _ => None,
+    };
+    assert!(added.iid.is_valid());
+    assert!(layer.iid.is_valid());
+    let entity = entity.expect("entity exists");
+    assert!(entity.iid.is_valid());
+    let mut unique = vec![added.iid.clone(), layer.iid.clone(), entity.iid.clone()];
+    unique.sort();
+    unique.dedup();
+    assert_eq!(unique.len(), 3, "level, layer and entity IIDs are unique");
+
+    command.revert(&mut project);
+    assert_eq!(project, before, "revert restores project and IID counter");
+
+    command.apply(&mut project).expect("AddLevel redo failed");
+    assert_eq!(project, after, "redo reproduces the same IIDs and counters");
+}
+
 fn create_sample_project() -> Project {
     let mut project = Project::new("CommandTestProject");
     let mut world1 = World::new(WorldId(1), "Overworld");

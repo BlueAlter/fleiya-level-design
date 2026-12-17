@@ -1150,3 +1150,54 @@ fn auto_layer_without_instance_renders_the_eye_toggle_and_toggles_afterwards() {
         "after hiding, the Auto layer row must swap to the crossed-out eye"
     );
 }
+
+#[test]
+fn add_layer_def_assigns_unique_valid_iids_and_redo_reuses_them() {
+    use mv_feature_layers::commands::AddLayerDefCommand;
+
+    let (mut project, _, _, level_id) = setup_test_project_with_layers();
+    let before = project.clone();
+    let def = LayerDef::new(LayerDefId(99), "Props", LayerKind::Entities);
+    let mut cmd = AddLayerDefCommand::new(def);
+
+    cmd.apply(&mut project).expect("add layer def");
+    let after = project.clone();
+    let added = project
+        .level(level_id)
+        .and_then(|level| level.layer(LayerDefId(99)))
+        .expect("layer instance created");
+    assert!(added.iid.is_valid());
+    assert_ne!(project.next_iid, before.next_iid);
+
+    cmd.revert(&mut project);
+    assert_eq!(project, before, "revert restores instances and IID counter");
+
+    cmd.apply(&mut project).expect("redo add layer def");
+    assert_eq!(project, after, "redo reuses the same instance IID");
+}
+
+#[test]
+fn materialised_auto_layer_gets_valid_iid_and_redo_reuses_it() {
+    let (mut project, auto_id, level_id) = setup_project_with_auto_layer_and_no_instance();
+    let before = project.clone();
+    let mut cmd = ToggleLayerVisibilityCommand::new(level_id, auto_id);
+
+    cmd.apply(&mut project).expect("materialise auto layer");
+    let after = project.clone();
+    let iid = project
+        .level(level_id)
+        .and_then(|level| level.layer(auto_id))
+        .map(|layer| layer.iid.clone())
+        .expect("instance exists");
+    assert!(iid.is_valid());
+    assert_ne!(project.next_iid, before.next_iid);
+
+    cmd.revert(&mut project);
+    assert_eq!(
+        project, before,
+        "revert removes instance and restores counter"
+    );
+
+    cmd.apply(&mut project).expect("redo toggle");
+    assert_eq!(project, after, "redo reuses the materialised IID");
+}

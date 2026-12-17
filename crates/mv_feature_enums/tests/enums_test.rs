@@ -286,6 +286,7 @@ fn test_rename_enum_value_id_cascades_to_instances() {
     fields.set("mode", FieldValue::Enum("Easy".to_string()));
 
     let entity_inst = mv_core::layer::EntityInstance {
+        iid: Default::default(),
         id: EntityId::new(1),
         def_id: entity_def_id,
         pos_px: glam::IVec2::new(10, 10),
@@ -293,8 +294,12 @@ fn test_rename_enum_value_id_cascades_to_instances() {
         fields,
     };
     level.layers.push(LayerInstance {
+        iid: Default::default(),
         def_id: mv_core::id::LayerDefId::new(1),
         visible: true,
+        opacity: 1.0,
+        px_offset: glam::IVec2::ZERO,
+        doc: None,
         data: LayerData::Entities(vec![entity_inst]),
     });
     world.levels.push(level);

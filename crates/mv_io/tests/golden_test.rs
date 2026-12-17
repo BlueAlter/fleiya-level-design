@@ -137,6 +137,7 @@ fn create_sample_project() -> Project {
     entity_fields.set("checkpoint_id", FieldValue::Int(1));
     entity_fields.set("active", FieldValue::Bool(true));
     let entity = EntityInstance {
+        iid: Default::default(),
         id: gen.next_entity_id(),
         def_id: entity_def_id,
         pos_px: IVec2::new(32, 32),
@@ -150,6 +151,9 @@ fn create_sample_project() -> Project {
 
     world.levels.push(level);
     project.worlds.push(world);
+    // Fixture generation bypasses load; mirror the load-time fill so the
+    // golden project has real IIDs and round-trips byte-identically.
+    project.ensure_iids();
     project
 }
 

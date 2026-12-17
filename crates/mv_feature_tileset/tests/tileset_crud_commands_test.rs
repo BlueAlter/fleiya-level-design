@@ -158,8 +158,12 @@ fn test_remove_tileset_def_command_cascade_and_revert() {
 
     let mut level = Level::new(level_id, "Level_0".to_string(), UVec2::new(32, 32));
     level.layers.push(LayerInstance {
+        iid: Default::default(),
         def_id: layer_def_id,
         visible: true,
+        opacity: 1.0,
+        px_offset: glam::IVec2::ZERO,
+        doc: None,
         data: LayerData::Tiles(tile_grid),
     });
 

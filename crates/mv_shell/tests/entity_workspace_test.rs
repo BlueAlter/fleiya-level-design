@@ -90,6 +90,7 @@ fn make_entity_app() -> ShellApp {
     let layer = LayerInstance::new(
         LayerDefId::new(1),
         LayerData::Entities(vec![EntityInstance {
+            iid: Default::default(),
             id: EntityId::new(1),
             def_id: EntityDefId::new(1),
             pos_px: glam::IVec2::new(32, 48),

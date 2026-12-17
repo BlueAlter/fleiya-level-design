@@ -568,6 +568,8 @@ fn test_tiles_layer_handler_render_and_viewport_culling() {
             project: &project,
             selection: &mv_ui_api::selection::Selection::None,
             is_active: true,
+            show_intgrid_overlay: false,
+            show_collisions: false,
             opacity: 1.0,
             assets: &mv_ui_api::assets::NoopAssetService,
         };
@@ -632,6 +634,8 @@ fn test_intgrid_layer_handler_render() {
             project: &project,
             selection: &mv_ui_api::selection::Selection::None,
             is_active: true,
+            show_intgrid_overlay: false,
+            show_collisions: false,
             opacity: 1.0,
             assets: &mv_ui_api::assets::NoopAssetService,
         };

@@ -2,6 +2,7 @@
 
 use crate::fields::FieldValues;
 use crate::id::{EntityId, LayerDefId, LevelId};
+use crate::iid::Iid;
 use crate::layer::{EntityInstance, LayerData, LayerInstance};
 use glam::{IVec2, UVec2};
 use serde::{Deserialize, Serialize};
@@ -11,6 +12,9 @@ use serde::{Deserialize, Serialize};
 pub struct Level {
     /// Stable identifier for this level.
     pub id: LevelId,
+    /// Stable string IID for this level (UUID-v1-shaped).
+    #[serde(default)]
+    pub iid: Iid,
     /// Name of the level (e.g. "Level_0", "BossArena").
     pub name: String,
     /// Position within the world coordinate plane.
@@ -39,6 +43,7 @@ impl Level {
     pub fn new(id: LevelId, name: impl Into<String>, size_px: UVec2) -> Self {
         Self {
             id,
+            iid: Iid::nil(),
             name: name.into(),
             world_pos: IVec2::ZERO,
             world_depth: 0,
