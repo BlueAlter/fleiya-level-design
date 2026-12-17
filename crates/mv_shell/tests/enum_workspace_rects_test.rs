@@ -6,7 +6,6 @@ use mv_core::defs::{EnumDef, EnumValueDef, TilesetDef};
 use mv_core::id::{EnumDefId, TilesetDefId};
 use mv_core::project::Project;
 use mv_shell::features::editor::app_mode::AppMode;
-use mv_shell::features::editor::shell_app::TagDef;
 use mv_shell::features::enums::view::{render_enum_view, ENUM_CARD_HEIGHT};
 use mv_shell::ShellApp;
 
@@ -60,15 +59,6 @@ fn setup_app(enum_count: usize) -> ShellApp {
         custom_data: Default::default(),
         animations: Default::default(),
         collisions: Default::default(),
-    });
-
-    app.tag_registry.push(TagDef {
-        id: mv_shell::features::editor::shell_app::TagId(1),
-        name: "Gameplay".to_string(),
-    });
-    app.tag_registry.push(TagDef {
-        id: mv_shell::features::editor::shell_app::TagId(2),
-        name: "Audio".to_string(),
     });
 
     for i in 1..=enum_count {

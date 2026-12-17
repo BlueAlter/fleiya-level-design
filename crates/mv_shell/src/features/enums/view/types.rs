@@ -19,7 +19,6 @@ use crate::shared::ui::drag_list::DragListState;
 use crate::shared::ui::markdown_document::render_document_page;
 pub use crate::shared::ui::markdown_document::DocumentCache;
 pub use crate::shared::ui::reorder::{drop_index, reorder_item};
-use crate::shared::ui::search_picker::SearchPickerState;
 use crate::shared::ui::tile_picker::TilePicker;
 
 /// State for the conflict resolution modal during import.
@@ -77,12 +76,6 @@ pub const fn sections_for(tab: usize) -> DetailSections {
 #[derive(Clone, Debug)]
 pub struct CardContextMenuState {
     pub target_enum_id: EnumDefId,
-}
-
-#[derive(Clone, Debug)]
-pub enum TagAction {
-    Select(crate::features::editor::shell_app::TagId),
-    Remove(crate::features::editor::shell_app::TagId),
 }
 
 /// Computed geometry of an enum value row.
@@ -183,12 +176,6 @@ pub struct EnumViewState {
     pub cached_usage: Option<(EnumDefId, usize, usize, usize)>,
     pub more_menu_open: bool,
     pub card_context_menu: Option<CardContextMenuState>,
-    pub tag_inline_new_active: bool,
-    pub tag_inline_new_text: String,
-    pub tag_editing_id: Option<crate::features::editor::shell_app::TagId>,
-    pub tag_editing_text: String,
-    pub tag_focus_pending: bool,
-    pub tag_recall_picker: SearchPickerState,
     pub previous_selected_enum: Option<EnumDefId>,
     pub doc_cache: DocumentCache,
     pub doc_scroll: f32,
@@ -234,12 +221,6 @@ impl Default for EnumViewState {
             cached_usage: None,
             more_menu_open: false,
             card_context_menu: None,
-            tag_inline_new_active: false,
-            tag_inline_new_text: String::new(),
-            tag_editing_id: None,
-            tag_editing_text: String::new(),
-            tag_focus_pending: false,
-            tag_recall_picker: SearchPickerState::default(),
             previous_selected_enum: None,
             doc_cache: DocumentCache::default(),
             doc_scroll: 0.0,

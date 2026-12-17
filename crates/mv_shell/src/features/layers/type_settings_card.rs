@@ -4,7 +4,7 @@ use egui::{vec2, Button, ComboBox, CornerRadius, Id, RichText, Sense, Stroke, St
 use mv_canvas::theme::Tokens;
 use mv_core::defs::LayerDef;
 use mv_core::layer::LayerKind;
-use mv_core::marking::known_tags;
+use mv_core::marking::known_tags_for_project;
 use mv_feature_layers::{BakeAutoLayerCommand, MoveEntitiesToLayerCommand, UpdateLayerDefCommand};
 
 use super::attributes_card::attr_row;
@@ -46,17 +46,7 @@ pub fn render_type_specific_section(
                 render_autolayer_bindings(app, ui, t, state, &mut draft, &mut changed, true);
             }
             LayerKind::Entities => {
-                let mut extra_tags: Vec<String> = app
-                    .project
-                    .defs
-                    .entities
-                    .iter()
-                    .flat_map(|e| e.tags.clone())
-                    .collect();
-                for tag in &app.tag_registry {
-                    extra_tags.push(tag.name.clone());
-                }
-                let all_tags = known_tags(&app.project.defs.tilesets, &extra_tags);
+                let all_tags = known_tags_for_project(&app.project);
 
                 attr_row(ui, t, "Hide entity fields", |ui| {
                     if styled_checkbox(

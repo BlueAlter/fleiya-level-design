@@ -6,6 +6,7 @@ pub mod footer;
 pub mod left_panel;
 pub mod left_panel_preview;
 pub mod modals;
+pub mod tags;
 pub mod tile_picker;
 pub mod types;
 pub mod values;
@@ -15,6 +16,7 @@ pub use file_ops::*;
 pub use footer::*;
 pub use left_panel::*;
 pub use modals::*;
+pub use tags::*;
 pub use tile_picker::*;
 pub use types::*;
 pub use values::*;
@@ -29,7 +31,6 @@ use crate::features::enums::file::{
 };
 use crate::features::enums::i18n;
 use crate::features::enums::metrics::WORKSPACE_PADDING;
-use crate::shared::ui::tag_input::input_blocker;
 
 /// Primary entrypoint rendering the Enum Definitions workspace.
 pub fn render_enum_view(app: &mut ShellApp, ui: &mut Ui) {
@@ -220,10 +221,6 @@ pub fn render_enum_view(app: &mut ShellApp, ui: &mut Ui) {
             app.enum_saved = app.project.defs.enums.clone();
             app.enum_saved_revision = app.enum_draft_revision;
         }
-    }
-
-    if state.tag_editing_id.is_some() || state.tag_inline_new_active {
-        input_blocker(ui.ctx());
     }
 
     state.previous_selected_enum = app.selected_enum_def;

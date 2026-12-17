@@ -3,7 +3,7 @@
 use egui::{vec2, Align, CornerRadius, DragValue, Layout, RichText, Sense, Stroke, StrokeKind, Ui};
 use mv_canvas::theme::Tokens;
 use mv_core::defs::{EntityDef, TilesetRect};
-use mv_core::marking::known_tags;
+use mv_core::marking::known_tags_for_project;
 use mv_feature_entities::UpdateEntityDefCommand;
 use mv_ui_api::AssetService;
 
@@ -322,17 +322,7 @@ pub fn render_entity_attributes(
                 // Tags
                 attr_row(ui, t, "Tags", |ui| {
                     ui.spacing_mut().interact_size.y = CONTROL_HEIGHT_FORM;
-                    let mut extra_tags: Vec<String> = app
-                        .project
-                        .defs
-                        .entities
-                        .iter()
-                        .flat_map(|e| e.tags.clone())
-                        .collect();
-                    for tag in &app.tag_registry {
-                        extra_tags.push(tag.name.clone());
-                    }
-                    let all_tags = known_tags(&app.project.defs.tilesets, &extra_tags);
+                    let all_tags = known_tags_for_project(&app.project);
                     for ev in tag_row(ui, &draft.tags, &all_tags) {
                         match ev {
                             TagEvent::Add(tag) => {

@@ -6,7 +6,7 @@ use mv_canvas::theme::Tokens;
 use mv_core::defs::LayerDef;
 use mv_core::fields::FieldType;
 use mv_core::layer::LayerKind;
-use mv_core::marking::known_tags;
+use mv_core::marking::known_tags_for_project;
 use mv_feature_layers::kind_icons::layer_kind_color;
 use mv_feature_layers::UpdateLayerDefCommand;
 
@@ -167,21 +167,7 @@ pub fn render_display_options_section(
                 // 4. UI tags (used for left sidebar grouping & World Layer Tag filtering)
                 attr_row(ui, t, "UI tags", |ui| {
                     ui.spacing_mut().interact_size.y = CONTROL_HEIGHT_FORM;
-                    let mut extra_tags: Vec<String> = app
-                        .project
-                        .defs
-                        .layers
-                        .iter()
-                        .flat_map(|l| l.tags.clone())
-                        .collect();
-                    for w in &app.project.worlds {
-                        extra_tags.extend(w.included_layer_tags.clone());
-                        extra_tags.extend(w.excluded_layer_tags.clone());
-                    }
-                    for tag in &app.tag_registry {
-                        extra_tags.push(tag.name.clone());
-                    }
-                    let all_tags = known_tags(&app.project.defs.tilesets, &extra_tags);
+                    let all_tags = known_tags_for_project(&app.project);
                     for ev in tag_row(ui, &draft.tags, &all_tags) {
                         apply_tag_event(&mut draft.tags, ev, &mut changed);
                     }

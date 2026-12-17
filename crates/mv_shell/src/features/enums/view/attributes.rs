@@ -11,7 +11,7 @@ use crate::features::enums::file::EnumFileDialogManager;
 use crate::features::enums::metrics::*;
 use crate::shared::ui::icon_button::{icon_button, IconButtonStyle};
 use crate::shared::ui::section_container::SectionContainer;
-use crate::shared::ui::tag_row::{tag_row, TagEvent};
+use crate::shared::ui::tag_row::tag_row;
 use crate::shared::ui::text_field::{text_field, FieldStyle};
 use crate::shared::ui::tileset_select::{tileset_select, TilesetSelectItem};
 
@@ -130,48 +130,15 @@ pub fn render_attributes(
                     ui.spacing_mut().interact_size.y = CONTROL_HEIGHT_FORM;
                     card_label(ui, "Tags:", &t);
 
-                    let assigned_tag_ids: Vec<crate::features::editor::shell_app::TagId> = app
-                        .enum_tags_map
-                        .get(&current_enum_id)
-                        .cloned()
-                        .unwrap_or_default();
-
-                    let assigned_tags: Vec<String> = assigned_tag_ids
-                        .iter()
-                        .filter_map(|id| {
-                            app.tag_registry
-                                .iter()
-                                .find(|t| t.id == *id)
-                                .map(|t| t.name.clone())
-                        })
-                        .collect();
-
-                    let all_tags: Vec<String> =
-                        app.tag_registry.iter().map(|t| t.name.clone()).collect();
-
-                    let events = tag_row(ui, &assigned_tags, &all_tags);
-                    for ev in events {
-                        match ev {
-                            TagEvent::Add(tag_name) => {
-                                let tag_id = app.get_or_create_tag(&tag_name);
-                                app.assign_tag_to_enum(current_enum_id, tag_id);
-                            }
-                            TagEvent::Remove(tag_name) => {
-                                if let Some(tag) =
-                                    app.tag_registry.iter().find(|t| t.name == tag_name)
-                                {
-                                    app.remove_tag_from_enum(current_enum_id, tag.id);
-                                }
-                            }
-                            TagEvent::Rename { from, to } => {
-                                if let Some(tag) = app.tag_registry.iter().find(|t| t.name == from)
-                                {
-                                    if let Err(e) = app.rename_tag(tag.id, &to) {
-                                        state.toast = Some((e, std::time::Instant::now()));
-                                    }
-                                }
-                            }
-                        }
+                    let current_tags = app.enum_draft[enum_idx].tags.clone();
+                    let all_tags = mv_core::marking::known_tags_for_project(&app.project);
+                    let mut changed = false;
+                    for event in tag_row(ui, &current_tags, &all_tags) {
+                        changed |=
+                            super::tags::apply_tag_event(&mut app.enum_draft, enum_idx, event);
+                    }
+                    if changed {
+                        app.enum_draft_revision += 1;
                     }
                 });
             },

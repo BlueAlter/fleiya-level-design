@@ -3,7 +3,7 @@
 use egui::Ui;
 use mv_canvas::theme::Tokens;
 use mv_core::defs::TilesetDef;
-use mv_core::marking::known_tags;
+use mv_core::marking::known_tags_for_project;
 use mv_feature_tileset::{AddTilesetTagCommand, RemoveTilesetTagCommand, RenameTilesetTagCommand};
 
 use super::attributes_card::def_attribute_row;
@@ -18,14 +18,7 @@ pub fn render_tags_row(app: &mut ShellApp, ui: &mut Ui, t: &Tokens, tileset: &Ti
     def_attribute_row(ui, t, tr(keys::FIELD_TAGS), |ui| {
         ui.spacing_mut().interact_size.y = CONTROL_HEIGHT_FORM;
 
-        let mut extra_tags = Vec::new();
-        for e in &app.project.defs.enums {
-            extra_tags.extend(e.tags.clone());
-        }
-        for tag_def in &app.tag_registry {
-            extra_tags.push(tag_def.name.clone());
-        }
-        let all_tags = known_tags(&app.project.defs.tilesets, &extra_tags);
+        let all_tags = known_tags_for_project(&app.project);
 
         let events = tag_row(ui, &tileset.tags, &all_tags);
         for ev in events {

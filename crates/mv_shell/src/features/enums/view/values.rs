@@ -26,7 +26,6 @@ use crate::shared::ui::tile_picker::PickerTarget;
 pub fn render_values(app: &mut ShellApp, ui: &mut Ui, state: &mut EnumViewState, enum_idx: usize) {
     let t = Tokens::get(ui.ctx());
     let current_enum_id = app.enum_draft[enum_idx].id;
-    let tag_input_active = state.tag_editing_id.is_some() || state.tag_inline_new_active;
 
     // 4. Section: ENUM VALUES Toolbar & Container
     let header_title = format!(
@@ -282,7 +281,6 @@ pub fn render_values(app: &mut ShellApp, ui: &mut Ui, state: &mut EnumViewState,
                 if row_resp
                     .handle
                     .drag_started_by(egui::PointerButton::Primary)
-                    && !tag_input_active
                 {
                     state.value_drag.begin(ui.ctx(), idx, row_resp.rect);
                     ui.memory_mut(|m| {

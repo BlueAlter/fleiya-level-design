@@ -23,7 +23,7 @@ pub use features::editor::dock_layout::{
     BottomDockState, DockSlotLocation, DockSlotState, ShellDockLayout,
 };
 pub use features::editor::inspector_panel::InspectorPanel;
-pub use features::editor::shell_app::{ShellApp, TagDef, TagId};
+pub use features::editor::shell_app::ShellApp;
 pub use features::project::ProjectPanel;
 pub use features::tileset::dialog::{render_tile_icon, show_tileset_dialog, TilesetDialogState};
 pub use features::tileset::panel::CombinedTilesetPanel;

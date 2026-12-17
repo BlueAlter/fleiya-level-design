@@ -162,6 +162,41 @@ pub fn known_tags(tilesets: &[TilesetDef], extra: &[String]) -> Vec<String> {
     result
 }
 
+/// Collects every definition tag in `project` plus tile-marking tags, sorted A-Z.
+///
+/// This is the project-wide "recall" list shared by the entity, layer, tileset
+/// and enum tag editors. Mirrors LDtk's `Definitions.getRecallTags`, which
+/// derives the list on the fly instead of storing a global registry.
+pub fn known_tags_for_project(project: &crate::project::Project) -> Vec<String> {
+    let mut extra: Vec<String> = Vec::new();
+    extra.extend(
+        project
+            .defs
+            .entities
+            .iter()
+            .flat_map(|e| e.tags.iter().cloned()),
+    );
+    extra.extend(
+        project
+            .defs
+            .layers
+            .iter()
+            .flat_map(|l| l.tags.iter().cloned()),
+    );
+    extra.extend(
+        project
+            .defs
+            .enums
+            .iter()
+            .flat_map(|e| e.tags.iter().cloned()),
+    );
+    for world in &project.worlds {
+        extra.extend(world.included_layer_tags.iter().cloned());
+        extra.extend(world.excluded_layer_tags.iter().cloned());
+    }
+    known_tags(&project.defs.tilesets, &extra)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -330,5 +365,36 @@ mod tests {
         let tags = known_tags(&[ts1, ts2], &extra);
         // Case-insensitive sorted: "Air", "decor", "Ground", "Props", "WATER"
         assert_eq!(tags, vec!["Air", "decor", "Ground", "Props", "WATER"]);
+    }
+
+    #[test]
+    fn test_known_tags_for_project_unions_every_definition_kind() {
+        use crate::defs::{EnumDef, LayerDef};
+        use crate::entity::EntityDef;
+        use crate::project::Project;
+
+        let mut project = Project::new("Tags");
+        project.defs.tilesets.push(sample_tileset(&["Ground"]));
+
+        let mut entity = EntityDef::new(crate::id::EntityDefId(1), "Player");
+        entity.tags = vec!["Actor".to_string()];
+        project.defs.entities.push(entity);
+
+        let mut layer = LayerDef::new(
+            crate::id::LayerDefId(1),
+            "Walls",
+            crate::layer::LayerKind::Tiles,
+        );
+        layer.tags = vec!["Terrain".to_string()];
+        project.defs.layers.push(layer);
+
+        let mut enum_def = EnumDef::new(EnumDefId(1), "Biome");
+        enum_def.tags = vec!["World".to_string()];
+        project.defs.enums.push(enum_def);
+
+        assert_eq!(
+            known_tags_for_project(&project),
+            vec!["Actor", "Ground", "Terrain", "World"]
+        );
     }
 }

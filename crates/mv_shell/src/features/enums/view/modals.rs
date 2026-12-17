@@ -225,8 +225,6 @@ pub fn render_modals(app: &mut ShellApp, ui: &mut Ui, state: &mut EnumViewState)
                 if let Some(pos) = app.enum_draft.iter().position(|e| e.id == id) {
                     app.enum_draft.remove(pos);
                     state.value_uids.remove(&id);
-                    app.enum_tags_map.remove(&id);
-                    app.cleanup_unused_tags();
                     app.selected_enum_def = app.enum_draft.first().map(|e| e.id);
                     app.enum_draft_revision += 1;
                 }

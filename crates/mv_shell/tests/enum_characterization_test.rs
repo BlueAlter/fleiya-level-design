@@ -9,7 +9,6 @@ use mv_core::defs::{EnumDef, EnumValueDef, TilesetDef};
 use mv_core::id::{EnumDefId, TilesetDefId};
 use mv_core::project::Project;
 use mv_shell::features::editor::app_mode::AppMode;
-use mv_shell::features::editor::shell_app::TagDef;
 use mv_shell::features::enums::file::{
     ConflictResolutionChoice, EnumConflict, FleiyaEnumDef, FleiyaEnumFile, FleiyaEnumValueDef,
     CURRENT_ENUM_FILE_VERSION, ENUM_FILE_FORMAT,
@@ -65,11 +64,6 @@ fn setup_test_app() -> ShellApp {
         collisions: Default::default(),
     });
 
-    app.tag_registry.push(TagDef {
-        id: mv_shell::features::editor::shell_app::TagId(1),
-        name: "Gameplay".to_string(),
-    });
-
     let enum_id = EnumDefId(1);
     let values = vec![
         EnumValueDef {
@@ -93,11 +87,6 @@ fn setup_test_app() -> ShellApp {
         tags: vec!["Gameplay".to_string()],
         values,
     });
-
-    app.enum_tags_map.insert(
-        enum_id,
-        vec![mv_shell::features::editor::shell_app::TagId(1)],
-    );
 
     app.selected_enum_def = Some(enum_id);
     app.enum_draft_revision = 1;

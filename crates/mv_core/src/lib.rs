@@ -55,7 +55,7 @@ pub use id::{
 };
 pub use layer::{EntityInstance, LayerData, LayerInstance, LayerKind, TileRef};
 pub use level::Level;
-pub use marking::{known_tags, normalize_tag, tags_eq, TileMarking};
+pub use marking::{known_tags, known_tags_for_project, normalize_tag, tags_eq, TileMarking};
 pub use project::{Project, ProjectSettings};
 pub use project_commands::{RenameProjectCommand, UpdateProjectSettingsCommand};
 pub use world::{World, WorldLayout};

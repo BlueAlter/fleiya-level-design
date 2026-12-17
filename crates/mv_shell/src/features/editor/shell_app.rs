@@ -158,20 +158,6 @@ pub struct ShellApp {
         Option<usize>,
         crate::shared::ui::tile_picker::TilePicker,
     )>,
-    /// Project-level tag registry shared across enums and tilesets.
-    pub tag_registry: Vec<TagDef>,
-    /// Counter for allocating unique TagIds.
-    pub next_tag_id: u32,
-    /// Tags assigned to each enum definition (draft).
-    pub enum_tags_map: HashMap<mv_core::id::EnumDefId, Vec<TagId>>,
-    /// Tags assigned to each tileset definition.
-    pub tileset_tags_map: HashMap<mv_core::id::TilesetDefId, Vec<TagId>>,
-    /// Saved tag registry for revert/save parity.
-    pub tag_registry_saved: Vec<TagDef>,
-    /// Saved next tag ID.
-    pub next_tag_id_saved: u32,
-    /// Saved enum tags mapping for revert/save parity.
-    pub enum_tags_saved: HashMap<mv_core::id::EnumDefId, Vec<TagId>>,
     /// Mapping of (EnumDefId, EnumValueId) to TileRect multi-tile selections (draft).
     pub enum_value_tile_rects:
         HashMap<(mv_core::id::EnumDefId, String), crate::shared::ui::tile_bounds::TileRect>,
@@ -188,19 +174,6 @@ pub struct ShellApp {
     pub settings_view_state: crate::features::settings::state::SettingsViewState,
     /// Last egui frame timestamp (seconds) when auto-save ran.
     last_auto_save_time: f64,
-}
-
-/// Strongly typed identifier for a project tag.
-#[derive(
-    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
-)]
-pub struct TagId(pub u32);
-
-/// Project-level definition of a tag.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct TagDef {
-    pub id: TagId,
-    pub name: String,
 }
 
 impl Default for ShellApp {
@@ -298,13 +271,6 @@ impl ShellApp {
             selected_enum_def: None,
             pending_enum_delete: None,
             entity_field_tile_picker: None,
-            tag_registry: Vec::new(),
-            next_tag_id: 1,
-            enum_tags_map: HashMap::new(),
-            tileset_tags_map: HashMap::new(),
-            tag_registry_saved: Vec::new(),
-            next_tag_id_saved: 1,
-            enum_tags_saved: HashMap::new(),
             enum_value_tile_rects: HashMap::new(),
             enum_saved_tile_rects: HashMap::new(),
             preferences: mv_io::AppPreferences::default(),
@@ -437,96 +403,6 @@ impl ShellApp {
         Some((256, 256))
     }
 
-    /// Gets existing tag ID with case-insensitive match, or creates a new tag in the registry.
-    pub fn get_or_create_tag(&mut self, name: &str) -> TagId {
-        let trimmed = name.trim();
-        if let Some(existing) = self
-            .tag_registry
-            .iter()
-            .find(|t| t.name.trim().eq_ignore_ascii_case(trimmed))
-        {
-            return existing.id;
-        }
-        let id = TagId(self.next_tag_id);
-        self.next_tag_id += 1;
-        self.tag_registry.push(TagDef {
-            id,
-            name: trimmed.to_string(),
-        });
-        id
-    }
-
-    /// Assigns a tag to an enum.
-    pub fn assign_tag_to_enum(&mut self, enum_id: mv_core::id::EnumDefId, tag_id: TagId) {
-        let tags = self.enum_tags_map.entry(enum_id).or_default();
-        if !tags.contains(&tag_id) {
-            tags.push(tag_id);
-            self.enum_draft_revision += 1;
-        }
-    }
-
-    /// Removes a tag from an enum and cleans up unused tags.
-    pub fn remove_tag_from_enum(&mut self, enum_id: mv_core::id::EnumDefId, tag_id: TagId) {
-        if let Some(tags) = self.enum_tags_map.get_mut(&enum_id) {
-            tags.retain(|&id| id != tag_id);
-            self.cleanup_unused_tags();
-            self.enum_draft_revision += 1;
-        }
-    }
-
-    /// Removes any tags from the registry that are not used by any enum or tileset.
-    pub fn cleanup_unused_tags(&mut self) {
-        let mut used = std::collections::HashSet::new();
-        for tags in self.enum_tags_map.values() {
-            for &t in tags {
-                used.insert(t);
-            }
-        }
-        for tags in self.tileset_tags_map.values() {
-            for &t in tags {
-                used.insert(t);
-            }
-        }
-        self.tag_registry.retain(|t| used.contains(&t.id));
-    }
-
-    /// Renames a tag across all enums and tilesets.
-    /// Rejects if new_name is empty or duplicates an existing tag name (case-insensitive).
-    pub fn rename_tag(&mut self, tag_id: TagId, new_name: &str) -> Result<(), String> {
-        let trimmed = new_name.trim();
-        if trimmed.is_empty() {
-            return Err("Tag name cannot be empty".to_string());
-        }
-        if self
-            .tag_registry
-            .iter()
-            .any(|t| t.id != tag_id && t.name.trim().eq_ignore_ascii_case(trimmed))
-        {
-            return Err("A tag with this name already exists".to_string());
-        }
-        if let Some(tag) = self.tag_registry.iter_mut().find(|t| t.id == tag_id) {
-            tag.name = trimmed.to_string();
-            self.enum_draft_revision += 1;
-            Ok(())
-        } else {
-            Err("Tag not found".to_string())
-        }
-    }
-
-    /// Returns tags from the registry that are not currently assigned to the given enum.
-    pub fn unused_tags_for_enum(&self, enum_id: mv_core::id::EnumDefId) -> Vec<TagDef> {
-        let assigned = self
-            .enum_tags_map
-            .get(&enum_id)
-            .map(|v| v.as_slice())
-            .unwrap_or(&[]);
-        self.tag_registry
-            .iter()
-            .filter(|t| !assigned.contains(&t.id))
-            .cloned()
-            .collect()
-    }
-
     /// Duplicates an enum definition and places it directly below the original.
     pub fn duplicate_enum(
         &mut self,
@@ -551,11 +427,6 @@ impl ShellApp {
         dup_def.name = candidate_name;
 
         self.enum_draft.insert(orig_idx + 1, dup_def);
-
-        // Copy tags
-        if let Some(tags) = self.enum_tags_map.get(&original_id).cloned() {
-            self.enum_tags_map.insert(next_id, tags);
-        }
 
         // Copy tileset mapping
         if let Some(ts_id) = self.enum_tileset_map.get(&original_id).copied() {
@@ -796,13 +667,6 @@ impl ShellApp {
         }
         self.enum_saved = self.project.defs.enums.clone();
         self.enum_draft = self.project.defs.enums.clone();
-        self.tag_registry.clear();
-        self.next_tag_id = 1;
-        self.enum_tags_map.clear();
-        self.tileset_tags_map.clear();
-        self.tag_registry_saved.clear();
-        self.next_tag_id_saved = 1;
-        self.enum_tags_saved.clear();
         self.project_path = Some(path.to_path_buf());
         self.assets
             .set_project_dir(path.parent().map(|p| p.to_path_buf()));

@@ -481,70 +481,133 @@ fn test_uniform_control_height_constant() {
 }
 
 #[test]
-fn test_tag_lifecycle_dedup_and_auto_cleanup() {
-    let mut app = ShellApp::new(Project::new("Tag Test Project"));
-    let enum1 = EnumDefId(1);
-    let enum2 = EnumDefId(2);
+fn test_enum_tags_live_on_the_definition() {
+    use mv_shell::features::enums::view::{add_tag, apply_tag_event, remove_tag};
+    use mv_shell::shared::ui::tag_row::TagEvent;
 
-    // 1. Create tags with deduplication (case-insensitive)
-    let tag_a = app.get_or_create_tag("Gameplay");
-    let tag_a_dup = app.get_or_create_tag("gameplay ");
-    assert_eq!(
-        tag_a, tag_a_dup,
-        "Tags must be deduplicated case-insensitively"
-    );
-    assert_eq!(app.tag_registry.len(), 1);
+    let mut enums = vec![
+        EnumDef {
+            id: EnumDefId(1),
+            name: "Biome".to_string(),
+            tileset_id: None,
+            tags: Vec::new(),
+            values: vec![],
+        },
+        EnumDef {
+            id: EnumDefId(2),
+            name: "Weather".to_string(),
+            tileset_id: None,
+            tags: Vec::new(),
+            values: vec![],
+        },
+    ];
 
-    let tag_b = app.get_or_create_tag("Visual");
-    assert_ne!(tag_a, tag_b);
-    assert_eq!(app.tag_registry.len(), 2);
+    // Add tags through the tag row events; duplicates are ignored case-insensitively.
+    assert!(apply_tag_event(
+        &mut enums,
+        0,
+        TagEvent::Add(" Gameplay ".to_string())
+    ));
+    assert!(!apply_tag_event(
+        &mut enums,
+        0,
+        TagEvent::Add("gameplay".to_string())
+    ));
+    assert!(apply_tag_event(
+        &mut enums,
+        0,
+        TagEvent::Add("Visual".to_string())
+    ));
+    assert!(apply_tag_event(
+        &mut enums,
+        1,
+        TagEvent::Add("Visual".to_string())
+    ));
 
-    // 2. Assign tags
-    app.assign_tag_to_enum(enum1, tag_a);
-    app.assign_tag_to_enum(enum1, tag_b);
-    app.assign_tag_to_enum(enum2, tag_b);
+    assert_eq!(enums[0].tags, vec!["Gameplay", "Visual"]);
+    assert_eq!(enums[1].tags, vec!["Visual"]);
 
-    assert_eq!(app.enum_tags_map.get(&enum1).unwrap().len(), 2);
-    assert_eq!(app.enum_tags_map.get(&enum2).unwrap().len(), 1);
+    // Tags persist in the project's enum definitions (no session registry).
+    let mut project = Project::new("Tag Test Project");
+    project.defs.enums = enums.clone();
 
-    // Unused tags query
-    let unused_enum2 = app.unused_tags_for_enum(enum2);
-    assert_eq!(unused_enum2.len(), 1);
-    assert_eq!(unused_enum2[0].id, tag_a);
+    // Removing from one definition leaves the other untouched.
+    assert!(apply_tag_event(
+        &mut enums,
+        1,
+        TagEvent::Remove("visual".to_string())
+    ));
+    assert_eq!(enums[0].tags, vec!["Gameplay", "Visual"]);
+    assert!(enums[1].tags.is_empty());
 
-    let unused_enum1 = app.unused_tags_for_enum(enum1);
-    assert!(unused_enum1.is_empty());
+    // Empty and unknown removals change nothing.
+    assert!(!apply_tag_event(
+        &mut enums,
+        1,
+        TagEvent::Remove("Missing".to_string())
+    ));
+    assert!(!remove_tag(&mut enums[1].tags, "   "));
+    assert!(!add_tag(&mut enums[1].tags, ""));
 
-    // 3. Remove tag_b from enum2 -> tag_b still used by enum1, so not pruned
-    app.remove_tag_from_enum(enum2, tag_b);
-    assert_eq!(app.tag_registry.len(), 2);
-
-    // 4. Remove tag_b from enum1 -> tag_b is no longer used by any enum or tileset, so pruned!
-    app.remove_tag_from_enum(enum1, tag_b);
-    assert_eq!(app.tag_registry.len(), 1);
-    assert_eq!(app.tag_registry[0].id, tag_a);
+    // The recall list is derived from the definitions themselves.
+    let known = mv_core::marking::known_tags_for_project(&project);
+    assert_eq!(known, vec!["Gameplay", "Visual"]);
 }
 
 #[test]
-fn test_tag_renaming_and_validation() {
-    let mut app = ShellApp::new(Project::new("Tag Rename Project"));
-    let tag1 = app.get_or_create_tag("Alpha");
-    let _tag2 = app.get_or_create_tag("Beta");
+fn test_enum_tag_rename_applies_to_every_enum() {
+    use mv_shell::features::enums::view::apply_tag_event;
+    use mv_shell::shared::ui::tag_row::TagEvent;
 
-    // Rejection of empty or whitespace name
-    assert!(app.rename_tag(tag1, "").is_err());
-    assert!(app.rename_tag(tag1, "   ").is_err());
+    let mut enums = vec![
+        EnumDef {
+            id: EnumDefId(1),
+            name: "Biome".to_string(),
+            tileset_id: None,
+            tags: vec!["Alpha".to_string(), "Beta".to_string()],
+            values: vec![],
+        },
+        EnumDef {
+            id: EnumDefId(2),
+            name: "Weather".to_string(),
+            tileset_id: None,
+            tags: vec!["beta".to_string()],
+            values: vec![],
+        },
+    ];
 
-    // Rejection of duplicate name (case-insensitive)
-    assert!(app.rename_tag(tag1, "beta").is_err());
-    assert!(app.rename_tag(tag1, "BETA").is_err());
+    // Renaming to an empty name is rejected.
+    assert!(!apply_tag_event(
+        &mut enums,
+        0,
+        TagEvent::Rename {
+            from: "Alpha".to_string(),
+            to: "   ".to_string(),
+        }
+    ));
+    assert_eq!(enums[0].tags, vec!["Alpha", "Beta"]);
 
-    // Valid rename
-    assert!(app.rename_tag(tag1, "Gamma").is_ok());
-    assert_eq!(
-        app.tag_registry.iter().find(|t| t.id == tag1).unwrap().name,
-        "Gamma"
-    );
+    // Renaming a tag renames it in every enum and merges case-insensitive duplicates.
+    assert!(apply_tag_event(
+        &mut enums,
+        0,
+        TagEvent::Rename {
+            from: "Beta".to_string(),
+            to: "Alpha".to_string(),
+        }
+    ));
+    assert_eq!(enums[0].tags, vec!["Alpha"]);
+    assert_eq!(enums[1].tags, vec!["Alpha"]);
+
+    // Renaming an unknown tag changes nothing.
+    assert!(!apply_tag_event(
+        &mut enums,
+        0,
+        TagEvent::Rename {
+            from: "Missing".to_string(),
+            to: "Other".to_string(),
+        }
+    ));
 }
 
 #[test]
@@ -569,9 +632,9 @@ fn test_duplicate_enum_functionality() {
         tags: Vec::new(),
         values: vec![],
     };
+    let mut e1 = e1;
+    e1.tags = vec!["Equipment".to_string()];
     app.enum_draft = vec![e1.clone(), e2.clone()];
-    let tag = app.get_or_create_tag("Equipment");
-    app.assign_tag_to_enum(e1.id, tag);
 
     // Duplicate e1
     let dup1_id = app.duplicate_enum(e1.id).expect("Duplicate must succeed");
@@ -583,8 +646,8 @@ fn test_duplicate_enum_functionality() {
     assert_eq!(app.enum_draft[1].name, "ItemType_Copy");
     assert_eq!(app.enum_draft[1].values.len(), 1);
     assert_eq!(app.enum_draft[1].values[0].id, "Sword");
-    // Tag copied to duplicated enum
-    assert!(app.enum_tags_map.get(&dup1_id).unwrap().contains(&tag));
+    // Tags are part of the definition, so the copy carries them too.
+    assert_eq!(app.enum_draft[1].tags, vec!["Equipment"]);
 
     // Duplicate e1 again -> ItemType_Copy2
     let dup2_id = app.duplicate_enum(e1.id).expect("Duplicate must succeed");
@@ -594,50 +657,125 @@ fn test_duplicate_enum_functionality() {
 }
 
 #[test]
-fn test_tag_search_and_enum_view_state() {
+fn test_tag_recall_list_and_enum_view_state() {
     let mut app = ShellApp::new(Project::new("Tag Search Project"));
-    let e1 = EnumDef {
+    app.enum_draft = vec![EnumDef {
         id: EnumDefId(1),
         name: "Biome".to_string(),
         tileset_id: None,
-        tags: Vec::new(),
+        tags: vec!["Forest".to_string(), "Desert".to_string()],
         values: vec![],
-    };
-    app.enum_draft = vec![e1];
+    }];
+    app.project.defs.enums = app.enum_draft.clone();
     app.selected_enum_def = Some(EnumDefId(1));
 
-    // Register tags
-    let t_forest = app.get_or_create_tag("Forest");
-    let _t_desert = app.get_or_create_tag("Desert");
-    let _t_ocean = app.get_or_create_tag("Ocean");
-
-    // Assign one tag
-    app.assign_tag_to_enum(EnumDefId(1), t_forest);
-
-    // Unused tags
-    let unused = app.unused_tags_for_enum(EnumDefId(1));
-    assert_eq!(unused.len(), 2);
+    // The recall list comes from every definition in the project.
+    let known = mv_core::marking::known_tags_for_project(&app.project);
+    assert_eq!(known, vec!["Desert", "Forest"]);
 
     // Filter test (case-insensitive)
     let q = "des".to_lowercase();
-    let filtered: Vec<_> = unused
+    let filtered: Vec<_> = known
         .iter()
-        .filter(|t| t.name.to_lowercase().contains(&q))
+        .filter(|t| t.to_lowercase().contains(&q))
         .collect();
-    assert_eq!(filtered.len(), 1);
-    assert_eq!(filtered[0].name, "Desert");
-
-    let q_empty = "".to_lowercase();
-    let filtered_all: Vec<_> = unused
-        .iter()
-        .filter(|t| q_empty.is_empty() || t.name.to_lowercase().contains(&q_empty))
-        .collect();
-    assert_eq!(filtered_all.len(), 2);
+    assert_eq!(filtered, vec!["Desert"]);
 
     // Verify EnumViewState defaults
     let state = EnumViewState::default();
-    assert_eq!(state.tag_recall_picker.search(), "");
-    assert_eq!(state.tag_recall_picker.selected_idx(), 0);
-    assert!(!state.tag_recall_picker.was_open());
     assert_eq!(state.previous_selected_enum, None);
+}
+
+#[test]
+fn tagged_enums_render_tag_groups_in_left_panel() {
+    fn enum_def(id: u64, name: &str, tags: &[&str]) -> EnumDef {
+        EnumDef {
+            id: EnumDefId(id),
+            name: name.to_string(),
+            tileset_id: None,
+            tags: tags.iter().map(|t| t.to_string()).collect(),
+            values: vec![],
+        }
+    }
+
+    let mut app = ShellApp::new(Project::new("Enum Tag Groups"));
+    app.active_mode = AppMode::Enums;
+    app.enum_draft = vec![
+        enum_def(1, "Biome", &["world"]),
+        enum_def(2, "Weather", &["world"]),
+        enum_def(3, "Loose", &[]),
+    ];
+    app.project.defs.enums = app.enum_draft.clone();
+
+    let ctx = Context::default();
+    let mut output = ctx.run_ui(Default::default(), |ui| {
+        app.ui(ui);
+    });
+    output.textures_delta.clear();
+
+    let mut texts = Vec::new();
+    fn extract_text(s: &egui::Shape, out: &mut Vec<String>) {
+        match s {
+            egui::Shape::Text(t) => out.push(t.galley.text().to_string()),
+            egui::Shape::Vec(children) => {
+                for c in children {
+                    extract_text(c, out);
+                }
+            }
+            _ => {}
+        }
+    }
+    for s in &output.shapes {
+        extract_text(&s.shape, &mut texts);
+    }
+
+    assert!(
+        texts.iter().any(|t| t == "UNTAGGED (1)"),
+        "untagged enums must get their own group, got {texts:?}"
+    );
+    assert!(
+        texts.iter().any(|t| t == "WORLD (2)"),
+        "enums tagged world must be grouped, got {texts:?}"
+    );
+    assert!(
+        texts.iter().any(|t| t == "Biome") && texts.iter().any(|t| t == "Weather"),
+        "grouped enums must still render their names, got {texts:?}"
+    );
+}
+
+#[test]
+fn enum_tags_persist_to_project_definitions() {
+    use mv_shell::features::enums::view::apply_tag_event;
+    use mv_shell::shared::ui::tag_row::TagEvent;
+
+    let mut app = ShellApp::new(Project::new("Enum Tag Persistence"));
+    app.active_mode = AppMode::Enums;
+    app.enum_draft = vec![EnumDef {
+        id: EnumDefId(1),
+        name: "Biome".to_string(),
+        tileset_id: None,
+        tags: vec![],
+        values: vec![],
+    }];
+    app.selected_enum_def = Some(EnumDefId(1));
+
+    // The tag row edits the draft and bumps the revision, like the panel does.
+    assert!(apply_tag_event(
+        &mut app.enum_draft,
+        0,
+        TagEvent::Add("World".to_string())
+    ));
+    app.enum_draft_revision += 1;
+
+    let ctx = Context::default();
+    let mut output = ctx.run_ui(Default::default(), |ui| {
+        app.ui(ui);
+    });
+    output.textures_delta.clear();
+
+    assert_eq!(
+        app.project.defs.enums.first().map(|e| e.tags.clone()),
+        Some(vec!["World".to_string()]),
+        "enum tags must be saved into the project definitions"
+    );
 }
