@@ -62,16 +62,15 @@ fn render_icons_tilesets_button(
     let count = def.effective_int_grid_icons_tileset_ids().len();
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
-        let btn = egui::Button::new(
-            RichText::new("Select Tilesets")
-                .size(11.5)
-                .strong()
-                .color(t.ink_strong),
+        if mv_canvas::widgets::button_sized(
+            ui,
+            "Select Tilesets",
+            mv_canvas::widgets::ButtonKind::Secondary,
+            true,
+            vec2(124.0, CONTROL_HEIGHT_COMPACT),
         )
-        .fill(t.sunken)
-        .stroke(t.hairline())
-        .corner_radius(CornerRadius::ZERO);
-        if ui.add_sized([124.0, CONTROL_HEIGHT_COMPACT], btn).clicked() {
+        .clicked()
+        {
             state.intgrid_icons_tileset_modal = Some(def.id);
             state.intgrid_icons_tileset_search.clear();
         }
@@ -879,7 +878,7 @@ mod tests {
 
         assert!(texts.iter().any(|t| t == "Values interface icons"));
         assert!(
-            texts.iter().any(|t| t == "Select Tilesets"),
+            texts.iter().any(|t| t == "SELECT TILESETS"),
             "the icons control must stay an enabled multi-select button, got {texts:?}"
         );
         assert!(texts.iter().any(|t| t == "(0)"));

@@ -25,6 +25,27 @@ pub enum ButtonKind {
 
 /// A square, mono-labelled button.
 pub fn button(ui: &mut Ui, text: &str, kind: ButtonKind, enabled: bool) -> Response {
+    button_impl(ui, text, kind, enabled, None)
+}
+
+/// A square, mono-labelled button with an exact size.
+pub fn button_sized(
+    ui: &mut Ui,
+    text: &str,
+    kind: ButtonKind,
+    enabled: bool,
+    size: egui::Vec2,
+) -> Response {
+    button_impl(ui, text, kind, enabled, Some(size))
+}
+
+fn button_impl(
+    ui: &mut Ui,
+    text: &str,
+    kind: ButtonKind,
+    enabled: bool,
+    fixed_size: Option<egui::Vec2>,
+) -> Response {
     let t = Tokens::get(ui.ctx());
     let galley = caps(
         ui,
@@ -34,7 +55,7 @@ pub fn button(ui: &mut Ui, text: &str, kind: ButtonKind, enabled: bool) -> Respo
         theme::BUTTON_SPACING,
         t.ink,
     );
-    let size = vec2(galley.size().x + 20.0, theme::CONTROL_H);
+    let size = fixed_size.unwrap_or_else(|| vec2(galley.size().x + 20.0, theme::CONTROL_H));
     let sense = if enabled {
         Sense::click()
     } else {
@@ -463,6 +484,85 @@ pub fn progress(ui: &mut Ui, fraction: f32) {
 mod tests {
     use super::*;
     use egui::{vec2, Context, Pos2, RawInput, Rect};
+
+    #[test]
+    fn button_sized_uses_theme_button_style_and_exact_size() {
+        let ctx = Context::default();
+        crate::theme::install_fonts(&ctx);
+        crate::theme::apply(&ctx, crate::theme::ThemeChoice::Dark);
+        let tokens = Tokens::DARK;
+
+        let mut rect = None;
+        let mut output = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(400.0, 300.0))),
+                ..Default::default()
+            },
+            |ui| {
+                let response = button_sized(
+                    ui,
+                    "Select Tilesets",
+                    ButtonKind::Secondary,
+                    true,
+                    vec2(124.0, 28.0),
+                );
+                rect = Some(response.rect);
+            },
+        );
+        output.textures_delta.clear();
+
+        let rect = rect.expect("button must allocate a rect");
+        assert_eq!(rect.size(), vec2(124.0, 28.0));
+
+        let mut has_themed_border = false;
+        let mut has_uppercase_label = false;
+        fn walk(
+            shape: &egui::Shape,
+            rect: Rect,
+            tokens: &Tokens,
+            border: &mut bool,
+            label: &mut bool,
+        ) {
+            match shape {
+                egui::Shape::Rect(r) if r.rect == rect => {
+                    assert_eq!(r.corner_radius, CornerRadius::ZERO);
+                    assert_eq!(r.fill, Color32::TRANSPARENT);
+                    assert_eq!(r.stroke, Stroke::new(1.0, tokens.line));
+                    *border = true;
+                }
+                egui::Shape::Text(t) => {
+                    if t.galley.text() == "SELECT TILESETS" {
+                        assert_eq!(t.galley.job.sections[0].format.color, tokens.ink);
+                        *label = true;
+                    }
+                }
+                egui::Shape::Vec(v) => {
+                    for child in v {
+                        walk(child, rect, tokens, border, label);
+                    }
+                }
+                _ => {}
+            }
+        }
+        for clipped in &output.shapes {
+            walk(
+                &clipped.shape,
+                rect,
+                &tokens,
+                &mut has_themed_border,
+                &mut has_uppercase_label,
+            );
+        }
+
+        assert!(
+            has_themed_border,
+            "button must use the theme secondary border"
+        );
+        assert!(
+            has_uppercase_label,
+            "button must use the theme mono caps label"
+        );
+    }
 
     #[test]
     fn tile_icon_card_is_a_square_button() {

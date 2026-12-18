@@ -1,6 +1,6 @@
 //! `DISPLAY OPTIONS` and type-specific (`ENTITIES` / `AUTOLAYER` / `TILES`) settings cards.
 
-use egui::{vec2, Button, Color32, ComboBox, CornerRadius, DragValue, Id, RichText, Stroke, Ui};
+use egui::{vec2, Button, Color32, ComboBox, CornerRadius, DragValue, Id, RichText, Ui};
 use mv_canvas::icons::Icon;
 use mv_canvas::theme::Tokens;
 use mv_core::defs::LayerDef;
@@ -248,21 +248,14 @@ pub(crate) fn render_autolayer_bindings(
                 super::attributes_card::render_select_tilesets_button(app, ui, t, state, draft);
             });
             let can_edit = draft.uses_auto_rules();
-            let btn = Button::new(
-                RichText::new("EDIT RULES")
-                    .size(11.5)
-                    .strong()
-                    .color(if can_edit { t.invert_fg } else { t.muted }),
+            if mv_canvas::widgets::button_sized(
+                ui,
+                "EDIT RULES",
+                mv_canvas::widgets::ButtonKind::Primary,
+                can_edit,
+                vec2(edit_btn_w, CONTROL_HEIGHT_FORM),
             )
-            .fill(if can_edit { t.accent } else { t.sunken })
-            .stroke(if can_edit { Stroke::NONE } else { t.hairline() })
-            .corner_radius(CornerRadius::ZERO);
-            if ui
-                .add_enabled(
-                    can_edit,
-                    btn.min_size(vec2(edit_btn_w, CONTROL_HEIGHT_FORM)),
-                )
-                .clicked()
+            .clicked()
             {
                 state.active_sub_tab = 1; // AUTO_TILE_SUB_TAB
             }
