@@ -7,7 +7,10 @@ use super::appearance::render_appearance_section;
 use super::canvas::render_canvas_section;
 use super::general::render_general_section;
 use super::keybindings::render_keybindings_section;
-use super::project::render_project_section;
+use super::project::{
+    render_project_advanced, render_project_content, render_project_defaults,
+    render_project_general,
+};
 use super::state::{SettingsCategory, SettingsViewState};
 use super::system::render_system_section;
 use crate::features::editor::shell_app::ShellApp;
@@ -29,6 +32,9 @@ pub fn render_category_sections(
             render_keybindings_section(app, ui, t, state, query_lower);
         }
         SettingsCategory::System => render_system_section(app, ui, t, state),
-        SettingsCategory::Project => render_project_section(app, ui, t, state),
+        SettingsCategory::ProjectGeneral => render_project_general(app, ui, t, state),
+        SettingsCategory::ProjectDefaults => render_project_defaults(app, ui, t, state),
+        SettingsCategory::ProjectContent => render_project_content(app, ui, t),
+        SettingsCategory::ProjectAdvanced => render_project_advanced(app, ui, t),
     }
 }

@@ -55,8 +55,10 @@ fn world_row_text_job(
     max_width: f32,
 ) -> LayoutJob {
     let t = Tokens::get(ui.ctx());
-    let mut job = LayoutJob::default();
-    job.wrap = TextWrapping::truncate_at_width(max_width.max(0.0));
+    let mut job = LayoutJob {
+        wrap: TextWrapping::truncate_at_width(max_width.max(0.0)),
+        ..Default::default()
+    };
     job.append(
         name,
         0.0,

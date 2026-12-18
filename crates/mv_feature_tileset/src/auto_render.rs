@@ -120,13 +120,16 @@ pub fn resolve_level_biomes(level: &Level, layer_def: &LayerDef) -> Vec<String> 
     }
 }
 
+/// Source IntGrid, its value definitions, and an optional killed-by IntGrid.
+pub type SourceAndKilled<'a> = (&'a Grid<i32>, &'a [IntGridValueDef], Option<&'a Grid<i32>>);
+
 /// Resolves the source IntGrid, its value definitions, and the optional killed-by IntGrid for rendering.
 pub fn resolve_source_and_killed<'a>(
     level: &'a Level,
     defs: &'a Definitions,
     layer_def: &'a LayerDef,
     is_auto_layer: bool,
-) -> Option<(&'a Grid<i32>, &'a [IntGridValueDef], Option<&'a Grid<i32>>)> {
+) -> Option<SourceAndKilled<'a>> {
     let (source_grid, source_values) = if is_auto_layer {
         let source_id = layer_def.auto_source_layer_def_id?;
         let source_def = defs.layers.iter().find(|l| l.id == source_id)?;
@@ -204,8 +207,8 @@ pub fn render_auto_tiles(
     for tile in evaluated.iter().rev() {
         covered_cells.insert((tile.x, tile.y));
 
-        let gx = tile.x as i32;
-        let gy = tile.y as i32;
+        let gx = tile.x;
+        let gy = tile.y;
         if gx < min_grid.x - 1 || gx > max_grid.x + 1 || gy < min_grid.y - 1 || gy > max_grid.y + 1
         {
             continue;
@@ -266,11 +269,9 @@ fn draw_auto_tile(
     }
     let uv = Rect::from_min_max(pos2(u0, v0), pos2(u1, v1));
 
-    let base_rect = ctx.viewport.grid_to_screen(
-        IVec2::new(tile.x as i32, tile.y as i32),
-        ctx.level.world_pos,
-        grid_size,
-    );
+    let base_rect =
+        ctx.viewport
+            .grid_to_screen(IVec2::new(tile.x, tile.y), ctx.level.world_pos, grid_size);
     let scale_x = base_rect.width() / grid_size.x.max(1) as f32;
     let scale_y = base_rect.height() / grid_size.y.max(1) as f32;
     let screen_rect = base_rect.translate(vec2(

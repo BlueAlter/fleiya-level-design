@@ -158,6 +158,26 @@ pub fn render_appearance_section(app: &mut ShellApp, ui: &mut Ui, t: &Tokens) {
         },
     );
 
+    ui.add_space(12.0);
+    let mut icons_collapsed = false;
+    SectionContainer::new("ICON SET").show(
+        ui,
+        t,
+        &mut icons_collapsed,
+        |_| {},
+        |ui| {
+            ui.label(
+                egui::RichText::new(
+                    "Every semantic icon available to the editor, with its stable name.",
+                )
+                .size(11.5)
+                .color(t.muted),
+            );
+            ui.add_space(8.0);
+            mv_canvas::icons::gallery(ui);
+        },
+    );
+
     if changed {
         app.apply_preferences(ui.ctx());
         app.save_preferences();

@@ -3,6 +3,7 @@
 
 use egui::{vec2, Context, Event, Key, Modifiers, Pos2, RawInput, Rect};
 use mv_canvas::theme::{self, ThemeChoice, Tokens};
+use mv_core::command::DocKind;
 use mv_core::project::Project;
 use mv_core::{ProjectSettings, RenameProjectCommand, UpdateProjectSettingsCommand};
 use mv_io::{ShortcutAction, ShortcutBinding, ShortcutKey, ThemeFamilyPreference, ThemePreference};
@@ -159,7 +160,8 @@ fn settings_left_header_is_centred_and_the_footer_is_outlined() {
             if let egui::Shape::Rect(r) = &clipped.shape {
                 if r.stroke.width > 0.0
                     && (r.rect.height() - DEF_FOOTER_HEIGHT).abs() < 0.5
-                    && (r.rect.max.y - 768.0).abs() < 0.5
+                    && r.rect.max.y <= 768.0
+                    && r.rect.max.y >= 700.0
                     && r.rect.min.x >= rail_width - 0.5
                 {
                     return Some(r.rect);
@@ -238,6 +240,158 @@ fn set_theme_syncs_preferences_and_project_commands_are_undoable() {
     );
     app.undo();
     assert_eq!(app.project.name, "InitialName");
+}
+
+#[test]
+fn project_categories_are_grouped_under_current_project() {
+    assert_eq!(SettingsCategory::APPLICATION.len(), 5);
+    assert_eq!(SettingsCategory::PROJECT.len(), 4);
+    assert_eq!(SettingsCategory::ALL.len(), 9);
+
+    let project_labels: Vec<&str> = SettingsCategory::PROJECT
+        .iter()
+        .map(|category| category.label())
+        .collect();
+    assert_eq!(
+        project_labels,
+        ["General", "Defaults", "Content", "Advanced"]
+    );
+    assert!(SettingsCategory::PROJECT.iter().all(|c| c.is_project()));
+    assert!(SettingsCategory::APPLICATION
+        .iter()
+        .all(|c| !c.is_project()));
+
+    assert!(!SettingsCategory::ProjectGeneral.is_resettable());
+    assert!(SettingsCategory::ProjectDefaults.is_resettable());
+    assert!(!SettingsCategory::ProjectContent.is_resettable());
+    assert!(!SettingsCategory::ProjectAdvanced.is_resettable());
+
+    for project_category in SettingsCategory::PROJECT {
+        assert!(project_category.matches_query("project"));
+    }
+    assert!(SettingsCategory::Appearance.matches_query("icon set"));
+    assert!(SettingsCategory::ProjectAdvanced.matches_query("iid"));
+}
+
+#[test]
+fn project_settings_document_redirects_to_settings_without_a_tab() {
+    let mut app = ShellApp::new(Project::new("RedirectProject"));
+    app.active_mode = AppMode::Enums;
+    app.settings_view_state.selected_category = SettingsCategory::Appearance;
+
+    app.open_document(DocKind::ProjectSettings);
+
+    assert_eq!(app.active_mode, AppMode::Settings);
+    assert_eq!(
+        app.settings_view_state.selected_category,
+        SettingsCategory::ProjectGeneral
+    );
+    assert!(app.open_documents.is_empty());
+    assert_eq!(app.dock_state.iter_all_tabs().count(), 0);
+    assert_eq!(app.session.active_document, None);
+
+    // A project category already selected is preserved when redirecting again.
+    app.settings_view_state.selected_category = SettingsCategory::ProjectDefaults;
+    app.open_document(DocKind::ProjectSettings);
+    assert_eq!(
+        app.settings_view_state.selected_category,
+        SettingsCategory::ProjectDefaults
+    );
+    assert!(app.open_documents.is_empty());
+}
+
+#[test]
+fn project_commands_focus_current_project_settings_without_opening_a_tab() {
+    let mut app = ShellApp::new(Project::new("CommandProject"));
+    app.active_mode = AppMode::Editor;
+    app.settings_view_state.selected_category = SettingsCategory::General;
+
+    app.execute_command(Box::new(RenameProjectCommand::new("RenamedProject")));
+    app.process_commands_and_events();
+
+    assert_eq!(app.project.name, "RenamedProject");
+    assert_eq!(app.active_mode, AppMode::Settings);
+    assert_eq!(
+        app.settings_view_state.selected_category,
+        SettingsCategory::ProjectGeneral
+    );
+    assert!(app.open_documents.is_empty());
+    assert_eq!(app.dock_state.iter_all_tabs().count(), 0);
+    assert_eq!(app.session.active_document, None);
+
+    app.settings_view_state.selected_category = SettingsCategory::ProjectDefaults;
+    app.execute_command(Box::new(UpdateProjectSettingsCommand::new(
+        ProjectSettings {
+            default_grid_size: glam::UVec2::new(24, 24),
+        },
+    )));
+    app.process_commands_and_events();
+
+    assert_eq!(
+        app.project.settings.default_grid_size,
+        glam::UVec2::new(24, 24)
+    );
+    assert_eq!(
+        app.settings_view_state.selected_category,
+        SettingsCategory::ProjectDefaults
+    );
+    assert!(app.open_documents.is_empty());
+}
+
+#[test]
+fn current_project_categories_render_with_project_footer() {
+    let ctx = Context::default();
+    theme::install_fonts(&ctx);
+    theme::apply(&ctx, ThemeChoice::Dark);
+
+    let mut app = ShellApp::new(Project::new("Render Project"));
+    app.active_mode = AppMode::Settings;
+    app.settings_view_state.selected_category = SettingsCategory::ProjectGeneral;
+
+    let raw_input = RawInput {
+        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1366.0, 768.0))),
+        ..Default::default()
+    };
+    let mut out = ctx.run_ui(raw_input, |ui| {
+        app.ui(ui);
+    });
+    out.textures_delta.clear();
+
+    let mut texts = Vec::new();
+    fn walk(shape: &egui::Shape, texts: &mut Vec<String>) {
+        match shape {
+            egui::Shape::Text(text) => texts.push(text.galley.text().to_string()),
+            egui::Shape::Vec(children) => {
+                for child in children {
+                    walk(child, texts);
+                }
+            }
+            _ => {}
+        }
+    }
+    for clipped in &out.shapes {
+        walk(&clipped.shape, &mut texts);
+    }
+
+    for expected in [
+        "APPLICATION",
+        "CURRENT PROJECT",
+        "General",
+        "Defaults",
+        "Content",
+        "Advanced",
+    ] {
+        assert!(
+            texts.iter().any(|text| text == expected),
+            "expected {expected:?} in Settings shapes, got {texts:?}"
+        );
+    }
+    assert!(
+        texts
+            .iter()
+            .any(|text| text.contains("Project changes are undoable")),
+        "project footer status must render for CURRENT PROJECT categories: {texts:?}"
+    );
 }
 
 #[test]

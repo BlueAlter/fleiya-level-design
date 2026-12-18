@@ -17,19 +17,28 @@ pub enum SettingsCategory {
     Keybindings,
     /// Auto-save, console defaults, undo limits, and config storage.
     System,
-    /// Per-project settings (`Project.name` and `ProjectSettings`).
-    Project,
+    /// Active project name, file path, and schema version.
+    ProjectGeneral,
+    /// Default grid dimensions for newly created levels and layers.
+    ProjectDefaults,
+    /// Read-only worlds, levels, and definitions summary.
+    ProjectContent,
+    /// Project identifiers, allocation counters, and undoable-command details.
+    ProjectAdvanced,
 }
 
 impl SettingsCategory {
     /// All categories in sidebar display order.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 9] = [
         Self::General,
         Self::Appearance,
         Self::Canvas,
         Self::Keybindings,
         Self::System,
-        Self::Project,
+        Self::ProjectGeneral,
+        Self::ProjectDefaults,
+        Self::ProjectContent,
+        Self::ProjectAdvanced,
     ];
 
     /// Application-scoped categories.
@@ -42,7 +51,31 @@ impl SettingsCategory {
     ];
 
     /// Project-scoped categories.
-    pub const PROJECT: [Self; 1] = [Self::Project];
+    pub const PROJECT: [Self; 4] = [
+        Self::ProjectGeneral,
+        Self::ProjectDefaults,
+        Self::ProjectContent,
+        Self::ProjectAdvanced,
+    ];
+
+    /// Returns `true` for categories scoped to the active project.
+    pub const fn is_project(self) -> bool {
+        matches!(
+            self,
+            Self::ProjectGeneral
+                | Self::ProjectDefaults
+                | Self::ProjectContent
+                | Self::ProjectAdvanced
+        )
+    }
+
+    /// Returns `true` when the category has values the footer can reset.
+    pub const fn is_resettable(self) -> bool {
+        !matches!(
+            self,
+            Self::ProjectGeneral | Self::ProjectContent | Self::ProjectAdvanced
+        )
+    }
 
     /// Display label in the sidebar and page header.
     pub const fn label(self) -> &'static str {
@@ -52,7 +85,10 @@ impl SettingsCategory {
             Self::Canvas => "Canvas & Controls",
             Self::Keybindings => "Keybindings",
             Self::System => "System & Storage",
-            Self::Project => "Project Defaults",
+            Self::ProjectGeneral => "General",
+            Self::ProjectDefaults => "Defaults",
+            Self::ProjectContent => "Content",
+            Self::ProjectAdvanced => "Advanced",
         }
     }
 
@@ -72,8 +108,17 @@ impl SettingsCategory {
             Self::System => {
                 "Manage auto-save intervals, console defaults, undo history, and reset actions."
             }
-            Self::Project => {
-                "Edit active project title and default grid dimensions stored in project.mvproj."
+            Self::ProjectGeneral => {
+                "Name the active project and review its workspace file and schema version."
+            }
+            Self::ProjectDefaults => {
+                "Set the default grid dimensions used when new levels and layers are created."
+            }
+            Self::ProjectContent => {
+                "Review every world, level, and definition stored in this project."
+            }
+            Self::ProjectAdvanced => {
+                "Inspect project identifiers, allocation seeds, and file details."
             }
         }
     }
@@ -86,7 +131,10 @@ impl SettingsCategory {
             Self::Canvas => Icon::Grid,
             Self::Keybindings => Icon::Play,
             Self::System => Icon::Debug,
-            Self::Project => Icon::Project,
+            Self::ProjectGeneral => Icon::Project,
+            Self::ProjectDefaults => Icon::Grid,
+            Self::ProjectContent => Icon::Tree,
+            Self::ProjectAdvanced => Icon::Sliders,
         }
     }
 
@@ -97,7 +145,7 @@ impl SettingsCategory {
                 "general startup language workspace editor auto open last project confirm exit"
             }
             Self::Appearance => {
-                "appearance theme dark light color palette ui scale zoom title status bar"
+                "appearance theme dark light color palette ui scale zoom title status bar icon set gallery"
             }
             Self::Canvas => "canvas grid snap zoom sensitivity pan speed checkerboard",
             Self::Keybindings => {
@@ -106,8 +154,17 @@ impl SettingsCategory {
             Self::System => {
                 "system storage auto save interval console debug collapse undo limit reset layout"
             }
-            Self::Project => {
-                "project name default grid size version worlds entities tilesets enums"
+            Self::ProjectGeneral => {
+                "project general name title rename active current file path schema version"
+            }
+            Self::ProjectDefaults => {
+                "project defaults default grid size dimensions width height new levels layers"
+            }
+            Self::ProjectContent => {
+                "project content worlds levels entities tilesets enums layers counts summary"
+            }
+            Self::ProjectAdvanced => {
+                "project advanced iid identifier seed next entity storage metadata file"
             }
         }
     }
@@ -147,5 +204,13 @@ impl SettingsViewState {
             self.project_name_draft = current_name.to_string();
             self.synced_project_name = Some(current_name.to_string());
         }
+    }
+
+    /// Focuses the CURRENT PROJECT group, keeping any project category already selected.
+    pub fn focus_project(&mut self) {
+        if !self.selected_category.is_project() {
+            self.selected_category = SettingsCategory::ProjectGeneral;
+        }
+        self.capturing_shortcut = None;
     }
 }

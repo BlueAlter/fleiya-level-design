@@ -1,6 +1,7 @@
 use egui::Context;
 use mv_core::command::{Command, DocKind};
 use mv_core::error::CoreError;
+use mv_core::id::EnumDefId;
 use mv_core::project::Project;
 use mv_shell::features::editor::app_mode::AppMode;
 use mv_shell::features::editor::dock_layout::{BottomDockState, DockSlotLocation, ShellDockLayout};
@@ -32,7 +33,7 @@ impl Command for TestCommand {
     }
 
     fn focus(&self) -> Option<DocKind> {
-        Some(DocKind::ProjectSettings)
+        Some(DocKind::EnumDef(EnumDefId(1)))
     }
 
     fn as_any(&self) -> &dyn std::any::Any {
@@ -114,7 +115,7 @@ fn test_document_tab_deduplication_and_opening() {
     let valid_clone = valid_flag.clone();
 
     app.registry_mut().register_document_factory(move |kind| {
-        if kind == DocKind::ProjectSettings {
+        if kind == DocKind::EnumDef(EnumDefId(1)) {
             Some(Box::new(TestDocView {
                 kind,
                 valid: valid_clone.clone(),
@@ -125,12 +126,12 @@ fn test_document_tab_deduplication_and_opening() {
     });
 
     // 1. Open document for the first time
-    app.open_document(DocKind::ProjectSettings);
+    app.open_document(DocKind::EnumDef(EnumDefId(1)));
     assert_eq!(app.open_documents.len(), 1);
     assert_eq!(app.dock_state.iter_all_tabs().count(), 1);
 
     // 2. Open same document again (should deduplicate, not add second tab)
-    app.open_document(DocKind::ProjectSettings);
+    app.open_document(DocKind::EnumDef(EnumDefId(1)));
     assert_eq!(
         app.open_documents.len(),
         1,
@@ -151,7 +152,7 @@ fn test_dirty_indicator_and_automatic_tab_close_on_invalid() {
     let valid_clone = valid_flag.clone();
 
     app.registry_mut().register_document_factory(move |kind| {
-        if kind == DocKind::ProjectSettings {
+        if kind == DocKind::EnumDef(EnumDefId(1)) {
             Some(Box::new(TestDocView {
                 kind,
                 valid: valid_clone.clone(),
@@ -161,7 +162,7 @@ fn test_dirty_indicator_and_automatic_tab_close_on_invalid() {
         }
     });
 
-    app.open_document(DocKind::ProjectSettings);
+    app.open_document(DocKind::EnumDef(EnumDefId(1)));
 
     // Initially clean
     assert!(!app.is_dirty());

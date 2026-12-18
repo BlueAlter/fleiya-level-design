@@ -46,6 +46,7 @@ pub fn paint_craft_grip_ticks(ui: &Ui, t: &Tokens, strip: Rect) {
 ///
 /// The active tab merges seamlessly into `body_fill` with a 2 px top accent bar
 /// and 1 px vertical dividers, eliminating empty button-strip gaps.
+#[allow(clippy::too_many_arguments)]
 pub fn craft_dock_tab(
     ui: &mut Ui,
     t: &Tokens,

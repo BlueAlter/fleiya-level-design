@@ -105,7 +105,7 @@ Headless Xvfb screenshots inspected at `/tmp/opencode/dock_reexpanded.png`,
 - [ ] Resize the window to 960x600 and repeat expand/collapse: the bottom dock stays within 55% and the Console toolbar still fits.
 
 ## Icon Set (T-0204)
-- [ ] Project Settings shows an `ICON SET` gallery; every tile renders an icon and its semantic name without missing-glyph boxes.
+- [ ] `Settings > APPLICATION > Appearance` shows an `ICON SET` gallery; every tile renders an icon and its semantic name without missing-glyph boxes.
 - [ ] Dock collapse chevrons render the Phosphor caret at the same optical size as before the change.
 - [ ] Close buttons in document tabs and panels render a crisp `x` glyph, not a painted line pair.
 - [ ] Icons remain visible in HUD/mono labels (dock titles, status bar, console) and in proportional text.
@@ -284,6 +284,14 @@ Headless Xvfb screenshots inspected at `/tmp/opencode/dock_reexpanded.png`,
 - [ ] The Settings footer has a full outline on every side, so it no longer merges into the left category panel.
 - [ ] The Settings search field is the shared text field: its text is left-aligned and vertically centred (left-centre, not left-top), at the compact 28 px height.
 - [ ] The Enums left panel uses the same 12 px padding on every side as the Settings left panel; `+ New Enum` and the search field keep an even margin from the panel edges.
+
+## Project Settings in the Settings Workspace
+- [ ] The Settings sidebar groups `APPLICATION` (General, Appearance, Canvas & Controls, Keybindings, System & Storage) above `CURRENT PROJECT` (General, Defaults, Content, Advanced).
+- [ ] Each `CURRENT PROJECT` category uses the shared 28 px detail header (`panel_header`): category title on the left and description on the right; a search query shows `Search Results` on the left and the query on the right.
+- [ ] For `CURRENT PROJECT` categories the footer reads `Project changes are undoable and saved with the project`; `RESET SECTION` is disabled for General, Content, and Advanced, and enabled only for Defaults.
+- [ ] `CURRENT PROJECT > General` edits the project name through an undoable command and shows the workspace file path and schema version; `Defaults` edits the default grid size and resets it through an undoable command; `Content` shows read-only world/level/definition counts plus the `ICON SET` gallery; `Advanced` shows the project IID, seed, and allocation counters with the undoable-save note.
+- [ ] Command focus (`RenameProjectCommand`, `UpdateProjectSettingsCommand`) or `DocKind::ProjectSettings` from the console returns to the Settings workspace and focuses a `CURRENT PROJECT` category without creating or activating a standalone Project Settings tab.
+- [ ] Any legacy `ProjectSettings` placeholder shows a moved-to-Settings notice pointing to `Ctrl+6` and `CURRENT PROJECT`, with no icon gallery.
 
 ## Biome Conditions Submenu & Two-Card Dialog Chrome
 - [ ] Right-clicking an Auto-Tile rule group shows `Biome Conditions` with a right chevron; hovering or clicking it opens a submenu to the right instead of a modal dialog.

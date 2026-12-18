@@ -84,6 +84,15 @@ impl EnumDraft {
     }
 }
 
+/// Active TilePicker modal payload for an entity instance `Tile` / `Array<Tile>` field.
+pub type EntityFieldTilePickerState = (
+    mv_core::id::LevelId,
+    Vec<mv_core::id::EntityId>,
+    String,
+    Option<usize>,
+    crate::shared::ui::tile_picker::TilePicker,
+);
+
 /// Main application shell orchestrating panels, document tabs, commands, and layout.
 pub struct ShellApp {
     /// Active project data model.
@@ -173,13 +182,7 @@ pub struct ShellApp {
     /// Pending delete action for Enum definitions window.
     pub pending_enum_delete: Option<crate::features::enums::window::PendingDeleteModal>,
     /// Active TilePicker modal for an entity instance `Tile` / `Array<Tile>` field.
-    pub entity_field_tile_picker: Option<(
-        mv_core::id::LevelId,
-        Vec<mv_core::id::EntityId>,
-        String,
-        Option<usize>,
-        crate::shared::ui::tile_picker::TilePicker,
-    )>,
+    pub entity_field_tile_picker: Option<EntityFieldTilePickerState>,
     /// Mapping of (EnumDefId, EnumValueId) to TileRect multi-tile selections (draft).
     pub enum_value_tile_rects:
         HashMap<(mv_core::id::EnumDefId, String), crate::shared::ui::tile_bounds::TileRect>,
@@ -1058,17 +1061,8 @@ impl ShellApp {
                 self.status_message = format!("Opened Enum {:?}", enum_id.0);
             }
             DocKind::ProjectSettings => {
-                if self.open_documents.contains_key(&kind) {
-                    self.focus_document(kind);
-                    return;
-                }
-                let doc = self.registry.create_document(kind).unwrap_or_else(|| {
-                    Box::new(
-                        crate::features::world::doc_tab_viewer::PlaceholderDocumentView { kind },
-                    )
-                });
-                self.open_documents.insert(kind, doc);
-                self.dock_state.push_to_first_leaf(kind);
+                self.active_mode = crate::features::editor::app_mode::AppMode::Settings;
+                self.settings_view_state.focus_project();
                 self.status_message = "Opened Project Settings".to_string();
             }
         }
@@ -1123,6 +1117,9 @@ impl ShellApp {
             return;
         }
         self.open_document(doc);
+        if doc == DocKind::ProjectSettings {
+            return;
+        }
         self.session.active_document = Some(doc);
         if let DocKind::Level(lid) = doc {
             self.session.active_level = Some(lid);
@@ -1567,7 +1564,6 @@ impl ShellApp {
                     DocKind::Level(_)
                         | DocKind::IsolatedLevel(_)
                         | DocKind::World(_)
-                        | DocKind::ProjectSettings
                         | DocKind::TilesetDef(_)
                         | DocKind::EnumDef(_)
                 )
@@ -1603,16 +1599,22 @@ impl ShellApp {
             match event {
                 EditorEvent::OpenDocument(kind) => {
                     self.open_document(kind);
-                    self.session.active_document = Some(kind);
-                    if let DocKind::Level(lid) = kind {
-                        self.session.active_level = Some(lid);
+                    if kind != DocKind::ProjectSettings {
+                        self.session.active_document = Some(kind);
+                        if let DocKind::Level(lid) = kind {
+                            self.session.active_level = Some(lid);
+                        }
                     }
                 }
                 EditorEvent::FocusDocument(kind) => {
-                    self.focus_document(kind);
-                    self.session.active_document = Some(kind);
-                    if let DocKind::Level(lid) = kind {
-                        self.session.active_level = Some(lid);
+                    if kind == DocKind::ProjectSettings {
+                        self.open_document(kind);
+                    } else {
+                        self.focus_document(kind);
+                        self.session.active_document = Some(kind);
+                        if let DocKind::Level(lid) = kind {
+                            self.session.active_level = Some(lid);
+                        }
                     }
                 }
                 EditorEvent::CloseDocument(kind) => {

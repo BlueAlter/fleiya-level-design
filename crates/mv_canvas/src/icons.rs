@@ -185,26 +185,41 @@ pub fn paint_icon(painter: &Painter, center: Pos2, icon: Icon, size: f32, color:
 /// separate tool.
 pub fn gallery(ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
-    ui.horizontal_wrapped(|ui| {
-        for &icon in Icon::ALL {
-            let response = egui::Frame::new()
-                .fill(t.canvas)
-                .stroke(t.hairline())
-                .inner_margin(egui::Margin::symmetric(7, 3))
-                .show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label(icon.rich(ui.ctx(), 15.0, t.ink));
-                        ui.label(
-                            RichText::new(icon.name())
-                                .font(FontId::new(10.0, theme::mono_for(ui.ctx())))
-                                .color(t.faint),
-                        );
-                    });
-                })
-                .response;
-            response.on_hover_text(icon.name());
-        }
-    });
+    let avail_w = ui.available_width().max(220.0);
+    let cols = ((avail_w / 140.0).floor() as usize).clamp(2, 5);
+    let gap = 6.0;
+    let cell_w = ((avail_w - (cols.saturating_sub(1) as f32) * gap) / cols as f32).max(100.0);
+
+    egui::Grid::new("icon_set_gallery")
+        .num_columns(cols)
+        .spacing(egui::vec2(gap, gap))
+        .show(ui, |ui| {
+            for (idx, &icon) in Icon::ALL.iter().enumerate() {
+                let response = egui::Frame::new()
+                    .fill(t.canvas)
+                    .stroke(t.hairline())
+                    .inner_margin(egui::Margin::symmetric(7, 4))
+                    .show(ui, |ui| {
+                        ui.set_width(cell_w - 16.0);
+                        ui.horizontal(|ui| {
+                            ui.label(icon.rich(ui.ctx(), 15.0, t.ink));
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(icon.name())
+                                        .font(FontId::new(10.0, theme::mono_for(ui.ctx())))
+                                        .color(t.faint),
+                                )
+                                .truncate(),
+                            );
+                        });
+                    })
+                    .response;
+                response.on_hover_text(icon.name());
+                if (idx + 1) % cols == 0 {
+                    ui.end_row();
+                }
+            }
+        });
 }
 
 #[cfg(test)]

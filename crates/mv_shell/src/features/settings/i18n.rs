@@ -19,6 +19,8 @@ pub mod keys {
     pub const FOOTER_SAVED: &str = "settings.footer.saved";
     /// Footer message when running without a disk preferences path.
     pub const FOOTER_MEMORY_ONLY: &str = "settings.footer.memory_only";
+    /// Footer message for project-scoped settings categories.
+    pub const FOOTER_PROJECT: &str = "settings.footer.project";
     /// Button label to reset the active category to defaults.
     pub const RESET_SECTION: &str = "settings.reset_section";
     /// Button label to reset all preferences to defaults.
@@ -32,6 +34,7 @@ pub mod keys {
         GROUP_PROJECT,
         FOOTER_SAVED,
         FOOTER_MEMORY_ONLY,
+        FOOTER_PROJECT,
         RESET_SECTION,
         RESET_ALL,
     ];

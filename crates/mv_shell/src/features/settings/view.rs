@@ -14,6 +14,7 @@ use super::state::{SettingsCategory, SettingsViewState};
 use crate::features::editor::shell_app::ShellApp;
 use crate::shared::i18n::tr;
 use crate::shared::ui::def_workspace::{def_footer, def_panel_width, DEF_FOOTER_HEIGHT};
+use crate::shared::ui::dock_tabs::{panel_header, DOCK_TAB_HEADER_HEIGHT};
 use crate::shared::ui::text_field::{text_field, FieldStyle};
 use crate::shared::ui::workspace_metrics::{CONTROL_HEIGHT_COMPACT, WORKSPACE_PADDING};
 
@@ -158,6 +159,18 @@ fn render_right_content(
     let active_cat = state.selected_category;
 
     let panel_h = ui.available_height();
+    let (header_title, header_subtitle) = if query_lower.is_empty() {
+        (
+            active_cat.label().to_string(),
+            Some(active_cat.description().to_string()),
+        )
+    } else {
+        (
+            "Search Results".to_string(),
+            Some(state.search_query.trim().to_string()),
+        )
+    };
+
     Frame::new()
         .fill(t.bg)
         .stroke(t.hairline())
@@ -166,9 +179,19 @@ fn render_right_content(
             ui.set_width(ui.available_width());
             ui.set_min_height((panel_h - 2.0).max(0.0));
 
+            panel_header(
+                ui,
+                t,
+                &header_title,
+                header_subtitle.as_deref().filter(|s| !s.is_empty()),
+            );
+
             Frame::new()
                 .inner_margin(Margin::same(WORKSPACE_PADDING as i8))
                 .show(ui, |ui| {
+                    ui.set_min_height(
+                        (panel_h - 2.0 - DOCK_TAB_HEADER_HEIGHT - 2.0 * WORKSPACE_PADDING).max(0.0),
+                    );
                     ui.set_width(ui.available_width());
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = 0.0;
@@ -251,14 +274,25 @@ fn render_right_content(
 }
 
 fn render_footer(app: &mut ShellApp, ui: &mut Ui, t: &Tokens, state: &mut SettingsViewState) {
-    let left_status = if app.preferences_path.is_some() {
+    let left_status = if state.selected_category.is_project() {
+        tr(keys::FOOTER_PROJECT)
+    } else if app.preferences_path.is_some() {
         tr(keys::FOOTER_SAVED)
     } else {
         tr(keys::FOOTER_MEMORY_ONLY)
     };
+    let resettable = state.selected_category.is_resettable();
 
     def_footer(ui, t, left_status, |ui| {
-        if button(ui, tr(keys::RESET_SECTION), ButtonKind::Secondary, true).clicked() {
+        if button(
+            ui,
+            tr(keys::RESET_SECTION),
+            ButtonKind::Secondary,
+            resettable,
+        )
+        .clicked()
+            && resettable
+        {
             reset_active_category(app, ui.ctx(), state);
         }
         if (app.project_path.is_none() || app.launcher.opened_settings_from_launcher)
@@ -270,6 +304,9 @@ fn render_footer(app: &mut ShellApp, ui: &mut Ui, t: &Tokens, state: &mut Settin
 }
 
 fn reset_active_category(app: &mut ShellApp, ctx: &egui::Context, state: &mut SettingsViewState) {
+    if !state.selected_category.is_resettable() {
+        return;
+    }
     match state.selected_category {
         SettingsCategory::General => {
             app.preferences.general = mv_io::GeneralPreferences::default();
@@ -294,7 +331,7 @@ fn reset_active_category(app: &mut ShellApp, ctx: &egui::Context, state: &mut Se
             app.preferences.system = mv_io::SystemPreferences::default();
             app.save_preferences();
         }
-        SettingsCategory::Project => {
+        SettingsCategory::ProjectDefaults => {
             let defaults = mv_core::ProjectSettings::default();
             if app.project.settings != defaults {
                 app.execute_command(Box::new(mv_core::UpdateProjectSettingsCommand::new(
@@ -302,6 +339,9 @@ fn reset_active_category(app: &mut ShellApp, ctx: &egui::Context, state: &mut Se
                 )));
             }
         }
+        SettingsCategory::ProjectGeneral
+        | SettingsCategory::ProjectContent
+        | SettingsCategory::ProjectAdvanced => {}
     }
     state.notice = Some(format!(
         "Reset '{}' to defaults.",

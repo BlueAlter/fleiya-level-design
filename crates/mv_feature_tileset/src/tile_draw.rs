@@ -35,6 +35,7 @@ pub fn resolve_animated_tile_id(
 
 /// Draws all collision shapes attached to `tile_id` (or its `fallback_anchor_id` if animated)
 /// projected into `screen_rect`.
+#[allow(clippy::too_many_arguments)]
 pub fn draw_tile_collision_shapes(
     painter: &egui::Painter,
     ts: &TilesetDef,

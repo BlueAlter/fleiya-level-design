@@ -237,6 +237,7 @@ pub(super) fn render_entries_footer(
 }
 
 /// Handles the tile-picker modal for `Tile` / `Array(Tile)` entries.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn handle_entries_tile_picker(
     ctx: &egui::Context,
     dialog_salt: &str,

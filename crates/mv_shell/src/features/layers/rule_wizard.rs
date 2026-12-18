@@ -905,6 +905,38 @@ fn render_assistant_tileset_atlas(
         });
 }
 
+fn auto_select_assistant_slots(
+    slot_tiles: &mut std::collections::BTreeMap<usize, u32>,
+    ts: &mv_core::defs::TilesetDef,
+    tex_size: egui::Vec2,
+) {
+    let tw = ts.tile_size.x.max(1);
+    let th = ts.tile_size.y.max(1);
+    let eff_w = (tex_size.x as u32).saturating_sub(ts.padding * 2);
+    let eff_h = (tex_size.y as u32).saturating_sub(ts.padding * 2);
+    let cols = (eff_w + ts.spacing)
+        .checked_div(tw + ts.spacing)
+        .unwrap_or(1)
+        .max(1);
+    let rows = (eff_h + ts.spacing)
+        .checked_div(th + ts.spacing)
+        .unwrap_or(1)
+        .max(1);
+
+    slot_tiles.clear();
+    for (idx, slot) in AUTOTILE_ASSISTANT_SLOTS.iter().enumerate() {
+        let atlas_col = if slot.panel == 0 {
+            slot.col as u32
+        } else {
+            4 + slot.col as u32
+        };
+        let atlas_row = slot.row as u32;
+        if atlas_col < cols && atlas_row < rows {
+            slot_tiles.insert(idx, atlas_row * cols + atlas_col);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::render_center_rules_assistant;
@@ -1179,37 +1211,5 @@ mod tests {
         assert_eq!(map.len(), 47);
         assert_eq!(map.get(&0), Some(&0));
         assert!(map.values().any(|&tid| tid == 4));
-    }
-}
-
-fn auto_select_assistant_slots(
-    slot_tiles: &mut std::collections::BTreeMap<usize, u32>,
-    ts: &mv_core::defs::TilesetDef,
-    tex_size: egui::Vec2,
-) {
-    let tw = ts.tile_size.x.max(1);
-    let th = ts.tile_size.y.max(1);
-    let eff_w = (tex_size.x as u32).saturating_sub(ts.padding * 2);
-    let eff_h = (tex_size.y as u32).saturating_sub(ts.padding * 2);
-    let cols = (eff_w + ts.spacing)
-        .checked_div(tw + ts.spacing)
-        .unwrap_or(1)
-        .max(1);
-    let rows = (eff_h + ts.spacing)
-        .checked_div(th + ts.spacing)
-        .unwrap_or(1)
-        .max(1);
-
-    slot_tiles.clear();
-    for (idx, slot) in AUTOTILE_ASSISTANT_SLOTS.iter().enumerate() {
-        let atlas_col = if slot.panel == 0 {
-            slot.col as u32
-        } else {
-            4 + slot.col as u32
-        };
-        let atlas_row = slot.row as u32;
-        if atlas_col < cols && atlas_row < rows {
-            slot_tiles.insert(idx, atlas_row * cols + atlas_col);
-        }
     }
 }

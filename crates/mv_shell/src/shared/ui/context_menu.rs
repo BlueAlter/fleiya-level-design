@@ -875,6 +875,7 @@ fn paint_check_row(
 }
 
 /// Paints the shared flat row background, left icon and label for action/submenu rows.
+#[allow(clippy::too_many_arguments)]
 fn paint_action_row(
     ui: &Ui,
     theme: &ContextMenuTheme,

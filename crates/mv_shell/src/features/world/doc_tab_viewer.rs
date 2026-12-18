@@ -229,7 +229,7 @@ impl DocumentView for PlaceholderDocumentView {
             DocKind::LayerDef(_) => ("LAYER DEF", "Layer template, grid size and value palette."),
             DocKind::ProjectSettings => (
                 "PROJECT",
-                "Project defaults, definitions and file metadata.",
+                "Project settings live in the Settings workspace.",
             ),
         };
         let t = Tokens::get(ui.ctx());
@@ -400,34 +400,13 @@ impl DocumentView for PlaceholderDocumentView {
                     }
                 }
                 DocKind::ProjectSettings => {
-                    meta_row(ui, "PROJECT", &project.name);
-                    meta_row(ui, "VERSION", &project.version.to_string());
-                    meta_row(
-                        ui,
-                        "DEFAULT GRID",
-                        &format!(
-                            "{} × {} px",
-                            project.settings.default_grid_size.x,
-                            project.settings.default_grid_size.y
-                        ),
-                    );
-                    meta_row(ui, "WORLDS", &project.worlds.len().to_string());
-                    meta_row(ui, "ENTITIES", &project.defs.entities.len().to_string());
-                    meta_row(ui, "ENUMS", &project.defs.enums.len().to_string());
-                    meta_row(ui, "TILESETS", &project.defs.tilesets.len().to_string());
-                    meta_row(ui, "LAYERS", &project.defs.layers.len().to_string());
-                    ui.add_space(16.0);
                     empty_state(
                         ui,
                         "PROJECT SETTINGS",
-                        "Settings editing is not wired yet",
-                        "Defaults, validation and the save flow arrive with the project settings work. This page is a read-only summary.",
-                        "READ-ONLY SUMMARY",
+                        "Project settings moved to the Settings workspace",
+                        "Open Settings (Ctrl+6) and choose General, Defaults, Content, or Advanced under CURRENT PROJECT. Project changes are undoable and saved with project.mvproj.",
+                        "OPEN SETTINGS",
                     );
-                    ui.add_space(20.0);
-                    hud(ui, "ICON SET", Tokens::get(ui.ctx()).faint);
-                    ui.add_space(6.0);
-                    mv_canvas::icons::gallery(ui);
                 }
             }
         });

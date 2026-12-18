@@ -111,6 +111,14 @@ Setiap workspace harus menggunakan nilai metrik yang konsisten:
 
 ---
 
+### F. Settings Workspace Navigation & Project Settings Contract
+* **Sidebar grouping**: Settings categories render in two groups: `APPLICATION` (General, Appearance, Canvas & Controls, Keybindings, System & Storage) and `CURRENT PROJECT` (General, Defaults, Content, Advanced). Project categories are scoped to the active project and use the same row, icon, and search-matching treatment as application categories.
+* **Detail header**: The Settings detail panel renders the shared `panel_header` (28 px, `t.sunken` fill, `1 px` bottom hairline). The active category label sits on the left and its description on the right; while a search query is active the header shows `Search Results` and the trimmed query instead.
+* **Footer and reset**: Project categories show the project footer status (`settings.footer.project`) instead of the preferences persistence message. `RESET SECTION` is enabled only for resettable categories (`is_resettable()`); project Defaults resets via `UpdateProjectSettingsCommand`, while project General, Content, and Advanced are read-only or identity-only and disable the button.
+* **No standalone Project Settings tab**: `DocKind::ProjectSettings` remains a command/console target but never creates a dock tab. Opening it (`open_document`, command focus, or `EditorEvent::OpenDocument`/`FocusDocument`) switches to `AppMode::Settings` and calls `SettingsViewState::focus_project()`, which selects `ProjectGeneral` when the current selection is not already a project category. `session.active_document` is not overwritten with `ProjectSettings`. The legacy `DocTabViewer` placeholder is a short moved-to-Settings notice without the icon gallery (the gallery now lives in `APPLICATION > Appearance`).
+
+---
+
 ## 4. Pengujian Geometri / Rect Test (*Pixel Locking*)
 
 Setiap workspace baru wajib dilengkapi tes integrasi headless (misalnya `tests/<workspace>_workspace_rects_test.rs`) untuk mengunci tata letak:

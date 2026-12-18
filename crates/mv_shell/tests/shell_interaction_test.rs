@@ -1,7 +1,7 @@
 use egui::Context;
 use mv_core::command::{Command, DocKind};
 use mv_core::error::CoreError;
-use mv_core::id::LevelId;
+use mv_core::id::{EnumDefId, LevelId};
 use mv_core::project::Project;
 use mv_shell::features::editor::app_mode::AppMode;
 use mv_shell::features::editor::dock_layout::DockSlotLocation;
@@ -235,10 +235,11 @@ fn test_undo_redo_jumps_to_focus_document() {
     });
     let _ = app.undo_stack.execute(cmd, &mut app.project);
 
-    // Switch focus to ProjectSettings
-    app.open_document(DocKind::ProjectSettings);
-    app.session.active_document = Some(DocKind::ProjectSettings);
-    assert_eq!(app.session.active_document, Some(DocKind::ProjectSettings));
+    // Switch focus to another document tab
+    let enum_doc = DocKind::EnumDef(EnumDefId(1));
+    app.open_document(enum_doc);
+    app.session.active_document = Some(enum_doc);
+    assert_eq!(app.session.active_document, Some(enum_doc));
 
     // Trigger undo -> must jump back to Level(1)
     app.undo();
@@ -248,9 +249,9 @@ fn test_undo_redo_jumps_to_focus_document() {
     );
     assert_eq!(app.session.active_level, Some(LevelId(1)));
 
-    // Switch focus back to ProjectSettings
-    app.open_document(DocKind::ProjectSettings);
-    app.session.active_document = Some(DocKind::ProjectSettings);
+    // Switch focus back to the other document tab
+    app.open_document(enum_doc);
+    app.session.active_document = Some(enum_doc);
 
     // Trigger redo -> must jump back to Level(1)
     app.redo();
