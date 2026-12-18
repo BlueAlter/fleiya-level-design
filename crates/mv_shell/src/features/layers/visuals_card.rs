@@ -164,8 +164,26 @@ pub fn render_display_options_section(
                 });
                 ui.add_space(5.0);
 
-                // 4. UI tags (used for left sidebar grouping & World Layer Tag filtering)
+                // 4. UI tags (used for grouping layers in the Layers panel)
                 attr_row(ui, t, "UI tags", |ui| {
+                    ui.spacing_mut().interact_size.y = CONTROL_HEIGHT_FORM;
+                    let mut ui_tag_pool: Vec<String> = app
+                        .project
+                        .defs
+                        .layers
+                        .iter()
+                        .flat_map(|l| l.ui_tags.iter().cloned())
+                        .collect();
+                    ui_tag_pool.sort_by_key(|a| a.to_lowercase());
+                    ui_tag_pool.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
+                    for ev in tag_row(ui, &draft.ui_tags, &ui_tag_pool) {
+                        apply_tag_event(&mut draft.ui_tags, ev, &mut changed);
+                    }
+                });
+                ui.add_space(5.0);
+
+                // 5. Tags (used for sorting / filtering layers in World)
+                attr_row(ui, t, "Tags", |ui| {
                     ui.spacing_mut().interact_size.y = CONTROL_HEIGHT_FORM;
                     let all_tags = known_tags_for_project(&app.project);
                     for ev in tag_row(ui, &draft.tags, &all_tags) {

@@ -117,6 +117,23 @@ impl World {
         defs.iter().filter(|d| self.layer_matches(d)).collect()
     }
 
+    /// Returns `true` if `def` should render in this world: `def` itself must match
+    /// the world's layer tag filter, and for pure `Auto` layers, its source IntGrid
+    /// layer (if configured) must also match.
+    pub fn layer_renders_in_world(&self, def: &LayerDef, defs: &[LayerDef]) -> bool {
+        if !self.layer_matches(def) {
+            return false;
+        }
+        if def.kind == LayerKind::Auto {
+            if let Some(src_id) = def.auto_source_layer_def_id {
+                if let Some(src_def) = defs.iter().find(|d| d.id == src_id) {
+                    return self.layer_matches(src_def);
+                }
+            }
+        }
+        true
+    }
+
     /// Returns pairs `(auto_layer, missing_source_layer)` for active Auto layers whose source IntGrid is excluded.
     pub fn missing_auto_sources<'a>(
         &self,
@@ -194,5 +211,7 @@ mod tests {
             missing.first().map(|(a, s)| (a.id, s.id)),
             Some((LayerDefId(2), LayerDefId(1)))
         );
+        assert!(!world.layer_renders_in_world(&defs[0], &defs));
+        assert!(!world.layer_renders_in_world(&defs[1], &defs));
     }
 }

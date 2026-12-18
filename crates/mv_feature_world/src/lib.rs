@@ -17,8 +17,8 @@ pub use commands::{
 };
 pub use inspector_commands::{
     AddLevelFieldDefCommand, LevelPropertiesSnapshot, RemoveLevelFieldDefCommand,
-    ResizeLevelCommand, SetLevelFieldValuesCommand, UpdateLevelFieldDefCommand,
-    UpdateLevelPropertiesCommand, UpdateWorldPropertiesCommand,
+    ReorderLevelFieldDefCommand, ResizeLevelCommand, SetLevelFieldValuesCommand,
+    UpdateLevelFieldDefCommand, UpdateLevelPropertiesCommand, UpdateWorldPropertiesCommand,
 };
 pub use layer_tag_commands::{PruneUnusedWorldLayersCommand, SetWorldLayerTagsCommand};
 pub use view::{LevelDrag, WorldDocumentView, WorldViewState};

@@ -122,6 +122,7 @@ fn test_tileset_tags_and_marking_json_round_trip() {
         },
         defs: Some(defs),
         def_refs: None,
+        level_fields: Vec::new(),
         worlds: Vec::new(),
         next_entity_id: None,
         iid: Default::default(),

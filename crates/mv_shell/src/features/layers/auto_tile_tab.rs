@@ -201,54 +201,91 @@ pub fn render_auto_tile_tab(
                 );
             });
 
-        let win_w = (screen_rect.width() * 0.78).clamp(620.0, 960.0).round();
-        let win_h = (screen_rect.height() * 0.78).clamp(480.0, 720.0).round();
-        let content_w = (win_w - 2.0 * crate::shared::ui::modal::DIALOG_CONTENT_PADDING).max(200.0);
-        let content_h = (win_h
-            - crate::shared::ui::modal::DIALOG_HEADER_HEIGHT
-            - 2.0 * crate::shared::ui::modal::DIALOG_CONTENT_PADDING)
-            .max(200.0);
+        let win_w = (screen_rect.width() * 0.80).max(620.0).round();
+        let win_h = (screen_rect.height() * 0.80).max(460.0).round();
+        let pad = crate::shared::ui::modal::DIALOG_CONTENT_PADDING;
+        let content_w = (win_w - 2.0 * pad).max(200.0);
+        let content_h = (win_h - mv_canvas::theme::TOP_BAR_H - 2.0 * pad).max(200.0);
         let mut close_clicked = false;
         egui::Area::new(Id::new("auto_rules_assistant_dialog"))
             .order(egui::Order::Foreground)
             .fade_in(false)
             .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0))
             .show(ui.ctx(), |ui| {
-                crate::shared::ui::modal::dialog_shell_with_header(
-                    ui,
-                    t,
-                    content_w,
-                    "AUTO-LAYER RULES ASSISTANT",
-                    |ui| {
-                        close_clicked = ui
-                            .add(
-                                egui::Button::new(Icon::Close.rich(ui.ctx(), 13.0, t.ink))
-                                    .fill(Color32::TRANSPARENT)
-                                    .stroke(Stroke::NONE),
-                            )
-                            .on_hover_text("Close")
-                            .clicked();
-                    },
-                    |ui| {
-                        crate::shared::ui::split_panel::lock_fixed_bounds(
-                            ui,
-                            vec2(content_w, content_h),
-                            |ui| {
-                                render_center_rules_assistant(
-                                    app,
+                egui::Frame::new()
+                    .fill(t.panel)
+                    .stroke(t.hairline())
+                    .corner_radius(CornerRadius::ZERO)
+                    .inner_margin(egui::Margin::ZERO)
+                    .show(ui, |ui| {
+                        ui.set_width(win_w);
+                        // Shell-matched top bar header (t.panel, TOP_BAR_H, accent mark + title + Close)
+                        egui::Frame::new()
+                            .fill(t.panel)
+                            .inner_margin(egui::Margin::symmetric(10, 0))
+                            .show(ui, |ui| {
+                                ui.set_height(mv_canvas::theme::TOP_BAR_H);
+                                ui.horizontal_centered(|ui| {
+                                    let (mark, _) =
+                                        ui.allocate_exact_size(vec2(7.0, 7.0), Sense::hover());
+                                    ui.painter().rect_filled(mark, CornerRadius::ZERO, t.accent);
+                                    ui.add_space(6.0);
+                                    ui.label(
+                                        RichText::new("AUTO-LAYER RULES ASSISTANT")
+                                            .size(11.5)
+                                            .strong()
+                                            .color(t.ink_strong),
+                                    );
+                                    ui.with_layout(
+                                        egui::Layout::right_to_left(egui::Align::Center),
+                                        |ui| {
+                                            let close_btn = ui
+                                                .add_sized(
+                                                    [
+                                                        mv_canvas::theme::TOP_BAR_H,
+                                                        mv_canvas::theme::TOP_BAR_H,
+                                                    ],
+                                                    egui::Button::new(Icon::Close.rich(
+                                                        ui.ctx(),
+                                                        13.0,
+                                                        t.ink,
+                                                    ))
+                                                    .fill(Color32::TRANSPARENT)
+                                                    .stroke(Stroke::NONE)
+                                                    .corner_radius(CornerRadius::ZERO),
+                                                )
+                                                .on_hover_text("Close");
+                                            if close_btn.clicked() {
+                                                close_clicked = true;
+                                            }
+                                        },
+                                    );
+                                });
+                            });
+                        ui.separator();
+                        egui::Frame::new()
+                            .fill(t.bg)
+                            .inner_margin(egui::Margin::same(pad as i8))
+                            .show(ui, |ui| {
+                                crate::shared::ui::split_panel::lock_fixed_bounds(
                                     ui,
-                                    t,
-                                    state,
-                                    def,
-                                    &ctx.source_values,
-                                    ctx.tileset.as_ref(),
-                                    ctx.tileset_tex.as_ref(),
-                                    true,
+                                    vec2(content_w, content_h),
+                                    |ui| {
+                                        render_center_rules_assistant(
+                                            app,
+                                            ui,
+                                            t,
+                                            state,
+                                            def,
+                                            &ctx.source_values,
+                                            ctx.tileset.as_ref(),
+                                            ctx.tileset_tex.as_ref(),
+                                            true,
+                                        );
+                                    },
                                 );
-                            },
-                        );
-                    },
-                );
+                            });
+                    });
             });
 
         if close_clicked || ui.input(|i| i.key_pressed(egui::Key::Escape)) {

@@ -467,7 +467,7 @@ impl InspectorSection for EntityInspectorSection {
 
 fn left_label(ui: &mut Ui, width: f32, text: &str, color: egui::Color32) {
     ui.allocate_ui_with_layout(
-        vec2(width, 20.0),
+        vec2(width, 32.0),
         egui::Layout::left_to_right(egui::Align::Center),
         |ui| {
             ui.set_min_width(width);
@@ -483,10 +483,10 @@ fn render_iid_row(ui: &mut Ui, t: &Tokens, label_w: f32, iid: &mv_core::Iid) {
     ui.horizontal(|ui| {
         left_label(ui, label_w, "IID", t.faint);
         let w = ui.available_width();
-        let btn_w = 44.0;
-        let text_w = (w - btn_w - 4.0).max(24.0);
+        let btn_w = 52.0;
+        let text_w = (w - btn_w - 6.0).max(24.0);
         ui.allocate_ui_with_layout(
-            vec2(text_w, 20.0),
+            vec2(text_w, 32.0),
             egui::Layout::left_to_right(egui::Align::Center),
             |ui| {
                 ui.add(
@@ -498,7 +498,7 @@ fn render_iid_row(ui: &mut Ui, t: &Tokens, label_w: f32, iid: &mv_core::Iid) {
             },
         );
         if ui
-            .add_sized([btn_w, 20.0], egui::Button::new("Copy"))
+            .add_sized([btn_w, 32.0], egui::Button::new("Copy"))
             .clicked()
         {
             ui.ctx().copy_text(iid_str.to_string());

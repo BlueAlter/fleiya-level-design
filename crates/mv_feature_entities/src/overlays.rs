@@ -2,12 +2,14 @@
 
 use egui::{pos2, vec2, Align2, Color32, FontId, Painter, Pos2, Rect, Stroke};
 use glam::IVec2;
+use mv_canvas::field_overlays::{collect_field_badges, paint_text_with_badges};
 use mv_canvas::theme::Tokens;
 use mv_core::defs::EntityDef;
 use mv_core::fields::{EditorDisplayMode, EditorDisplayPos, EditorLinkStyle, FieldValue};
 use mv_core::layer::EntityInstance;
 use mv_ui_api::canvas::LayerRenderCtx;
 
+use crate::field_defs::default_value_for_field;
 use crate::visual_effects::format_overlay_text;
 
 pub(crate) fn render_field_overlays(
@@ -38,11 +40,17 @@ pub(crate) fn render_field_overlays(
         if mode == EditorDisplayMode::Hidden {
             continue;
         }
-        let Some(value) = entity
+        let fallback_val;
+        let value = if let Some(v) = entity
             .fields
             .get(&field.name)
             .or(field.default_value.as_ref())
-        else {
+        {
+            v
+        } else if !field.can_be_null {
+            fallback_val = default_value_for_field(field, &ctx.project.defs.enums);
+            &fallback_val
+        } else {
             continue;
         };
         if matches!(value, FieldValue::Null) && !field.editor_always_show {
@@ -64,9 +72,9 @@ pub(crate) fn render_field_overlays(
                     continue;
                 }
                 let text = format_overlay_text(field, value, mode);
-                let color_discs =
-                    collect_color_discs(field.base_type(), value, mode, &ctx.project.defs.enums);
-                if text.is_empty() && color_discs.is_empty() {
+                let badges =
+                    collect_field_badges(field.base_type(), value, mode, &ctx.project.defs.enums);
+                if text.is_empty() && badges.is_empty() {
                     continue;
                 }
                 let font =
@@ -74,7 +82,7 @@ pub(crate) fn render_field_overlays(
                 let (pos, align) = match field.editor_display_pos {
                     EditorDisplayPos::Above => {
                         let p = pos2(screen_rect.center().x, above_y);
-                        above_y -= font.size + 2.0;
+                        above_y -= font.size + 4.0;
                         (p, Align2::CENTER_BOTTOM)
                     }
                     EditorDisplayPos::Center => {
@@ -82,49 +90,27 @@ pub(crate) fn render_field_overlays(
                             screen_rect.center().x,
                             screen_rect.center().y + center_offset_y,
                         );
-                        center_offset_y += font.size + 2.0;
+                        center_offset_y += font.size + 4.0;
                         (p, Align2::CENTER_CENTER)
                     }
                     EditorDisplayPos::Beneath => {
                         let p = pos2(screen_rect.center().x, beneath_y);
-                        beneath_y += font.size + 2.0;
+                        beneath_y += font.size + 4.0;
                         (p, Align2::CENTER_TOP)
                     }
                 };
-                if !text.is_empty() {
-                    let text_pos = if color_discs.is_empty() {
-                        pos
-                    } else {
-                        pos2(pos.x - (color_discs.len() as f32 * 6.0), pos.y)
-                    };
-                    ctx.painter.text(
-                        text_pos,
-                        align,
-                        text,
-                        font.clone(),
-                        t.ink_strong.gamma_multiply(ctx.opacity),
-                    );
-                }
-                if !color_discs.is_empty() {
-                    let radius = (4.5 * scale * ctx.viewport.zoom).clamp(3.0, 8.0);
-                    let total_w = color_discs.len() as f32 * (radius * 2.2);
-                    let start_x = pos.x - total_w * 0.5 + radius;
-                    let cy = match align {
-                        Align2::CENTER_BOTTOM => pos.y - radius,
-                        Align2::CENTER_TOP => pos.y + radius,
-                        _ => pos.y,
-                    };
-                    for (i, c) in color_discs.iter().enumerate() {
-                        let center = pos2(start_x + i as f32 * (radius * 2.4), cy);
-                        ctx.painter
-                            .circle_filled(center, radius, c.gamma_multiply(ctx.opacity));
-                        ctx.painter.circle_stroke(
-                            center,
-                            radius,
-                            Stroke::new(1.0, Color32::BLACK.gamma_multiply(ctx.opacity)),
-                        );
-                    }
-                }
+                paint_text_with_badges(
+                    ctx.painter,
+                    ctx.project,
+                    ctx.assets,
+                    pos,
+                    align,
+                    &text,
+                    &font,
+                    t.ink_strong.gamma_multiply(ctx.opacity),
+                    &badges,
+                    ctx.opacity,
+                );
             }
             EditorDisplayMode::RadiusPx | EditorDisplayMode::RadiusGrid => {
                 let raw_val = match value {
@@ -281,62 +267,6 @@ fn find_target_entity<'a>(
         }
     }
     None
-}
-
-fn collect_color_discs(
-    base: &mv_core::fields::FieldType,
-    value: &FieldValue,
-    mode: EditorDisplayMode,
-    enums: &[mv_core::defs::EnumDef],
-) -> Vec<Color32> {
-    if !matches!(
-        mode,
-        EditorDisplayMode::ValueOnly | EditorDisplayMode::NameAndValue
-    ) {
-        return Vec::new();
-    }
-    match base {
-        mv_core::fields::FieldType::Color => match value {
-            FieldValue::Color(c) => {
-                vec![Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3])]
-            }
-            FieldValue::Array(items) => items
-                .iter()
-                .filter_map(|v| match v {
-                    FieldValue::Color(c) => {
-                        Some(Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]))
-                    }
-                    _ => None,
-                })
-                .collect(),
-            _ => Vec::new(),
-        },
-        mv_core::fields::FieldType::Enum(eid) => {
-            let lookup = |id: &str| {
-                enums
-                    .iter()
-                    .find(|e| e.id == *eid)
-                    .and_then(|e| e.value(id))
-                    .map(|v| {
-                        Color32::from_rgba_unmultiplied(
-                            v.color[0], v.color[1], v.color[2], v.color[3],
-                        )
-                    })
-            };
-            match value {
-                FieldValue::Enum(id) => lookup(id).into_iter().collect(),
-                FieldValue::Array(items) => items
-                    .iter()
-                    .filter_map(|v| match v {
-                        FieldValue::Enum(id) => lookup(id),
-                        _ => None,
-                    })
-                    .collect(),
-                _ => Vec::new(),
-            }
-        }
-        _ => Vec::new(),
-    }
 }
 
 fn entity_pivot_screen(ctx: &LayerRenderCtx, def: &EntityDef, entity: &EntityInstance) -> Pos2 {

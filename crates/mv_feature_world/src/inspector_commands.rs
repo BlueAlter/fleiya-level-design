@@ -405,6 +405,7 @@ impl Command for AddLevelFieldDefCommand {
 pub struct UpdateLevelFieldDefCommand {
     pub index: usize,
     pub updated: FieldDef,
+    stroke_id: Option<u64>,
     old: Option<FieldDef>,
 }
 
@@ -413,6 +414,16 @@ impl UpdateLevelFieldDefCommand {
         Self {
             index,
             updated,
+            stroke_id: None,
+            old: None,
+        }
+    }
+
+    pub fn with_stroke(index: usize, updated: FieldDef, stroke_id: u64) -> Self {
+        Self {
+            index,
+            updated,
+            stroke_id: Some(stroke_id),
             old: None,
         }
     }
@@ -444,12 +455,79 @@ impl Command for UpdateLevelFieldDefCommand {
         }
     }
 
+    fn merge(&mut self, next: &dyn Command) -> bool {
+        let Some(s) = self.stroke_id else {
+            return false;
+        };
+        let Some(other) = next.as_any().downcast_ref::<Self>() else {
+            return false;
+        };
+        if other.stroke_id == Some(s) && other.index == self.index {
+            self.updated = other.updated.clone();
+            true
+        } else {
+            false
+        }
+    }
+
+    fn label(&self) -> String {
+        format!("Update Level Field '{}'", self.updated.name)
+    }
+
+    fn focus(&self) -> Option<DocKind> {
+        None
+    }
+
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
+/// Reorders a `FieldDef` inside `Definitions::level_fields`.
+#[derive(Debug, Clone)]
+pub struct ReorderLevelFieldDefCommand {
+    pub from: usize,
+    pub to: usize,
+}
+
+impl ReorderLevelFieldDefCommand {
+    pub fn new(from: usize, to: usize) -> Self {
+        Self { from, to }
+    }
+}
+
+impl Command for ReorderLevelFieldDefCommand {
+    fn apply(&mut self, p: &mut Project) -> Result<(), CoreError> {
+        let len = p.defs.level_fields.len();
+        if self.from >= len || self.to >= len {
+            return Err(CoreError::OutOfBounds {
+                x: self.from.max(self.to) as u32,
+                y: 0,
+                width: len as u32,
+                height: 1,
+            });
+        }
+        if self.from != self.to {
+            let item = p.defs.level_fields.remove(self.from);
+            p.defs.level_fields.insert(self.to, item);
+        }
+        Ok(())
+    }
+
+    fn revert(&mut self, p: &mut Project) {
+        let len = p.defs.level_fields.len();
+        if self.from < len && self.to < len && self.from != self.to {
+            let item = p.defs.level_fields.remove(self.to);
+            p.defs.level_fields.insert(self.from, item);
+        }
+    }
+
     fn merge(&mut self, _next: &dyn Command) -> bool {
         false
     }
 
     fn label(&self) -> String {
-        format!("Update Level Field '{}'", self.updated.name)
+        "Reorder Level Fields".to_string()
     }
 
     fn focus(&self) -> Option<DocKind> {

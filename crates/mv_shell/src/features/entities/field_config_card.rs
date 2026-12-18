@@ -5,6 +5,7 @@ use mv_canvas::icons::Icon;
 use mv_canvas::theme::Tokens;
 use mv_core::defs::{EntityDef, TilesetRect};
 use mv_core::fields::{FieldDef, FieldType, FieldValue};
+use mv_core::id::EntityDefId;
 use mv_feature_entities::{
     entity_choices, field_type_label, field_value_editor, FieldEditorContext,
     UpdateEntityFieldCommand,
@@ -46,7 +47,7 @@ pub(crate) fn render_sub_heading(ui: &mut Ui, t: &Tokens, title: &str) {
     ui.add_space(6.0);
 }
 
-/// Renders the detailed configuration for the selected field inside the scrollable right card.
+/// Renders the detailed configuration for the selected entity field inside the scrollable right card.
 pub fn render_selected_field_config(
     app: &mut ShellApp,
     ui: &mut Ui,
@@ -56,20 +57,50 @@ pub fn render_selected_field_config(
     field_idx: usize,
     orig: &FieldDef,
 ) {
-    ui.push_id(("entity_field_cfg", def.id, field_idx), |ui| {
-        render_selected_field_config_inner(app, ui, t, state, def, field_idx, orig);
-    });
+    let updated = ui
+        .push_id(("entity_field_cfg", def.id, field_idx), |ui| {
+            render_field_config_form(
+                app,
+                ui,
+                t,
+                def.id.0,
+                &def.fields,
+                field_idx,
+                orig,
+                Some(def.export_to_toc),
+                false,
+                Some((state, def.id)),
+            )
+        })
+        .inner;
+
+    if let Some(draft) = updated {
+        app.execute_command(Box::new(UpdateEntityFieldCommand::with_stroke(
+            def.id,
+            orig.name.clone(),
+            draft,
+            def.id
+                .0
+                .wrapping_add(0x4649_4500)
+                .wrapping_add(field_idx as u64),
+        )));
+    }
 }
 
-fn render_selected_field_config_inner(
+/// Shared Field Editor form used by both Entity Fields and Level Custom Fields.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn render_field_config_form(
     app: &mut ShellApp,
     ui: &mut Ui,
     t: &Tokens,
-    state: &mut EntityViewState,
-    def: &EntityDef,
+    host_salt: u64,
+    existing_fields: &[FieldDef],
     field_idx: usize,
     orig: &FieldDef,
-) {
+    export_to_toc_parent: Option<bool>,
+    is_level_field: bool,
+    entity_tile_ctx: Option<(&mut EntityViewState, EntityDefId)>,
+) -> Option<FieldDef> {
     let mut draft = orig.clone();
     let mut changed = false;
     let enums = app.project.defs.enums.clone();
@@ -109,7 +140,7 @@ fn render_selected_field_config_inner(
     ui.add_space(6.0);
 
     attr_row(ui, t, "Field identifier", |ui| {
-        let name_salt = ("field_name_buf", def.id, field_idx);
+        let name_salt = ("field_name_buf", host_salt, field_idx);
         let preview_text = {
             let mut tmp = draft.name.clone();
             let id = ui.make_persistent_id(name_salt);
@@ -126,8 +157,7 @@ fn render_selected_field_config_inner(
             .with_outline_preset(FieldOutline::Hairline);
         if preview_text.trim().is_empty() {
             style = style.with_error("Field name cannot be empty");
-        } else if def
-            .fields
+        } else if existing_fields
             .iter()
             .enumerate()
             .any(|(i, f)| i != field_idx && f.name == preview_text.trim())
@@ -144,8 +174,7 @@ fn render_selected_field_config_inner(
         if (res.changed || res.committed) && !text.trim().is_empty() {
             let trimmed = text.trim().to_string();
             if trimmed != draft.name
-                && !def
-                    .fields
+                && !existing_fields
                     .iter()
                     .enumerate()
                     .any(|(i, f)| i != field_idx && f.name == trimmed)
@@ -161,7 +190,7 @@ fn render_selected_field_config_inner(
         let external = draft.doc.clone().unwrap_or_default();
         let (res, text) = buffered_text_field(
             ui,
-            ("field_doc_buf", def.id, field_idx),
+            ("field_doc_buf", host_salt, field_idx),
             &external,
             FieldStyle::default()
                 .with_hint("Field description")
@@ -180,24 +209,27 @@ fn render_selected_field_config_inner(
             }
         }
     });
-    ui.add_space(6.0);
 
-    attr_row(ui, t, "Export to ToC", |ui| {
-        if def.export_to_toc {
-            if styled_checkbox(ui, t, &mut draft.export_to_toc, "Include in JSON ToC").changed() {
-                changed = true;
+    if let Some(parent_toc) = export_to_toc_parent {
+        ui.add_space(6.0);
+        attr_row(ui, t, "Export to ToC", |ui| {
+            if parent_toc {
+                if styled_checkbox(ui, t, &mut draft.export_to_toc, "Include in JSON ToC").changed()
+                {
+                    changed = true;
+                }
+            } else {
+                ui.add_enabled(
+                    false,
+                    egui::Label::new(
+                        RichText::new("Enable Entity 'Add to JSON Table-of-content' to export")
+                            .size(11.0)
+                            .color(t.faint),
+                    ),
+                );
             }
-        } else {
-            ui.add_enabled(
-                false,
-                egui::Label::new(
-                    RichText::new("Enable Entity 'Add to JSON Table-of-content' to export")
-                        .size(11.0)
-                        .color(t.faint),
-                ),
-            );
-        }
-    });
+        });
+    }
 
     if matches!(
         base_ty,
@@ -226,8 +258,8 @@ fn render_selected_field_config_inner(
         app,
         ui,
         t,
-        state,
-        def,
+        host_salt,
+        entity_tile_ctx,
         field_idx,
         &base_ty,
         &enums,
@@ -256,7 +288,7 @@ fn render_selected_field_config_inner(
         });
     }
 
-    render_type_constraints(app, ui, t, def, field_idx, &mut draft, &mut changed);
+    render_type_constraints(app, ui, t, host_salt, field_idx, &mut draft, &mut changed);
 
     if draft.is_array() {
         ui.add_space(6.0);
@@ -287,28 +319,26 @@ fn render_selected_field_config_inner(
 
     ui.add_space(10.0);
     // 3. DISPLAY
-    render_editor_display_settings(ui, t, def, field_idx, &mut draft, &mut changed);
+    render_editor_display_settings(
+        ui,
+        t,
+        host_salt,
+        is_level_field,
+        field_idx,
+        &mut draft,
+        &mut changed,
+    );
 
-    if changed && draft != *orig {
-        app.execute_command(Box::new(UpdateEntityFieldCommand::with_stroke(
-            def.id,
-            orig.name.clone(),
-            draft,
-            def.id
-                .0
-                .wrapping_add(0x4649_4500)
-                .wrapping_add(field_idx as u64),
-        )));
-    }
+    (changed && draft != *orig).then_some(draft)
 }
 
 #[allow(clippy::too_many_arguments)]
 fn render_default_value_row(
-    app: &ShellApp,
+    app: &mut ShellApp,
     ui: &mut Ui,
     t: &Tokens,
-    state: &mut EntityViewState,
-    def: &EntityDef,
+    host_salt: u64,
+    entity_tile_ctx: Option<(&mut EntityViewState, EntityDefId)>,
     field_idx: usize,
     base_ty: &FieldType,
     enums: &[mv_core::defs::EnumDef],
@@ -333,7 +363,7 @@ fn render_default_value_row(
                     _ => [255, 255, 255, 255],
                 };
                 let mut col = Color32::from_rgba_unmultiplied(cur[0], cur[1], cur[2], cur[3]);
-                if color_swatch(ui, ("field_def_color", def.id, field_idx), &mut col).changed() {
+                if color_swatch(ui, ("field_def_color", host_salt, field_idx), &mut col).changed() {
                     draft.default_value =
                         Some(FieldValue::Color([col.r(), col.g(), col.b(), col.a()]));
                     *changed = true;
@@ -352,42 +382,44 @@ fn render_default_value_row(
                 if tileset_select(ui, &ts_items, &mut draft.tileset_id, true) {
                     *changed = true;
                 }
-                if draft.tileset_id.is_some() {
-                    ui.add_space(6.0);
-                    let current_rect = match draft.default_value {
-                        Some(FieldValue::Tile(r)) => r,
-                        _ => None,
-                    };
-                    let icon = resolve_tile_icon(app, ui, current_rect);
-                    if tile_icon_button(ui, icon)
-                        .on_hover_text("Pick default tile")
-                        .clicked()
-                    {
-                        let seed = current_rect.or_else(|| {
-                            draft
-                                .tileset_id
-                                .map(|id| TilesetRect::new(id, 0, 0, 16, 16))
-                        });
-                        open_tile_picker(
-                            app,
-                            state,
-                            def.id,
-                            EntityTileSlot::FieldDefaultTile(field_idx),
-                            seed,
-                        );
-                    }
-                    if current_rect.is_some()
-                        && icon_button(
-                            ui,
-                            Icon::Close,
-                            ICON_BUTTON_SIZE_FORM,
-                            IconButtonStyle::bordered(),
-                        )
-                        .on_hover_text("Clear default tile")
-                        .clicked()
-                    {
-                        draft.default_value = None;
-                        *changed = true;
+                if let Some((state, entity_id)) = entity_tile_ctx {
+                    if draft.tileset_id.is_some() {
+                        ui.add_space(6.0);
+                        let current_rect = match draft.default_value {
+                            Some(FieldValue::Tile(r)) => r,
+                            _ => None,
+                        };
+                        let icon = resolve_tile_icon(app, ui, current_rect);
+                        if tile_icon_button(ui, icon)
+                            .on_hover_text("Pick default tile")
+                            .clicked()
+                        {
+                            let seed = current_rect.or_else(|| {
+                                draft
+                                    .tileset_id
+                                    .map(|id| TilesetRect::new(id, 0, 0, 16, 16))
+                            });
+                            open_tile_picker(
+                                app,
+                                state,
+                                entity_id,
+                                EntityTileSlot::FieldDefaultTile(field_idx),
+                                seed,
+                            );
+                        }
+                        if current_rect.is_some()
+                            && icon_button(
+                                ui,
+                                Icon::Close,
+                                ICON_BUTTON_SIZE_FORM,
+                                IconButtonStyle::bordered(),
+                            )
+                            .on_hover_text("Clear default tile")
+                            .clicked()
+                        {
+                            draft.default_value = None;
+                            *changed = true;
+                        }
                     }
                 }
             });
@@ -415,7 +447,7 @@ fn render_default_value_row(
                             };
                             let (resp, next) = buffered_singleline(
                                 ui,
-                                ("field_default_str", def.id, field_idx),
+                                ("field_default_str", host_salt, field_idx),
                                 cur,
                                 ed_w,
                                 "Default string",
@@ -432,7 +464,7 @@ fn render_default_value_row(
                             };
                             let (resp, next) = buffered_multiline(
                                 ui,
-                                ("field_default_multi", def.id, field_idx),
+                                ("field_default_multi", host_salt, field_idx),
                                 cur,
                                 ed_w,
                             );
@@ -443,7 +475,7 @@ fn render_default_value_row(
                         }
                         _ => {
                             let resp = ui
-                                .push_id(("field_default_editor", def.id, field_idx), |ui| {
+                                .push_id(("field_default_editor", host_salt, field_idx), |ui| {
                                     field_value_editor(ui, val, base_ty, editor_ctx)
                                 })
                                 .inner;

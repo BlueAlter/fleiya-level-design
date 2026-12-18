@@ -314,6 +314,7 @@ fn version_one_inline_defs_load_and_convert_on_save() {
         settings: project.settings.clone(),
         defs: Some(project.defs.clone()),
         def_refs: None,
+        level_fields: Vec::new(),
         worlds: Vec::new(),
         next_entity_id: None,
         iid: Default::default(),

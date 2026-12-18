@@ -2,7 +2,6 @@
 
 use egui::{ComboBox, DragValue, RichText, Ui};
 use mv_canvas::theme::Tokens;
-use mv_core::defs::EntityDef;
 use mv_core::fields::{EditorDisplayMode, EditorDisplayPos, EditorLinkStyle, FieldDef, FieldType};
 
 use super::attributes_card::{attr_row, attr_wrap_row, buffered_singleline};
@@ -45,7 +44,8 @@ fn valid_display_modes(base: &FieldType, is_array: bool) -> Vec<EditorDisplayMod
 pub fn render_editor_display_settings(
     ui: &mut Ui,
     t: &Tokens,
-    def: &EntityDef,
+    host_salt: u64,
+    is_level_field: bool,
     field_idx: usize,
     draft: &mut FieldDef,
     changed: &mut bool,
@@ -75,7 +75,7 @@ pub fn render_editor_display_settings(
     );
 
     attr_wrap_row(ui, t, "Display in editor", |ui| {
-        ComboBox::from_id_salt(("field_display_mode", def.id, field_idx))
+        ComboBox::from_id_salt(("field_display_mode", host_salt, field_idx))
             .selected_text(format!("{:?}", draft.editor_display_mode))
             .show_ui(ui, |ui| {
                 for m in &modes {
@@ -90,7 +90,7 @@ pub fn render_editor_display_settings(
 
         if is_text_display {
             ui.add_space(6.0);
-            ComboBox::from_id_salt(("field_display_pos", def.id, field_idx))
+            ComboBox::from_id_salt(("field_display_pos", host_salt, field_idx))
                 .selected_text(format!("{:?}", draft.editor_display_pos))
                 .show_ui(ui, |ui| {
                     for p in [
@@ -124,7 +124,7 @@ pub fn render_editor_display_settings(
     if is_link_display {
         ui.add_space(6.0);
         attr_row(ui, t, "Link style", |ui| {
-            ComboBox::from_id_salt(("field_link_style", def.id, field_idx))
+            ComboBox::from_id_salt(("field_link_style", host_salt, field_idx))
                 .selected_text(format!("{:?}", draft.editor_link_style))
                 .show_ui(ui, |ui| {
                     for ls in [
@@ -151,7 +151,7 @@ pub fn render_editor_display_settings(
             let ext_prefix = draft.editor_text_prefix.clone().unwrap_or_default();
             let (p_resp, p_text) = buffered_singleline(
                 ui,
-                ("field_prefix", def.id, field_idx),
+                ("field_prefix", host_salt, field_idx),
                 &ext_prefix,
                 58.0,
                 "$",
@@ -172,7 +172,7 @@ pub fn render_editor_display_settings(
             let ext_suffix = draft.editor_text_suffix.clone().unwrap_or_default();
             let (s_resp, s_text) = buffered_singleline(
                 ui,
-                ("field_suffix", def.id, field_idx),
+                ("field_suffix", host_salt, field_idx),
                 &ext_suffix,
                 58.0,
                 "px",
@@ -218,9 +218,23 @@ pub fn render_editor_display_settings(
         });
     }
 
+    if is_level_field {
+        ui.add_space(6.0);
+        attr_row(ui, t, "Show in world view", |ui| {
+            if styled_checkbox(ui, t, &mut draft.editor_show_in_world, "").changed() {
+                *changed = true;
+            }
+        });
+    }
+
     if matches!(base, FieldType::Color | FieldType::Enum(_)) {
         ui.add_space(6.0);
-        attr_row(ui, t, "Override Entity color", |ui| {
+        let label = if is_level_field {
+            "Override Level color"
+        } else {
+            "Override Entity color"
+        };
+        attr_row(ui, t, label, |ui| {
             if styled_checkbox(ui, t, &mut draft.use_for_smart_color, "").changed() {
                 *changed = true;
             }

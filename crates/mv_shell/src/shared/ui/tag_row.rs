@@ -91,8 +91,8 @@ pub fn tag_row(ui: &mut Ui, tags: &[String], recall: &[String]) -> Vec<TagEvent>
     let mut create_tag = None;
     let mut rename_tag = None;
 
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 6.0;
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(6.0, 4.0);
 
         // 1. Empty state: "(No tag)" chip
         if tags.is_empty() && !state.inline_new_active {

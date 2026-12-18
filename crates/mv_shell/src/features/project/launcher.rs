@@ -69,16 +69,27 @@ pub fn cover_uv(image_size: egui::Vec2, target: Rect) -> Rect {
 pub fn render_launcher(app: &mut ShellApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
 
-    // 1. Full-bleed banner with zero margin/padding.
-    let banner_h = (ui.available_height() * 0.32).clamp(150.0, 300.0);
-    let (banner_rect, _) =
-        ui.allocate_exact_size(vec2(ui.available_width(), banner_h), Sense::hover());
-    match branding::launcher_banner_texture(ui.ctx()) {
+    // 1. Full-bleed banner with zero margin/padding, preserving full banner width/aspect.
+    let avail_w = ui.available_width().max(320.0);
+    let banner_tex = branding::launcher_banner_texture(ui.ctx());
+    let banner_h = match &banner_tex {
+        Some(texture) => {
+            let sz = texture.size_vec2();
+            if sz.x > 0.0 && sz.y > 0.0 {
+                (avail_w * (sz.y / sz.x)).clamp(150.0, 320.0).round()
+            } else {
+                (ui.available_height() * 0.32).clamp(150.0, 300.0)
+            }
+        }
+        None => (ui.available_height() * 0.32).clamp(150.0, 300.0),
+    };
+    let (banner_rect, _) = ui.allocate_exact_size(vec2(avail_w, banner_h), Sense::hover());
+    match banner_tex {
         Some(texture) => {
             ui.painter().image(
                 texture.id(),
                 banner_rect,
-                cover_uv(texture.size_vec2(), banner_rect),
+                Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
                 Color32::WHITE,
             );
         }
@@ -88,7 +99,7 @@ pub fn render_launcher(app: &mut ShellApp, ui: &mut Ui) {
         }
     }
 
-    // 2. Centered padded column below the banner.
+    // 2. Centered padded column below the banner with matching left/right/bottom margin.
     let col_w = (ui.available_width() - 48.0).clamp(240.0, 860.0);
     let side_pad = ((ui.available_width() - col_w) * 0.5).max(24.0);
     let can_switch = app.launcher.can_switch_project(app.is_dirty);
@@ -99,10 +110,15 @@ pub fn render_launcher(app: &mut ShellApp, ui: &mut Ui) {
     let mut name_submitted = false;
     let mut go_settings = false;
 
-    ui.add_space(24.0);
-    ui.horizontal(|ui| {
-        ui.add_space(side_pad);
-        ui.vertical(|ui| {
+    let pad_i8 = side_pad.round().clamp(16.0, 127.0) as i8;
+    Frame::new()
+        .inner_margin(Margin {
+            left: pad_i8,
+            right: pad_i8,
+            top: 24,
+            bottom: pad_i8,
+        })
+        .show(ui, |ui| {
             ui.set_width(col_w);
 
             let recent_owned: Vec<(String, String)> =
@@ -194,30 +210,40 @@ pub fn render_launcher(app: &mut ShellApp, ui: &mut Ui) {
                         .color(t.muted),
                 );
             } else {
-                for (name, path) in &recent_owned {
-                    let resp = Frame::new()
-                        .fill(t.panel)
-                        .corner_radius(CornerRadius::same(4))
-                        .inner_margin(Margin::symmetric(12, 8))
-                        .show(ui, |ui| {
-                            ui.set_width(col_w - 24.0);
-                            ui.horizontal(|ui| {
-                                ui.label(
-                                    RichText::new(name).size(13.0).strong().color(t.ink_strong),
-                                );
-                                ui.label(RichText::new(path).size(11.0).color(t.muted));
-                            });
-                        })
-                        .response
-                        .interact(Sense::click());
-                    if can_switch && resp.clicked() {
-                        open_path = Some(PathBuf::from(path));
-                    }
-                    ui.add_space(4.0);
-                }
+                let scroll_h = ui.available_height().max(80.0);
+                egui::ScrollArea::vertical()
+                    .id_salt("launcher_recent_projects_scroll")
+                    .max_height(scroll_h)
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        let item_w = (col_w - 28.0).max(180.0);
+                        for (name, path) in &recent_owned {
+                            let resp = Frame::new()
+                                .fill(t.panel)
+                                .corner_radius(CornerRadius::same(4))
+                                .inner_margin(Margin::symmetric(12, 8))
+                                .show(ui, |ui| {
+                                    ui.set_width(item_w);
+                                    ui.horizontal(|ui| {
+                                        ui.label(
+                                            RichText::new(name)
+                                                .size(13.0)
+                                                .strong()
+                                                .color(t.ink_strong),
+                                        );
+                                        ui.label(RichText::new(path).size(11.0).color(t.muted));
+                                    });
+                                })
+                                .response
+                                .interact(Sense::click());
+                            if can_switch && resp.clicked() {
+                                open_path = Some(PathBuf::from(path));
+                            }
+                            ui.add_space(4.0);
+                        }
+                    });
             }
         });
-    });
 
     if go_settings {
         app.launcher.close();

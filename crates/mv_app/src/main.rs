@@ -1,36 +1,71 @@
 use eframe::egui;
 use mv_shell::{init_shell_logging, theme, ShellApp};
 
+struct LauncherWindowApp {
+    shell: ShellApp,
+    fonts_ready: bool,
+    centered: bool,
+    launched: bool,
+}
+
+impl eframe::App for LauncherWindowApp {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        if !self.fonts_ready {
+            self.fonts_ready = true;
+            ui.ctx()
+                .send_viewport_cmd(egui::ViewportCommand::Maximized(false));
+            ui.ctx()
+                .send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(900.0, 620.0)));
+            ui.ctx().request_repaint();
+            return;
+        }
+        if !self.centered {
+            if let Some(mon) = ui.input(|i| i.viewport().monitor_size) {
+                self.centered = true;
+                let launcher_size = egui::vec2(900.0, 620.0);
+                let pos = egui::pos2(
+                    ((mon.x - launcher_size.x) * 0.5).max(0.0),
+                    ((mon.y - launcher_size.y) * 0.5).max(0.0),
+                );
+                ui.ctx()
+                    .send_viewport_cmd(egui::ViewportCommand::OuterPosition(pos));
+            }
+        }
+        self.shell.ui_standalone_launcher(ui);
+
+        if !self.launched
+            && !self.shell.launcher.visible
+            && !self.shell.launcher.opened_settings_from_launcher
+        {
+            self.launched = true;
+            if let Ok(exe) = std::env::current_exe() {
+                let mut cmd = std::process::Command::new(exe);
+                if let Some(ref project_path) = self.shell.project_path {
+                    cmd.arg(project_path);
+                } else {
+                    cmd.arg("--editor");
+                }
+                let _ = cmd.spawn();
+            }
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+    }
+
+    fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
+        visuals.panel_fill.to_normalized_gamma_f32()
+    }
+}
+
 struct MapveilApp {
     shell: ShellApp,
     /// `Context::set_fonts` only takes effect on the next frame.
     fonts_ready: bool,
-    /// Whether persisted window maximize state has been applied on startup.
-    window_state_restored: bool,
-    /// Last observed maximized state to avoid redundant persistence writes.
-    last_maximized: Option<bool>,
+    /// Whether the editor already spawned a launcher subprocess and is closing.
+    returning_to_launcher: bool,
 }
 
 impl eframe::App for MapveilApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        let max_id = egui::Id::new("app_window_maximized");
-        if !self.window_state_restored {
-            self.window_state_restored = true;
-            if let Some(was_max) = ui.ctx().data_mut(|d| d.get_persisted::<bool>(max_id)) {
-                self.last_maximized = Some(was_max);
-                if was_max {
-                    ui.ctx()
-                        .send_viewport_cmd(egui::ViewportCommand::Maximized(true));
-                }
-            }
-        } else {
-            let is_max = ui.input(|i| i.viewport().maximized.unwrap_or(false));
-            if self.last_maximized != Some(is_max) {
-                self.last_maximized = Some(is_max);
-                ui.ctx().data_mut(|d| d.insert_persisted(max_id, is_max));
-            }
-        }
-
         if !self.fonts_ready {
             self.fonts_ready = true;
             // Fonts installed at startup become active on the next frame.
@@ -39,6 +74,14 @@ impl eframe::App for MapveilApp {
         }
         handle_edge_resize(ui.ctx());
         self.shell.ui(ui);
+
+        if !self.returning_to_launcher && self.shell.launcher.visible {
+            self.returning_to_launcher = true;
+            if let Ok(exe) = std::env::current_exe() {
+                let _ = std::process::Command::new(exe).arg("--launcher").spawn();
+            }
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+        }
     }
 
     fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
@@ -99,18 +142,74 @@ fn main() -> eframe::Result {
     let (console_buffer, _writer) = init_shell_logging();
     tracing::info!("Starting Mapveil Level Design editor...");
 
-    let native_options = eframe::NativeOptions {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let force_launcher = args.iter().any(|a| a == "--launcher");
+    let force_editor = args.iter().any(|a| a == "--editor" || a == "--enums")
+        || std::env::var("MV_MODE").as_deref() == Ok("enums");
+    let project_path_arg = args
+        .iter()
+        .find(|a| !a.starts_with('-'))
+        .map(std::path::PathBuf::from);
+
+    let startup_target = if force_launcher {
+        mv_shell::features::project::startup::StartupTarget::Launcher
+    } else if force_editor && project_path_arg.is_none() {
+        mv_shell::features::project::startup::StartupTarget::Editor
+    } else {
+        mv_shell::features::project::startup::resolve_default_startup_target(
+            project_path_arg.as_deref(),
+        )
+    };
+
+    if matches!(
+        startup_target,
+        mv_shell::features::project::startup::StartupTarget::Launcher
+    ) {
+        let launcher_options = eframe::NativeOptions {
+            viewport: egui::ViewportBuilder::default()
+                .with_app_id("mapveil_launcher")
+                .with_decorations(false)
+                .with_icon(mv_shell::app_icon())
+                .with_maximized(false)
+                .with_inner_size([900.0, 620.0])
+                .with_resizable(false),
+            persist_window: false,
+            ..Default::default()
+        };
+        return eframe::run_native(
+            "Mapveil Level Design",
+            launcher_options,
+            Box::new(move |cc| {
+                theme::install_fonts(&cc.egui_ctx);
+                theme::apply(&cc.egui_ctx, theme::ThemeChoice::Dark);
+
+                let mut shell = ShellApp::from_console(console_buffer);
+                shell.init_preferences(&cc.egui_ctx);
+                shell.open_launcher();
+
+                Ok(Box::new(LauncherWindowApp {
+                    shell,
+                    fonts_ready: false,
+                    centered: false,
+                    launched: false,
+                }))
+            }),
+        );
+    }
+
+    let editor_options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_decorations(false)
             .with_icon(mv_shell::app_icon())
-            .with_inner_size([820.0, 500.0])
-            .with_min_inner_size([640.0, 420.0]),
+            .with_maximized(true)
+            .with_inner_size([1152.0, 720.0])
+            .with_min_inner_size([1024.0, 620.0]),
         ..Default::default()
     };
 
     eframe::run_native(
         "Mapveil Level Design",
-        native_options,
+        editor_options,
         Box::new(move |cc| {
             theme::install_fonts(&cc.egui_ctx);
             theme::apply(&cc.egui_ctx, theme::ThemeChoice::Dark);
@@ -118,27 +217,19 @@ fn main() -> eframe::Result {
             let mut shell = ShellApp::from_console(console_buffer);
             shell.init_preferences(&cc.egui_ctx);
 
-            let project_path_arg = std::env::args().nth(1).map(std::path::PathBuf::from);
-            match mv_shell::features::project::startup::resolve_startup_target(
-                project_path_arg.as_deref(),
-                &shell.preferences,
-            ) {
-                mv_shell::features::project::startup::StartupTarget::Project(path) => {
-                    if let Err(e) = shell.open_project_from_path(&path) {
-                        tracing::warn!("Failed to auto-load project {}: {e}", path.display());
-                        shell.open_launcher();
-                    } else {
-                        shell.open_first_level();
-                    }
-                }
-                mv_shell::features::project::startup::StartupTarget::Launcher => {
+            if let mv_shell::features::project::startup::StartupTarget::Project(path) =
+                startup_target
+            {
+                if let Err(e) = shell.open_project_from_path(&path) {
+                    tracing::warn!("Failed to auto-load project {}: {e}", path.display());
                     shell.open_launcher();
+                } else {
+                    shell.open_first_level();
                 }
-                mv_shell::features::project::startup::StartupTarget::Editor => {}
             }
 
             if std::env::var("MV_MODE").as_deref() == Ok("enums")
-                || std::env::args().any(|a| a == "--enums")
+                || args.iter().any(|a| a == "--enums")
             {
                 shell.active_mode = mv_shell::AppMode::Enums;
             }
@@ -146,8 +237,7 @@ fn main() -> eframe::Result {
             Ok(Box::new(MapveilApp {
                 shell,
                 fonts_ready: false,
-                window_state_restored: false,
-                last_maximized: None,
+                returning_to_launcher: false,
             }))
         }),
     )

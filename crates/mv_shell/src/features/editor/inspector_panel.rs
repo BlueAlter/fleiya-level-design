@@ -1,12 +1,22 @@
 //! Dockable Inspector panel on the right hosting World Settings, Level Properties,
 //! Level Custom Fields, per-level Layer Properties, and Entity Inspector.
 
-use egui::{vec2, Color32, ComboBox, DragValue, Id, RichText, ScrollArea, TextEdit, Ui};
+use crate::features::layers::visuals_card::apply_tag_event;
+use crate::shared::ui::tag_row::tag_row;
+use crate::shared::ui::workspace_metrics::CONTROL_HEIGHT_FORM;
+use egui::{
+    vec2, ComboBox, CornerRadius, DragValue, Id, RichText, ScrollArea, Stroke, TextEdit, Ui,
+};
 use mv_canvas::theme::Tokens;
 use mv_canvas::widgets::collapsible_group;
-use mv_core::fields::{FieldDef, FieldType, FieldValue};
+use mv_core::fields::{FieldDef, FieldValue};
 use mv_core::level::Level;
+use mv_core::marking::known_tags;
 use mv_core::world::{World, WorldLayout};
+use mv_feature_entities::field_defs::{
+    coerce_for_field_def, default_field_value, default_value_for_field,
+};
+use mv_feature_entities::field_editors::{entity_choices, field_value_editor, FieldEditorContext};
 use mv_feature_entities::EntityInspectorSection;
 use mv_feature_layers::UpdateLayerInstanceCommand;
 use mv_feature_world::layer_tag_commands::{
@@ -23,10 +33,12 @@ use mv_ui_api::view::{PanelId, PanelView};
 
 /// Fixed width of the label column so every row is a table cell.
 const LABEL_W: f32 = 92.0;
-/// Height shared by every field, button and drag value in the panel.
-const ROW_H: f32 = 22.0;
+/// Height shared by every field, button and drag value in the panel (matches workspace `tag_row` and `text_field`).
+const ROW_H: f32 = CONTROL_HEIGHT_FORM;
 /// Vertical gap between rows.
-const ROW_GAP: f32 = 3.0;
+const ROW_GAP: f32 = 4.0;
+/// Minimum value-column width before two-part numeric rows stack vertically.
+const TWO_COL_MIN_W: f32 = 168.0;
 
 /// Dockable panel view for inspecting active worlds, levels, layers, and entity instances.
 pub struct InspectorPanel {
@@ -69,7 +81,8 @@ impl PanelView for InspectorPanel {
         ScrollArea::vertical()
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                let content_w = ui.available_width().max(80.0);
+                apply_inspector_theme(ui, &t);
+                let content_w = (ui.available_width() - 4.0).max(80.0);
                 ui.set_min_width(content_w);
                 ui.set_max_width(content_w);
                 ui.add_space(4.0);
@@ -149,6 +162,31 @@ impl PanelView for InspectorPanel {
     }
 }
 
+/// Tags a world filter can reference: layer, entity and tileset tags plus the world's own.
+/// Empty means there is nothing to pick, so the include/exclude rows stay disabled.
+fn world_tag_pool(
+    project: &mv_core::Project,
+    included: &[String],
+    excluded: &[String],
+) -> Vec<String> {
+    let extra: Vec<String> = project
+        .defs
+        .layers
+        .iter()
+        .flat_map(|l| l.tags.iter().cloned())
+        .chain(
+            project
+                .defs
+                .entities
+                .iter()
+                .flat_map(|e| e.tags.iter().cloned()),
+        )
+        .chain(included.iter().cloned())
+        .chain(excluded.iter().cloned())
+        .collect();
+    known_tags(&project.defs.tilesets, &extra)
+}
+
 fn render_world_settings_group(ui: &mut Ui, cx: &mut EditorCtx, t: &Tokens, world: &World) {
     collapsible_group(
         ui,
@@ -189,6 +227,7 @@ fn render_world_settings_group(ui: &mut Ui, cx: &mut EditorCtx, t: &Tokens, worl
                 ComboBox::from_id_salt(("world_layout_combo", world.id))
                     .selected_text(label)
                     .width(ui.available_width())
+                    .truncate()
                     .show_ui(ui, |ui| {
                         for (opt, text) in [
                             (WorldLayout::Free, "Free"),
@@ -204,17 +243,25 @@ fn render_world_settings_group(ui: &mut Ui, cx: &mut EditorCtx, t: &Tokens, worl
             });
 
             table_row(ui, t, "Gridvania grid", |ui| {
-                let w = ui.available_width();
                 let mut gx = gv_grid.x.max(16);
                 let mut gy = gv_grid.y.max(16);
-                ui.spacing_mut().interact_size = vec2(w, ROW_H);
-                let rx = ui.add_sized(
-                    [w, ROW_H],
-                    DragValue::new(&mut gx).range(16..=4096).prefix("W: "),
-                );
-                let ry = ui.add_sized(
-                    [w, ROW_H],
-                    DragValue::new(&mut gy).range(16..=4096).prefix("H: "),
+                let (rx, ry) = two_col_or_stack(
+                    ui,
+                    TWO_COL_MIN_W,
+                    |ui, w| {
+                        ui.spacing_mut().interact_size = vec2(w, ROW_H);
+                        ui.add_sized(
+                            [w, ROW_H],
+                            DragValue::new(&mut gx).range(16..=4096).prefix("W: "),
+                        )
+                    },
+                    |ui, w| {
+                        ui.spacing_mut().interact_size = vec2(w, ROW_H);
+                        ui.add_sized(
+                            [w, ROW_H],
+                            DragValue::new(&mut gy).range(16..=4096).prefix("H: "),
+                        )
+                    },
                 );
                 if rx.changed() || ry.changed() {
                     gv_grid = glam::UVec2::new(gx, gy);
@@ -223,17 +270,25 @@ fn render_world_settings_group(ui: &mut Ui, cx: &mut EditorCtx, t: &Tokens, worl
             });
 
             table_row(ui, t, "Default level size", |ui| {
-                let w = ui.available_width();
                 let mut lw = new_lvl_size.x.max(16);
                 let mut lh = new_lvl_size.y.max(16);
-                ui.spacing_mut().interact_size = vec2(w, ROW_H);
-                let rx = ui.add_sized(
-                    [w, ROW_H],
-                    DragValue::new(&mut lw).range(16..=8192).prefix("W: "),
-                );
-                let ry = ui.add_sized(
-                    [w, ROW_H],
-                    DragValue::new(&mut lh).range(16..=8192).prefix("H: "),
+                let (rx, ry) = two_col_or_stack(
+                    ui,
+                    TWO_COL_MIN_W,
+                    |ui, w| {
+                        ui.spacing_mut().interact_size = vec2(w, ROW_H);
+                        ui.add_sized(
+                            [w, ROW_H],
+                            DragValue::new(&mut lw).range(16..=8192).prefix("W: "),
+                        )
+                    },
+                    |ui, w| {
+                        ui.spacing_mut().interact_size = vec2(w, ROW_H);
+                        ui.add_sized(
+                            [w, ROW_H],
+                            DragValue::new(&mut lh).range(16..=8192).prefix("H: "),
+                        )
+                    },
                 );
                 if rx.changed() || ry.changed() {
                     new_lvl_size = glam::UVec2::new(lw, lh);
@@ -253,49 +308,40 @@ fn render_world_settings_group(ui: &mut Ui, cx: &mut EditorCtx, t: &Tokens, worl
             }
 
             // Layer Tags moved from floating toolbar into World Settings Inspector
-            let mut inc_buf = world.included_layer_tags.join(", ");
-            let mut exc_buf = world.excluded_layer_tags.join(", ");
+            let mut inc_tags = world.included_layer_tags.clone();
+            let mut exc_tags = world.excluded_layer_tags.clone();
             let mut tags_changed = false;
+            let all_tags = world_tag_pool(cx.project(), &inc_tags, &exc_tags);
+            let tags_available = !all_tags.is_empty();
             table_row(ui, t, "Include tags", |ui| {
-                let w = ui.available_width();
-                if ui
-                    .add_sized(
-                        [w, ROW_H],
-                        row_text_edit(&mut inc_buf)
-                            .desired_width(w)
-                            .hint_text("all (e.g. tundra, core)"),
-                    )
-                    .changed()
-                {
-                    tags_changed = true;
+                let row = ui.add_enabled_ui(tags_available, |ui| {
+                    ui.spacing_mut().interact_size.y = CONTROL_HEIGHT_FORM;
+                    for ev in tag_row(ui, &inc_tags, &all_tags) {
+                        apply_tag_event(&mut inc_tags, ev, &mut tags_changed);
+                    }
+                });
+                if !tags_available {
+                    row.response
+                        .on_hover_text("No tags in this project yet - tag a layer first");
                 }
             });
             table_row(ui, t, "Exclude tags", |ui| {
-                let w = ui.available_width();
-                if ui
-                    .add_sized(
-                        [w, ROW_H],
-                        row_text_edit(&mut exc_buf)
-                            .desired_width(w)
-                            .hint_text("e.g. lava, debug"),
-                    )
-                    .changed()
-                {
-                    tags_changed = true;
+                let row = ui.add_enabled_ui(tags_available, |ui| {
+                    ui.spacing_mut().interact_size.y = CONTROL_HEIGHT_FORM;
+                    for ev in tag_row(ui, &exc_tags, &all_tags) {
+                        apply_tag_event(&mut exc_tags, ev, &mut tags_changed);
+                    }
+                });
+                if !tags_available {
+                    row.response
+                        .on_hover_text("No tags in this project yet - tag a layer first");
                 }
             });
             if tags_changed {
-                let parse_csv = |s: &str| -> Vec<String> {
-                    s.split(',')
-                        .map(str::trim)
-                        .filter(|p| !p.is_empty())
-                        .map(ToOwned::to_owned)
-                        .collect()
-                };
                 cx.exec(SetWorldLayerTagsCommand::with_stroke(
                     world.id,
-                    parse_csv(&inc_buf),
-                    parse_csv(&exc_buf),
+                    inc_tags,
+                    exc_tags,
                     world.id.0.wrapping_add(0x5754_4701),
                 ));
             }
@@ -341,14 +387,27 @@ fn render_level_properties_group(ui: &mut Ui, cx: &mut EditorCtx, t: &Tokens, le
 
             table_row(ui, t, "Level identifier", |ui| {
                 let w = ui.available_width();
-                let check_w = 54.0;
-                let text_w = (w - check_w - 4.0).floor().max(24.0);
-                ui.horizontal(|ui| {
+                let check_w = 64.0;
+                if w >= 165.0 {
+                    let text_w = (w - check_w - 4.0).floor().max(24.0);
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 4.0;
+                        if ui
+                            .add_sized(
+                                [text_w, ROW_H],
+                                row_text_edit(&mut snap.name).desired_width(text_w),
+                            )
+                            .changed()
+                        {
+                            changed = true;
+                        }
+                        if ui.checkbox(&mut snap.use_auto_identifier, "auto").changed() {
+                            changed = true;
+                        }
+                    });
+                } else {
                     if ui
-                        .add_sized(
-                            [text_w, ROW_H],
-                            row_text_edit(&mut snap.name).desired_width(text_w),
-                        )
+                        .add_sized([w, ROW_H], row_text_edit(&mut snap.name).desired_width(w))
                         .changed()
                     {
                         changed = true;
@@ -356,60 +415,100 @@ fn render_level_properties_group(ui: &mut Ui, cx: &mut EditorCtx, t: &Tokens, le
                     if ui.checkbox(&mut snap.use_auto_identifier, "auto").changed() {
                         changed = true;
                     }
-                });
+                }
             });
 
             table_row(ui, t, "World depth", |ui| {
                 let w = ui.available_width();
                 let btn_w = ROW_H;
-                let dv_w = (w - 2.0 * btn_w - 12.0).floor().max(24.0);
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 4.0;
-                    ui.spacing_mut().button_padding = vec2(2.0, 2.0);
-                    ui.spacing_mut().interact_size = vec2(dv_w, ROW_H);
+                if w >= 136.0 {
+                    let dv_w = (w - 2.0 * btn_w - 8.0).floor().max(24.0);
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 4.0;
+                        ui.spacing_mut().button_padding = vec2(2.0, 2.0);
+                        ui.spacing_mut().interact_size = vec2(dv_w, ROW_H);
+                        if ui
+                            .add_sized(
+                                [dv_w, ROW_H],
+                                DragValue::new(&mut snap.world_depth).range(-64..=64),
+                            )
+                            .changed()
+                        {
+                            changed = true;
+                        }
+                        ui.spacing_mut().interact_size = vec2(btn_w, ROW_H);
+                        if ui
+                            .add_sized([btn_w, ROW_H], egui::Button::new("↑"))
+                            .clicked()
+                        {
+                            snap.world_depth += 1;
+                            changed = true;
+                        }
+                        if ui
+                            .add_sized([btn_w, ROW_H], egui::Button::new("↓"))
+                            .clicked()
+                        {
+                            snap.world_depth -= 1;
+                            changed = true;
+                        }
+                    });
+                } else {
+                    ui.spacing_mut().interact_size = vec2(w, ROW_H);
                     if ui
                         .add_sized(
-                            [dv_w, ROW_H],
+                            [w, ROW_H],
                             DragValue::new(&mut snap.world_depth).range(-64..=64),
                         )
                         .changed()
                     {
                         changed = true;
                     }
-                    ui.spacing_mut().interact_size = vec2(btn_w, ROW_H);
-                    if ui
-                        .add_sized([btn_w, ROW_H], egui::Button::new("↑"))
-                        .clicked()
-                    {
-                        snap.world_depth += 1;
-                        changed = true;
-                    }
-                    if ui
-                        .add_sized([btn_w, ROW_H], egui::Button::new("↓"))
-                        .clicked()
-                    {
-                        snap.world_depth -= 1;
-                        changed = true;
-                    }
-                });
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 4.0;
+                        ui.spacing_mut().button_padding = vec2(2.0, 2.0);
+                        ui.spacing_mut().interact_size = vec2(btn_w, ROW_H);
+                        if ui
+                            .add_sized([btn_w, ROW_H], egui::Button::new("↑"))
+                            .clicked()
+                        {
+                            snap.world_depth += 1;
+                            changed = true;
+                        }
+                        if ui
+                            .add_sized([btn_w, ROW_H], egui::Button::new("↓"))
+                            .clicked()
+                        {
+                            snap.world_depth -= 1;
+                            changed = true;
+                        }
+                    });
+                }
             });
 
             table_row(ui, t, "World coords", |ui| {
-                let w = ui.available_width();
-                ui.spacing_mut().interact_size = vec2(w, ROW_H);
-                let rx = ui.add_sized(
-                    [w, ROW_H],
-                    DragValue::new(&mut snap.world_pos.x)
-                        .speed(4.0)
-                        .prefix("X: ")
-                        .suffix(" px"),
-                );
-                let ry = ui.add_sized(
-                    [w, ROW_H],
-                    DragValue::new(&mut snap.world_pos.y)
-                        .speed(4.0)
-                        .prefix("Y: ")
-                        .suffix(" px"),
+                let (rx, ry) = two_col_or_stack(
+                    ui,
+                    TWO_COL_MIN_W,
+                    |ui, w| {
+                        ui.spacing_mut().interact_size = vec2(w, ROW_H);
+                        ui.add_sized(
+                            [w, ROW_H],
+                            DragValue::new(&mut snap.world_pos.x)
+                                .speed(4.0)
+                                .prefix("X: ")
+                                .suffix(" px"),
+                        )
+                    },
+                    |ui, w| {
+                        ui.spacing_mut().interact_size = vec2(w, ROW_H);
+                        ui.add_sized(
+                            [w, ROW_H],
+                            DragValue::new(&mut snap.world_pos.y)
+                                .speed(4.0)
+                                .prefix("Y: ")
+                                .suffix(" px"),
+                        )
+                    },
                 );
                 if rx.changed() || ry.changed() {
                     changed = true;
@@ -417,87 +516,38 @@ fn render_level_properties_group(ui: &mut Ui, cx: &mut EditorCtx, t: &Tokens, le
             });
 
             table_row(ui, t, "Size", |ui| {
-                let w = ui.available_width();
                 let mut lw = snap.size_px.x.max(16);
                 let mut lh = snap.size_px.y.max(16);
-                ui.spacing_mut().interact_size = vec2(w, ROW_H);
-                let rw = ui.add_sized(
-                    [w, ROW_H],
-                    DragValue::new(&mut lw)
-                        .range(16..=8192)
-                        .speed(8.0)
-                        .prefix("W: ")
-                        .suffix(" px"),
-                );
-                let rh = ui.add_sized(
-                    [w, ROW_H],
-                    DragValue::new(&mut lh)
-                        .range(16..=8192)
-                        .speed(8.0)
-                        .prefix("H: ")
-                        .suffix(" px"),
+                let (rw, rh) = two_col_or_stack(
+                    ui,
+                    TWO_COL_MIN_W,
+                    |ui, w| {
+                        ui.spacing_mut().interact_size = vec2(w, ROW_H);
+                        ui.add_sized(
+                            [w, ROW_H],
+                            DragValue::new(&mut lw)
+                                .range(16..=8192)
+                                .speed(8.0)
+                                .prefix("W: ")
+                                .suffix(" px"),
+                        )
+                    },
+                    |ui, w| {
+                        ui.spacing_mut().interact_size = vec2(w, ROW_H);
+                        ui.add_sized(
+                            [w, ROW_H],
+                            DragValue::new(&mut lh)
+                                .range(16..=8192)
+                                .speed(8.0)
+                                .prefix("H: ")
+                                .suffix(" px"),
+                        )
+                    },
                 );
                 if rw.changed() || rh.changed() {
                     snap.size_px = glam::UVec2::new(lw, lh);
                     changed = true;
                 }
-            });
-
-            table_row(ui, t, "Bg color", |ui| {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().interact_size.x = ROW_H;
-                    let c = snap.bg_color.unwrap_or([40, 44, 52, 255]);
-                    let mut c32 = Color32::from_rgba_unmultiplied(c[0], c[1], c[2], 255);
-                    if ui.color_edit_button_srgba(&mut c32).changed() {
-                        snap.bg_color = Some([c32.r(), c32.g(), c32.b(), 255]);
-                        changed = true;
-                    }
-                    if snap.bg_color.is_some() {
-                        if ui.button("Reset").clicked() {
-                            snap.bg_color = None;
-                            changed = true;
-                        }
-                    } else {
-                        ui.label(RichText::new("(default)").small().color(t.muted));
-                    }
-                });
-            });
-
-            table_row(ui, t, "Bg image", |ui| {
-                let w = ui.available_width();
-                let clear_w = if snap.bg_rel_path.is_some() {
-                    ROW_H + 4.0
-                } else {
-                    0.0
-                };
-                let text_w = (w - clear_w).floor().max(24.0);
-                let mut path_buf = snap.bg_rel_path.clone().unwrap_or_default();
-                ui.horizontal(|ui| {
-                    if ui
-                        .add_sized(
-                            [text_w, ROW_H],
-                            row_text_edit(&mut path_buf)
-                                .desired_width(text_w)
-                                .hint_text("[ No image ]"),
-                        )
-                        .changed()
-                    {
-                        snap.bg_rel_path = if path_buf.trim().is_empty() {
-                            None
-                        } else {
-                            Some(path_buf)
-                        };
-                        changed = true;
-                    }
-                    if snap.bg_rel_path.is_some()
-                        && ui
-                            .add_sized([ROW_H, ROW_H], egui::Button::new("×"))
-                            .clicked()
-                    {
-                        snap.bg_rel_path = None;
-                        changed = true;
-                    }
-                });
             });
 
             if changed {
@@ -538,18 +588,24 @@ fn render_layer_instance_group(
             });
             table_row(ui, t, "NAME", |ui| {
                 ui.spacing_mut().interact_size.x = ROW_H;
-                ui.label(RichText::new(&layer_def.name).strong().color(t.ink_strong));
+                ui.add(
+                    egui::Label::new(RichText::new(&layer_def.name).strong().color(t.ink_strong))
+                        .truncate(),
+                );
             });
             table_row(ui, t, "KIND", |ui| {
                 ui.spacing_mut().interact_size.x = ROW_H;
-                ui.label(format!("{:?}", layer_def.kind));
+                ui.add(egui::Label::new(format!("{:?}", layer_def.kind)).truncate());
             });
             table_row(ui, t, "GRID SIZE", |ui| {
                 ui.spacing_mut().interact_size.x = ROW_H;
-                ui.label(format!(
-                    "{} × {} px",
-                    layer_def.grid_size.x, layer_def.grid_size.y
-                ));
+                ui.add(
+                    egui::Label::new(format!(
+                        "{} × {} px",
+                        layer_def.grid_size.x, layer_def.grid_size.y
+                    ))
+                    .truncate(),
+                );
             });
 
             let mut visible = layer_inst.visible;
@@ -583,20 +639,27 @@ fn render_layer_instance_group(
                 }
             });
             table_row(ui, t, "OFFSET", |ui| {
-                ui.horizontal(|ui| {
-                    let half = split_row_width(ui);
-                    let ox = ui.add_sized(
-                        [half, ROW_H],
-                        DragValue::new(&mut offset.x).speed(1.0).prefix("X: "),
-                    );
-                    let oy = ui.add_sized(
-                        [half, ROW_H],
-                        DragValue::new(&mut offset.y).speed(1.0).prefix("Y: "),
-                    );
-                    if ox.changed() || oy.changed() {
-                        changed = true;
-                    }
-                });
+                let (ox, oy) = two_col_or_stack(
+                    ui,
+                    150.0,
+                    |ui, w| {
+                        ui.spacing_mut().interact_size = vec2(w, ROW_H);
+                        ui.add_sized(
+                            [w, ROW_H],
+                            DragValue::new(&mut offset.x).speed(1.0).prefix("X: "),
+                        )
+                    },
+                    |ui, w| {
+                        ui.spacing_mut().interact_size = vec2(w, ROW_H);
+                        ui.add_sized(
+                            [w, ROW_H],
+                            DragValue::new(&mut offset.y).speed(1.0).prefix("Y: "),
+                        )
+                    },
+                );
+                if ox.changed() || oy.changed() {
+                    changed = true;
+                }
             });
             table_row(ui, t, "DOC", |ui| {
                 let w = ui.available_width();
@@ -676,175 +739,203 @@ fn render_single_level_field_row(
     level: &Level,
     fdef: &FieldDef,
 ) {
+    let enum_defs = cx.project().defs.enums.clone();
+    let choices = entity_choices(cx.project());
     let current = level.fields.get(&fdef.name).cloned();
+    let mut val = current
+        .clone()
+        .unwrap_or_else(|| default_value_for_field(fdef, &enum_defs));
+
     table_row(ui, t, &fdef.name, |ui| {
-        ui.horizontal(|ui| {
-            let w = ui.available_width();
-            let reset_w = if current.is_some() { 26.0 } else { 0.0 };
-            let field_w = (w - reset_w).floor().max(24.0);
-            ui.spacing_mut().interact_size.x = field_w;
-            ui.spacing_mut().text_edit_width = field_w;
-            match &fdef.field_type {
-                FieldType::Int => {
-                    let mut v = match current {
-                        Some(FieldValue::Int(n)) => n,
-                        _ => 0,
-                    };
-                    if ui
-                        .add_sized([field_w, ROW_H], DragValue::new(&mut v))
-                        .changed()
-                    {
-                        cx.exec(SetLevelFieldValuesCommand::with_stroke(
-                            level.id,
-                            vec![(fdef.name.clone(), Some(FieldValue::Int(v)))],
-                            level.id.0 ^ fdef.id.0,
-                        ));
-                    }
-                }
-                FieldType::Float => {
-                    let mut v = match current {
-                        Some(FieldValue::Float(n)) => n,
-                        _ => 0.0,
-                    };
-                    if ui
-                        .add_sized([field_w, ROW_H], DragValue::new(&mut v).speed(0.1))
-                        .changed()
-                    {
-                        cx.exec(SetLevelFieldValuesCommand::with_stroke(
-                            level.id,
-                            vec![(fdef.name.clone(), Some(FieldValue::Float(v)))],
-                            level.id.0 ^ fdef.id.0,
-                        ));
-                    }
-                }
-                FieldType::Bool => {
-                    ui.spacing_mut().interact_size.x = ROW_H;
-                    let mut v = matches!(current, Some(FieldValue::Bool(true)));
-                    if ui.checkbox(&mut v, "").changed() {
-                        cx.exec(SetLevelFieldValuesCommand::with_stroke(
-                            level.id,
-                            vec![(fdef.name.clone(), Some(FieldValue::Bool(v)))],
-                            level.id.0 ^ fdef.id.0,
-                        ));
-                    }
-                }
-                FieldType::String | FieldType::Multilines | FieldType::FilePath => {
-                    let mut s = match current {
-                        Some(FieldValue::String(ref s)) | Some(FieldValue::FilePath(ref s)) => {
-                            s.clone()
-                        }
-                        _ => String::new(),
-                    };
-                    if ui
-                        .add_sized(
-                            [field_w, ROW_H],
-                            row_text_edit(&mut s).desired_width(field_w),
-                        )
-                        .changed()
-                    {
-                        let val = if matches!(fdef.field_type, FieldType::FilePath) {
-                            FieldValue::FilePath(s)
-                        } else {
-                            FieldValue::String(s)
-                        };
-                        cx.exec(SetLevelFieldValuesCommand::with_stroke(
-                            level.id,
-                            vec![(fdef.name.clone(), Some(val))],
-                            level.id.0 ^ fdef.id.0,
-                        ));
-                    }
-                }
-                FieldType::Color => {
-                    ui.spacing_mut().interact_size.x = ROW_H;
-                    let c = match current {
-                        Some(FieldValue::Color(c)) => c,
-                        _ => [255, 255, 255, 255],
-                    };
-                    let mut c32 = Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]);
-                    if ui.color_edit_button_srgba(&mut c32).changed() {
-                        cx.exec(SetLevelFieldValuesCommand::with_stroke(
-                            level.id,
-                            vec![(
-                                fdef.name.clone(),
-                                Some(FieldValue::Color([c32.r(), c32.g(), c32.b(), c32.a()])),
-                            )],
-                            level.id.0 ^ fdef.id.0,
-                        ));
-                    }
-                }
-                FieldType::Enum(eid) => {
-                    let selected_id = match current {
-                        Some(FieldValue::Enum(ref s)) => Some(s.clone()),
-                        _ => None,
-                    };
-                    let enum_def = cx.project().defs.enum_def(*eid).cloned();
-                    let selected_text = selected_id
-                        .as_deref()
-                        .and_then(|id| enum_def.as_ref()?.value(id).map(|v| v.name.clone()))
-                        .unwrap_or_else(|| "-- null --".to_string());
-                    ComboBox::from_id_salt(("lvl_cf_enum", level.id, fdef.id))
-                        .selected_text(selected_text)
-                        .width(field_w)
-                        .show_ui(ui, |ui| {
-                            if let Some(ed) = enum_def {
-                                for val in &ed.values {
-                                    let is_sel = selected_id.as_deref() == Some(val.id.as_str());
-                                    if ui.selectable_label(is_sel, &val.name).clicked() {
-                                        cx.exec(SetLevelFieldValuesCommand::with_stroke(
-                                            level.id,
-                                            vec![(
-                                                fdef.name.clone(),
-                                                Some(FieldValue::Enum(val.id.clone())),
-                                            )],
-                                            level.id.0 ^ fdef.id.0,
-                                        ));
-                                    }
-                                }
+        let w = ui.available_width();
+        let can_inline_reset = current.is_some() && w >= 160.0;
+        let reset_w = if can_inline_reset { ROW_H + 4.0 } else { 0.0 };
+        let field_w = (w - reset_w).floor().max(48.0);
+
+        if fdef.can_be_null && !fdef.is_array() {
+            let mut is_null = matches!(val, FieldValue::Null);
+            if ui
+                .checkbox(&mut is_null, "null")
+                .on_hover_text("Toggle null value")
+                .changed()
+            {
+                let next = if is_null {
+                    FieldValue::Null
+                } else {
+                    default_field_value(&fdef.field_type, &enum_defs)
+                };
+                cx.exec(SetLevelFieldValuesCommand::with_stroke(
+                    level.id,
+                    vec![(fdef.name.clone(), Some(next))],
+                    level.id.0 ^ fdef.id.0,
+                ));
+                return;
+            }
+        }
+
+        if !matches!(val, FieldValue::Null) {
+            let mut pending_cmd: Option<SetLevelFieldValuesCommand> = None;
+            {
+                let mut editor_ctx = FieldEditorContext::new(&enum_defs, &choices)
+                    .with_field_def(fdef)
+                    .with_canvas_services(false, &cx.project().defs.tilesets, cx.assets());
+                editor_ctx.width = field_w;
+
+                if can_inline_reset {
+                    ui.horizontal_top(|ui| {
+                        ui.vertical(|ui| {
+                            ui.set_min_width(field_w);
+                            ui.set_max_width(field_w);
+                            let resp =
+                                field_value_editor(ui, &mut val, &fdef.field_type, &editor_ctx);
+                            if resp.changed {
+                                let coerced = coerce_for_field_def(&val, fdef, &enum_defs);
+                                pending_cmd = Some(SetLevelFieldValuesCommand::with_stroke(
+                                    level.id,
+                                    vec![(fdef.name.clone(), Some(coerced))],
+                                    level.id.0 ^ fdef.id.0,
+                                ));
                             }
                         });
-                }
-                _ => {
-                    ui.label(RichText::new("(complex)").small().color(t.muted));
+                        ui.spacing_mut().interact_size = vec2(ROW_H, ROW_H);
+                        if ui
+                            .add_sized([ROW_H, ROW_H], egui::Button::new("↺"))
+                            .on_hover_text("Reset to default")
+                            .clicked()
+                        {
+                            pending_cmd = Some(SetLevelFieldValuesCommand::with_stroke(
+                                level.id,
+                                vec![(fdef.name.clone(), None)],
+                                level.id.0 ^ fdef.id.0,
+                            ));
+                        }
+                    });
+                } else {
+                    let resp = field_value_editor(ui, &mut val, &fdef.field_type, &editor_ctx);
+                    if resp.changed {
+                        let coerced = coerce_for_field_def(&val, fdef, &enum_defs);
+                        pending_cmd = Some(SetLevelFieldValuesCommand::with_stroke(
+                            level.id,
+                            vec![(fdef.name.clone(), Some(coerced))],
+                            level.id.0 ^ fdef.id.0,
+                        ));
+                    }
+                    if current.is_some() {
+                        ui.spacing_mut().interact_size = vec2(ROW_H, ROW_H);
+                        if ui
+                            .add_sized([ROW_H, ROW_H], egui::Button::new("↺"))
+                            .on_hover_text("Reset to default")
+                            .clicked()
+                        {
+                            pending_cmd = Some(SetLevelFieldValuesCommand::with_stroke(
+                                level.id,
+                                vec![(fdef.name.clone(), None)],
+                                level.id.0 ^ fdef.id.0,
+                            ));
+                        }
+                    }
                 }
             }
-            if current.is_some() {
-                ui.spacing_mut().interact_size = vec2(ROW_H, ROW_H);
-                if ui
-                    .add_sized([ROW_H, ROW_H], egui::Button::new("↺"))
-                    .on_hover_text("Reset to default")
-                    .clicked()
-                {
-                    cx.exec(SetLevelFieldValuesCommand::with_stroke(
-                        level.id,
-                        vec![(fdef.name.clone(), None)],
-                        level.id.0 ^ fdef.id.0,
-                    ));
-                }
+            if let Some(cmd) = pending_cmd {
+                cx.exec(cmd);
             }
-        });
+        } else if current.is_some() {
+            ui.spacing_mut().interact_size = vec2(ROW_H, ROW_H);
+            if ui
+                .add_sized([ROW_H, ROW_H], egui::Button::new("↺"))
+                .on_hover_text("Reset to default")
+                .clicked()
+            {
+                cx.exec(SetLevelFieldValuesCommand::with_stroke(
+                    level.id,
+                    vec![(fdef.name.clone(), None)],
+                    level.id.0 ^ fdef.id.0,
+                ));
+            }
+        }
     });
 }
 
-/// Single-line text edit locked to the Inspector row height, with text clipped
-/// so long values never push the parent group wider than its panel.
+/// Single-line text edit locked to the Inspector row height (`CONTROL_HEIGHT_FORM`),
+/// with vertical centering, workspace-matching padding, and text clipping so long
+/// values never push the parent group wider than its panel.
 fn row_text_edit(buf: &mut String) -> TextEdit<'_> {
     TextEdit::singleline(buf)
         .min_size(vec2(0.0, ROW_H))
+        .vertical_align(egui::Align::Center)
+        .margin(egui::Margin::symmetric(8, 6))
         .clip_text(true)
 }
 
+/// Applies the active Mapveil [`Tokens`] theme and [`ROW_H`] height to all
+/// Inspector widgets (`TextEdit`, `DragValue`, `ComboBox`, `Button`, `Checkbox`).
+fn apply_inspector_theme(ui: &mut Ui, t: &Tokens) {
+    let style = ui.style_mut();
+    style.spacing.interact_size.y = ROW_H;
+    style.spacing.button_padding = vec2(8.0, 4.0);
+    let corner = CornerRadius::same(3);
+    let visuals = &mut style.visuals;
+    visuals.extreme_bg_color = t.sunken;
+    visuals.widgets.noninteractive.bg_fill = t.sunken;
+    visuals.widgets.noninteractive.bg_stroke = t.hairline();
+    visuals.widgets.noninteractive.corner_radius = corner;
+    visuals.widgets.inactive.bg_fill = t.sunken;
+    visuals.widgets.inactive.weak_bg_fill = t.sunken;
+    visuals.widgets.inactive.bg_stroke = t.hairline();
+    visuals.widgets.inactive.fg_stroke = Stroke::new(1.0, t.ink);
+    visuals.widgets.inactive.corner_radius = corner;
+    visuals.widgets.hovered.bg_fill = t.sunken;
+    visuals.widgets.hovered.weak_bg_fill = t.panel;
+    visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, t.line_strong);
+    visuals.widgets.hovered.fg_stroke = Stroke::new(1.0, t.ink_strong);
+    visuals.widgets.hovered.corner_radius = corner;
+    visuals.widgets.active.bg_fill = t.sunken;
+    visuals.widgets.active.weak_bg_fill = t.panel;
+    visuals.widgets.active.bg_stroke = Stroke::new(1.5, t.accent);
+    visuals.widgets.active.fg_stroke = Stroke::new(1.0, t.ink_strong);
+    visuals.widgets.active.corner_radius = corner;
+}
+
 /// Read-only IID row: monospace muted text truncated to fit with the full value
-/// on hover, plus a `Copy` button that copies the untouched IID string.
+/// on hover, plus a `Copy` button that wraps below when the column is narrow.
 fn render_iid_row(ui: &mut Ui, t: &Tokens, iid: &mv_core::Iid) {
     let iid_str = iid.as_str();
     let w = ui.available_width();
-    let btn_w = 44.0;
-    let text_w = (w - btn_w - 4.0).max(24.0);
-    ui.horizontal(|ui| {
+    let btn_w = 52.0;
+    if w >= 115.0 {
+        let text_w = (w - btn_w - 6.0).max(24.0);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            ui.spacing_mut().button_padding = vec2(4.0, 2.0);
+            ui.allocate_ui_with_layout(
+                vec2(text_w, ROW_H),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| {
+                    ui.set_min_width(text_w);
+                    ui.set_max_width(text_w);
+                    ui.add(
+                        egui::Label::new(RichText::new(iid_str).monospace().color(t.muted))
+                            .truncate()
+                            .selectable(false),
+                    )
+                    .on_hover_text(iid_str);
+                },
+            );
+            ui.spacing_mut().interact_size = vec2(btn_w, ROW_H);
+            if ui
+                .add_sized([btn_w, ROW_H], egui::Button::new("Copy"))
+                .clicked()
+            {
+                ui.ctx().copy_text(iid_str.to_string());
+            }
+        });
+    } else {
         ui.allocate_ui_with_layout(
-            vec2(text_w, ROW_H),
+            vec2(w, ROW_H),
             egui::Layout::left_to_right(egui::Align::Center),
             |ui| {
+                ui.set_min_width(w);
+                ui.set_max_width(w);
                 ui.add(
                     egui::Label::new(RichText::new(iid_str).monospace().color(t.muted))
                         .truncate()
@@ -853,52 +944,62 @@ fn render_iid_row(ui: &mut Ui, t: &Tokens, iid: &mv_core::Iid) {
                 .on_hover_text(iid_str);
             },
         );
+        ui.spacing_mut().interact_size = vec2(w, ROW_H);
         if ui
-            .add_sized([btn_w, ROW_H], egui::Button::new("Copy"))
+            .add_sized([w, ROW_H], egui::Button::new("Copy"))
             .clicked()
         {
             ui.ctx().copy_text(iid_str.to_string());
         }
-    });
+    }
 }
 
 /// One inspector row: fixed label cell followed by a value column strictly
 /// constrained to the remaining group width (`panel > margin > group > fields`).
-/// Supports single-line or multi-line stacked controls inside the value column.
+/// Grows vertically when controls wrap or stack onto multiple lines.
 fn table_row(ui: &mut Ui, t: &Tokens, label: &str, add: impl FnOnce(&mut Ui)) {
     let row_w = ui.available_width().max(80.0);
     let label_w = (row_w * 0.34).clamp(56.0, LABEL_W);
     let val_w = (row_w - label_w - 6.0).max(32.0);
-    ui.allocate_ui_with_layout(
-        vec2(row_w, ROW_H),
-        egui::Layout::left_to_right(egui::Align::Min),
-        |ui| {
-            ui.set_min_width(row_w);
-            ui.set_max_width(row_w);
-            ui.spacing_mut().item_spacing.x = 6.0;
-            left_label(ui, label_w, label, t.faint);
-            ui.allocate_ui_with_layout(
-                vec2(val_w, ROW_H),
-                egui::Layout::top_down(egui::Align::Min),
-                |ui| {
-                    ui.set_min_width(val_w);
-                    ui.set_max_width(val_w);
-                    ui.spacing_mut().interact_size = vec2(24.0, ROW_H);
-                    ui.spacing_mut().text_edit_width = val_w;
-                    ui.spacing_mut().item_spacing = vec2(4.0, ROW_GAP);
-                    add(ui);
-                },
-            );
-        },
-    );
+    ui.horizontal_top(|ui| {
+        ui.set_min_width(row_w);
+        ui.set_max_width(row_w);
+        ui.spacing_mut().item_spacing.x = 6.0;
+        left_label(ui, label_w, label, t.faint);
+        ui.vertical(|ui| {
+            ui.set_min_width(val_w);
+            ui.set_max_width(val_w);
+            ui.spacing_mut().interact_size = vec2(24.0, ROW_H);
+            ui.spacing_mut().text_edit_width = val_w;
+            ui.spacing_mut().item_spacing = vec2(4.0, ROW_GAP);
+            ui.push_id(label, |ui| add(ui));
+        });
+    });
 }
 
-/// Returns the width for each side-by-side drag value in a two-column value cell.
-fn split_row_width(ui: &mut Ui) -> f32 {
+/// Renders two widgets side-by-side when `available_width >= min_inline_w`,
+/// or stacked vertically when the column is narrower.
+fn two_col_or_stack<R>(
+    ui: &mut Ui,
+    min_inline_w: f32,
+    first: impl FnOnce(&mut Ui, f32) -> R,
+    second: impl FnOnce(&mut Ui, f32) -> R,
+) -> (R, R) {
     let w = ui.available_width();
-    let half = ((w - 4.0) / 2.0).floor().max(24.0);
-    ui.spacing_mut().interact_size.x = half;
-    half
+    if w >= min_inline_w {
+        let half = ((w - 4.0) / 2.0).floor().max(24.0);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            let r1 = first(ui, half);
+            let r2 = second(ui, half);
+            (r1, r2)
+        })
+        .inner
+    } else {
+        let r1 = first(ui, w);
+        let r2 = second(ui, w);
+        (r1, r2)
+    }
 }
 
 fn left_label(ui: &mut Ui, width: f32, text: &str, color: egui::Color32) {
@@ -990,6 +1091,17 @@ mod tests {
             walk(&clipped.shape, &mut text);
         }
         text
+    }
+
+    #[test]
+    fn world_tag_pool_uses_project_tags_and_keeps_own_tags() {
+        let mut project = fixture();
+        project.defs.layers[0].tags.push("Tundra".to_string());
+        // The world's own value must survive so a chip can still be removed.
+        let pool = world_tag_pool(&project, &["tundra".to_string()], &[]);
+        assert_eq!(pool, vec!["Tundra".to_string()]);
+        // Nothing to pick from: the inspector disables both tag rows.
+        assert!(world_tag_pool(&Project::new("Empty"), &[], &[]).is_empty());
     }
 
     #[test]

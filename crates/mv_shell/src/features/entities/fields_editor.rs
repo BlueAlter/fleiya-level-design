@@ -28,7 +28,7 @@ use crate::shared::ui::section_container::SectionContainer;
 const MIN_CARD_H: f32 = 320.0;
 const MAX_CARD_H: f32 = 560.0;
 
-fn compact_type_badge(field: &FieldDef) -> String {
+pub(crate) fn compact_type_badge(field: &FieldDef) -> String {
     let base = match field.base_type() {
         FieldType::Int => "123",
         FieldType::Float => "1.2",

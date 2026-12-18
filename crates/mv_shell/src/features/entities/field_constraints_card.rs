@@ -2,7 +2,6 @@
 
 use egui::{ComboBox, DragValue, RichText, Ui};
 use mv_canvas::theme::Tokens;
-use mv_core::defs::EntityDef;
 use mv_core::fields::{AllowedRefs, FieldDef, FieldType, TextLanguageMode};
 
 use super::attributes_card::{attr_row, attr_wrap_row, buffered_text_field};
@@ -15,7 +14,7 @@ pub fn render_type_constraints(
     app: &ShellApp,
     ui: &mut Ui,
     t: &Tokens,
-    def: &EntityDef,
+    host_salt: u64,
     field_idx: usize,
     draft: &mut FieldDef,
     changed: &mut bool,
@@ -55,7 +54,7 @@ pub fn render_type_constraints(
                 let external = draft.regex.clone().unwrap_or_default();
                 let (res, text) = buffered_text_field(
                     ui,
-                    ("field_regex", def.id, field_idx),
+                    ("field_regex", host_salt, field_idx),
                     &external,
                     FieldStyle::default()
                         .with_hint("(none)")
@@ -79,7 +78,7 @@ pub fn render_type_constraints(
             ui.add_space(6.0);
             attr_row(ui, t, "Language", |ui| {
                 let mut lang = draft.text_language_mode.unwrap_or_default();
-                ComboBox::from_id_salt(("field_lang_mode", def.id, field_idx))
+                ComboBox::from_id_salt(("field_lang_mode", host_salt, field_idx))
                     .selected_text(format!("{lang:?}"))
                     .show_ui(ui, |ui| {
                         for m in [
@@ -112,7 +111,7 @@ pub fn render_type_constraints(
                 let external = draft.accept_file_types.join(", ");
                 let (res, text) = buffered_text_field(
                     ui,
-                    ("field_accept_ext", def.id, field_idx),
+                    ("field_accept_ext", host_salt, field_idx),
                     &external,
                     FieldStyle::default()
                         .with_hint("Any file (e.g. png, json)")
@@ -163,7 +162,7 @@ pub fn render_type_constraints(
             });
             ui.add_space(6.0);
             attr_row(ui, t, "Allowed references", |ui| {
-                ComboBox::from_id_salt(("field_allowed_refs", def.id, field_idx))
+                ComboBox::from_id_salt(("field_allowed_refs", host_salt, field_idx))
                     .selected_text(format!("{:?}", draft.allowed_refs))
                     .show_ui(ui, |ui| {
                         for ar in [
@@ -192,7 +191,7 @@ pub fn render_type_constraints(
                         .and_then(|id| app.project.defs.entity(id))
                         .map(|e| e.name.as_str())
                         .unwrap_or("Select Entity...");
-                    ComboBox::from_id_salt(("field_ref_target", def.id, field_idx))
+                    ComboBox::from_id_salt(("field_ref_target", host_salt, field_idx))
                         .selected_text(target_name)
                         .show_ui(ui, |ui| {
                             for ent in &app.project.defs.entities {
@@ -215,7 +214,7 @@ pub fn render_type_constraints(
                     let external = draft.allowed_ref_tags.join(", ");
                     let (res, text) = buffered_text_field(
                         ui,
-                        ("field_ref_tags", def.id, field_idx),
+                        ("field_ref_tags", host_salt, field_idx),
                         &external,
                         FieldStyle::default()
                             .with_hint("comma-separated tags")

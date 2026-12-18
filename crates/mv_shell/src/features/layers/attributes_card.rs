@@ -23,7 +23,7 @@ pub(crate) fn attr_row<R>(
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
         card_label(ui, label, t);
-        control(ui)
+        ui.push_id(label, |ui| control(ui)).inner
     })
     .inner
 }

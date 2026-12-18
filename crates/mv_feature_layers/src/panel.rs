@@ -7,12 +7,12 @@
 use egui::emath::GuiRounding;
 use egui::load::TexturePoll;
 use egui::{
-    vec2, Align, CornerRadius, FontId, Frame, Layout, Margin, Pos2, Rect, RichText, ScrollArea,
+    vec2, Align, CornerRadius, FontId, Frame, Id, Layout, Margin, Pos2, Rect, RichText, ScrollArea,
     Sense, Stroke, StrokeKind, TextEdit, Ui,
 };
 use mv_canvas::icons::Icon;
 use mv_canvas::theme::{self, Tokens};
-use mv_canvas::widgets::hline;
+use mv_canvas::widgets::{collapsible_group, hline};
 use mv_core::command::{Command, DocKind};
 use mv_core::defs::LayerDef;
 use mv_core::layer::LayerKind;
@@ -164,101 +164,70 @@ impl PanelView for LayersPanel {
                     return;
                 }
 
+                let mut ui_tags: Vec<String> = Vec::new();
                 for def in &filtered_layers {
-                    let is_selected = active_layer_id == Some(def.id);
-                    let is_visible = level_opt
-                        .and_then(|lvl| lvl.layers.iter().find(|l| l.def_id == def.id))
-                        .map(|l| l.visible)
-                        .unwrap_or(true);
-
-                    let card_frame = Frame::new()
-                        .fill(if is_selected { t.sunken } else { t.panel })
-                        .stroke(if is_selected {
-                            Stroke::new(1.5, t.accent)
-                        } else {
-                            t.hairline()
-                        })
-                        .corner_radius(CornerRadius::same(4))
-                        .inner_margin(Margin::symmetric(10, 6));
-
-                    let mut toggle_visibility = false;
-                    let mut eye_rect = None;
-                    let card_resp = card_frame
-                        .show(ui, |ui| {
-                            ui.horizontal(|ui| {
-                                render_kind_icon(ui, &t, def.kind, !is_visible);
-
-                                let text_color = if !is_visible {
-                                    t.faint
-                                } else if is_selected {
-                                    t.ink_strong
-                                } else {
-                                    t.ink
-                                };
-                                ui.add(
-                                    egui::Label::new(
-                                        RichText::new(&def.name).strong().color(text_color),
-                                    )
-                                    .truncate()
-                                    .selectable(false),
-                                );
-
-                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                    let (icon, tooltip, color) = if is_visible {
-                                        (Icon::Eye, "Hide layer", t.muted)
-                                    } else {
-                                        (Icon::EyeOff, "Show layer", t.faint)
-                                    };
-                                    let button =
-                                        egui::Button::new(icon.rich(ui.ctx(), 14.0, color))
-                                            .frame(false);
-                                    let can_toggle = level_opt.is_some();
-                                    let resp = ui.add_enabled(can_toggle, button);
-                                    let resp = if can_toggle {
-                                        resp.on_hover_text(tooltip)
-                                    } else {
-                                        resp.on_disabled_hover_text(
-                                            "Open a level to toggle visibility",
-                                        )
-                                    };
-                                    eye_rect = Some(resp.rect);
-                                    if resp.clicked() {
-                                        toggle_visibility = true;
-                                    }
-                                });
-                            });
-                        })
-                        .response;
-
-                    if toggle_visibility {
-                        if let Some(lvl) = level_opt {
-                            actions.exec(ToggleLayerVisibilityCommand::new(lvl.id, def.id));
-                        }
-                    } else {
-                        // Register the row click area *excluding* the eye button so the
-                        // toggle keeps receiving its own clicks (a full-card overlap
-                        // would sit on top of the button and swallow them).
-                        let click_max_x = eye_rect.map_or(card_resp.rect.max.x, |r| {
-                            (r.left() - 4.0).max(card_resp.rect.min.x)
-                        });
-                        let click_rect = Rect::from_min_max(
-                            card_resp.rect.min,
-                            Pos2::new(click_max_x, card_resp.rect.max.y),
-                        );
-                        let row_resp = ui.interact(
-                            click_rect,
-                            ui.id().with(("layer_row", def.id)),
-                            Sense::click(),
-                        );
-                        if row_resp.clicked() {
-                            actions.emit(EditorEvent::SetActiveLayer(Some(def.id)));
-                        }
-                        if row_resp.double_clicked() {
-                            actions.emit(EditorEvent::OpenDocument(DocKind::LayerDef(def.id)));
+                    for tag in &def.ui_tags {
+                        if !ui_tags.iter().any(|t| t.eq_ignore_ascii_case(tag)) {
+                            ui_tags.push(tag.clone());
                         }
                     }
+                }
 
-                    ui.add_space(5.0);
+                if ui_tags.is_empty() {
+                    for def in &filtered_layers {
+                        render_layer_card(
+                            ui,
+                            &t,
+                            def,
+                            active_layer_id,
+                            level_opt,
+                            "",
+                            &mut actions,
+                        );
+                    }
+                } else {
+                    for def in filtered_layers.iter().filter(|d| d.ui_tags.is_empty()) {
+                        render_layer_card(
+                            ui,
+                            &t,
+                            def,
+                            active_layer_id,
+                            level_opt,
+                            "__untagged__",
+                            &mut actions,
+                        );
+                    }
+                    for tag in &ui_tags {
+                        let group_layers: Vec<&LayerDef> = filtered_layers
+                            .iter()
+                            .filter(|d| d.ui_tags.iter().any(|t| t.eq_ignore_ascii_case(tag)))
+                            .collect();
+                        if group_layers.is_empty() {
+                            continue;
+                        }
+                        collapsible_group(
+                            ui,
+                            &t,
+                            Id::new(("layers_panel_ui_tag", tag.to_lowercase())),
+                            tag,
+                            group_layers.len(),
+                            Some(t.accent),
+                            |ui| {
+                                for def in group_layers {
+                                    render_layer_card(
+                                        ui,
+                                        &t,
+                                        def,
+                                        active_layer_id,
+                                        level_opt,
+                                        tag,
+                                        &mut actions,
+                                    );
+                                }
+                            },
+                        );
+                        ui.add_space(6.0);
+                    }
                 }
             });
 
@@ -270,6 +239,105 @@ impl PanelView for LayersPanel {
             cx.exec_boxed(cmd);
         }
     }
+}
+
+fn render_layer_card(
+    ui: &mut Ui,
+    t: &Tokens,
+    def: &LayerDef,
+    active_layer_id: Option<mv_core::id::LayerDefId>,
+    level_opt: Option<&mv_core::level::Level>,
+    group_salt: &str,
+    actions: &mut ActionQueue,
+) {
+    let is_selected = active_layer_id == Some(def.id);
+    let is_visible = level_opt
+        .and_then(|lvl| lvl.layers.iter().find(|l| l.def_id == def.id))
+        .map(|l| l.visible)
+        .unwrap_or(true);
+
+    let card_frame = Frame::new()
+        .fill(if is_selected { t.sunken } else { t.panel })
+        .stroke(if is_selected {
+            Stroke::new(1.5, t.accent)
+        } else {
+            t.hairline()
+        })
+        .corner_radius(CornerRadius::same(4))
+        .inner_margin(Margin::symmetric(10, 6));
+
+    let mut toggle_visibility = false;
+    let mut eye_rect = None;
+    let card_resp = card_frame
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                render_kind_icon(ui, t, def.kind, !is_visible);
+
+                let text_color = if !is_visible {
+                    t.faint
+                } else if is_selected {
+                    t.ink_strong
+                } else {
+                    t.ink
+                };
+                ui.add(
+                    egui::Label::new(RichText::new(&def.name).strong().color(text_color))
+                        .truncate()
+                        .selectable(false),
+                );
+
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let (icon, tooltip, color) = if is_visible {
+                        (Icon::Eye, "Hide layer", t.muted)
+                    } else {
+                        (Icon::EyeOff, "Show layer", t.faint)
+                    };
+                    let button = egui::Button::new(icon.rich(ui.ctx(), 14.0, color)).frame(false);
+                    let can_toggle = level_opt.is_some();
+                    let resp = ui.add_enabled(can_toggle, button);
+                    let resp = if can_toggle {
+                        resp.on_hover_text(tooltip)
+                    } else {
+                        resp.on_disabled_hover_text("Open a level to toggle visibility")
+                    };
+                    eye_rect = Some(resp.rect);
+                    if resp.clicked() {
+                        toggle_visibility = true;
+                    }
+                });
+            });
+        })
+        .response;
+
+    if toggle_visibility {
+        if let Some(lvl) = level_opt {
+            actions.exec(ToggleLayerVisibilityCommand::new(lvl.id, def.id));
+        }
+    } else {
+        // Register the row click area *excluding* the eye button so the
+        // toggle keeps receiving its own clicks (a full-card overlap
+        // would sit on top of the button and swallow them).
+        let click_max_x = eye_rect.map_or(card_resp.rect.max.x, |r| {
+            (r.left() - 4.0).max(card_resp.rect.min.x)
+        });
+        let click_rect = Rect::from_min_max(
+            card_resp.rect.min,
+            Pos2::new(click_max_x, card_resp.rect.max.y),
+        );
+        let row_resp = ui.interact(
+            click_rect,
+            ui.id().with(("layer_row", group_salt, def.id)),
+            Sense::click(),
+        );
+        if row_resp.clicked() {
+            actions.emit(EditorEvent::SetActiveLayer(Some(def.id)));
+        }
+        if row_resp.double_clicked() {
+            actions.emit(EditorEvent::OpenDocument(DocKind::LayerDef(def.id)));
+        }
+    }
+
+    ui.add_space(5.0);
 }
 
 /// Paints the same 22x22 SVG kind icon used by the Layers workspace list.

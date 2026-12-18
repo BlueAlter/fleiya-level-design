@@ -2,6 +2,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod field_overlays;
 pub mod grid;
 pub mod icons;
 pub mod ids;

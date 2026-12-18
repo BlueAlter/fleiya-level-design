@@ -152,7 +152,7 @@ impl FieldEditorResponse {
     }
 }
 
-/// Uniform 22px height button matching Tileset Custom Data controls.
+/// Uniform 32px height button matching workspace & inspector form controls.
 pub(crate) fn uniform_button(ui: &mut Ui, label: &str, min_w: f32, enabled: bool) -> Response {
     let t = Tokens::get(ui.ctx());
     ui.add_enabled(
@@ -160,8 +160,8 @@ pub(crate) fn uniform_button(ui: &mut Ui, label: &str, min_w: f32, enabled: bool
         egui::Button::new(RichText::new(label).size(11.5).color(t.ink_strong))
             .fill(t.sunken)
             .stroke(egui::Stroke::new(1.0, t.line_strong))
-            .corner_radius(CornerRadius::same(2))
-            .min_size(vec2(min_w, 22.0)),
+            .corner_radius(CornerRadius::same(3))
+            .min_size(vec2(min_w, 32.0)),
     )
 }
 
@@ -231,7 +231,15 @@ pub fn field_value_editor(
                 FieldValue::String(v) => v.clone(),
                 _ => String::new(),
             };
-            let response = ui.add(TextEdit::singleline(&mut current).desired_width(ctx.width));
+            let w = ctx.width.min(ui.available_width()).max(32.0);
+            let response = ui.add(
+                TextEdit::singleline(&mut current)
+                    .min_size(vec2(0.0, 32.0))
+                    .vertical_align(egui::Align::Center)
+                    .margin(egui::Margin::symmetric(8, 6))
+                    .clip_text(true)
+                    .desired_width(w),
+            );
             if response.changed() {
                 *value = FieldValue::String(current);
             }
@@ -243,10 +251,11 @@ pub fn field_value_editor(
                 FieldValue::String(v) => v.clone(),
                 _ => String::new(),
             };
+            let w = ctx.width.min(ui.available_width()).max(32.0);
             let response = ui.add(
                 TextEdit::multiline(&mut current)
                     .desired_rows(3)
-                    .desired_width(ctx.width),
+                    .desired_width(w),
             );
             if response.changed() {
                 *value = FieldValue::Multilines(current);
@@ -268,6 +277,9 @@ pub fn field_value_editor(
                 let response = ui.add(
                     TextEdit::singleline(&mut current)
                         .hint_text("relative/path/to/file")
+                        .min_size(vec2(0.0, 32.0))
+                        .vertical_align(egui::Align::Center)
+                        .margin(egui::Margin::symmetric(8, 6))
                         .desired_width(w),
                 );
                 if response.changed() {
@@ -356,37 +368,31 @@ pub fn field_value_editor(
                 _ => String::new(),
             };
             let mut picked = false;
-            let current_color = ctx
-                .enum_defs
-                .iter()
-                .find(|e| e.id == *enum_id)
-                .and_then(|def| def.value(&current))
-                .map(|v| {
-                    Color32::from_rgba_unmultiplied(v.color[0], v.color[1], v.color[2], v.color[3])
-                });
+            let enum_def = ctx.enum_defs.iter().find(|e| e.id == *enum_id);
+            let avail_w = ctx.width.min(ui.available_width()).max(48.0);
+            let has_badge = enum_def.and_then(|d| d.value(&current)).is_some();
+            let combo_w = if has_badge {
+                (avail_w - 22.0).max(40.0)
+            } else {
+                avail_w
+            };
             ui.horizontal(|ui| {
-                if let Some(col) = current_color {
-                    let (dot_rect, _) =
-                        ui.allocate_exact_size(vec2(10.0, 10.0), egui::Sense::hover());
-                    ui.painter().circle_filled(dot_rect.center(), 4.5, col);
+                ui.spacing_mut().item_spacing.x = 4.0;
+                if let Some(def) = enum_def {
+                    if let Some(val) = def.value(&current) {
+                        paint_enum_value_badge(ui, ctx, val, 18.0);
+                    }
                 }
-                let response = ComboBox::from_id_salt(ui.next_auto_id())
+                let response = ComboBox::from_id_salt(ui.id().with(("enum_field_combo", *enum_id)))
+                    .width(combo_w)
+                    .truncate()
                     .selected_text(enum_label(ctx.enum_defs, *enum_id, &current))
                     .show_ui(ui, |ui| {
-                        if let Some(def) = ctx.enum_defs.iter().find(|e| e.id == *enum_id) {
+                        if let Some(def) = enum_def {
                             for option in &def.values {
                                 ui.horizontal(|ui| {
-                                    let opt_col = Color32::from_rgba_unmultiplied(
-                                        option.color[0],
-                                        option.color[1],
-                                        option.color[2],
-                                        option.color[3],
-                                    );
-                                    let (r, _) = ui.allocate_exact_size(
-                                        vec2(10.0, 10.0),
-                                        egui::Sense::hover(),
-                                    );
-                                    ui.painter().circle_filled(r.center(), 4.0, opt_col);
+                                    ui.spacing_mut().item_spacing.x = 6.0;
+                                    paint_enum_value_badge(ui, ctx, option, 16.0);
                                     if ui
                                         .selectable_value(
                                             &mut current,
@@ -405,6 +411,7 @@ pub fn field_value_editor(
                     });
                 if picked {
                     *value = FieldValue::Enum(current);
+                    out.changed = true;
                 }
                 out.observe(&response.response);
             });
@@ -441,8 +448,14 @@ pub fn field_value_editor(
                 .map(|e| e.label.as_str())
                 .unwrap_or("None");
             let mut picked = false;
-            ui.horizontal(|ui| {
-                let response = ComboBox::from_id_salt(ui.next_auto_id())
+            let avail_w = ctx.width.min(ui.available_width()).max(48.0);
+            let extra_w = if ctx.can_pick_canvas { 42.0 } else { 0.0 }
+                + if current.is_some() { 34.0 } else { 0.0 };
+            let combo_w = (avail_w - extra_w).max(48.0);
+            ui.horizontal_wrapped(|ui| {
+                let response = ComboBox::from_id_salt(ui.id().with("entity_ref_combo"))
+                    .width(combo_w)
+                    .truncate()
                     .selected_text(selected)
                     .show_ui(ui, |ui| {
                         if ui.selectable_value(&mut current, None, "None").clicked() {
@@ -459,6 +472,7 @@ pub fn field_value_editor(
                     });
                 if picked {
                     *value = FieldValue::EntityRef(current);
+                    out.changed = true;
                 }
                 out.observe(&response.response);
                 if ctx.can_pick_canvas
@@ -700,6 +714,63 @@ pub fn field_type_label(field_type: &FieldType) -> &'static str {
         FieldType::Tile => "Tile",
         FieldType::Array(_) => "Array",
     }
+}
+
+fn paint_enum_value_badge(
+    ui: &mut Ui,
+    ctx: &FieldEditorContext<'_>,
+    val: &mv_core::defs::EnumValueDef,
+    size_px: f32,
+) {
+    if let (Some(tile_ref), Some(assets)) = (val.tile, ctx.assets) {
+        if let Some(ts) = ctx.tilesets.iter().find(|t| t.id == tile_ref.tileset_id) {
+            if let Ok(tex) = assets.load_texture(ui.ctx(), &ts.path) {
+                let tex_sz = tex.size_vec2();
+                if tex_sz.x > 0.0 && tex_sz.y > 0.0 {
+                    let tw = ts.tile_size.x.max(1);
+                    let th = ts.tile_size.y.max(1);
+                    let stride_x = tw + ts.spacing;
+                    let stride_y = th + ts.spacing;
+                    let eff_w = (tex_sz.x as u32).saturating_sub(ts.padding * 2);
+                    let cols = (eff_w + ts.spacing)
+                        .checked_div(stride_x)
+                        .unwrap_or(1)
+                        .max(1);
+                    let col = tile_ref.tile_id % cols;
+                    let row = tile_ref.tile_id / cols;
+                    let tile_rect = mv_core::defs::TilesetRect::new(
+                        tile_ref.tileset_id,
+                        ts.padding + col * stride_x,
+                        ts.padding + row * stride_y,
+                        tw,
+                        th,
+                    );
+                    let (rect, _) =
+                        ui.allocate_exact_size(vec2(size_px, size_px), egui::Sense::hover());
+                    paint_entity_tile(
+                        ui.painter(),
+                        &tex,
+                        tile_rect,
+                        rect,
+                        mv_core::defs::TileRenderMode::FitInside,
+                        [0; 4],
+                        1.0,
+                        1.0,
+                        glam::Vec2::splat(0.5),
+                    );
+                    return;
+                }
+            }
+        }
+    }
+    let col =
+        Color32::from_rgba_unmultiplied(val.color[0], val.color[1], val.color[2], val.color[3]);
+    let (dot_rect, _) = ui.allocate_exact_size(
+        vec2(size_px.min(12.0), size_px.min(12.0)),
+        egui::Sense::hover(),
+    );
+    ui.painter()
+        .circle_filled(dot_rect.center(), (size_px * 0.25).clamp(3.5, 5.0), col);
 }
 
 fn enum_label(enum_defs: &[EnumDef], id: EnumDefId, value: &str) -> String {

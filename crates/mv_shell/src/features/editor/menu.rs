@@ -167,27 +167,30 @@ pub fn render_menu_bar(app: &mut ShellApp, ui: &mut Ui) {
                         ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
                     }
 
-                    let is_maximized = ui.input(|i| i.viewport().maximized.unwrap_or(false));
-                    let win_icon = if is_maximized {
-                        Icon::Duplicate
-                    } else {
-                        Icon::Square
-                    };
-                    let win_tooltip = if is_maximized { "Restore" } else { "Maximize" };
-                    let win_resp = icon_button(ui, win_icon, theme::TOP_BAR_H, win_btn_style)
-                        .on_hover_text(win_tooltip);
-                    paint_idle_outline(ui, &win_resp, false);
-                    if win_resp.clicked() {
-                        if is_maximized {
-                            ui.ctx()
-                                .send_viewport_cmd(egui::ViewportCommand::Maximized(false));
-                            if let Some(mon) = ui.input(|i| i.viewport().monitor_size) {
-                                ui.ctx()
-                                    .send_viewport_cmd(egui::ViewportCommand::InnerSize(mon * 0.6));
-                            }
+                    if !app.launcher.visible {
+                        let is_maximized = ui.input(|i| i.viewport().maximized.unwrap_or(false));
+                        let win_icon = if is_maximized {
+                            Icon::Duplicate
                         } else {
-                            ui.ctx()
-                                .send_viewport_cmd(egui::ViewportCommand::Maximized(true));
+                            Icon::Square
+                        };
+                        let win_tooltip = if is_maximized { "Restore" } else { "Maximize" };
+                        let win_resp = icon_button(ui, win_icon, theme::TOP_BAR_H, win_btn_style)
+                            .on_hover_text(win_tooltip);
+                        paint_idle_outline(ui, &win_resp, false);
+                        if win_resp.clicked() {
+                            if is_maximized {
+                                ui.ctx()
+                                    .send_viewport_cmd(egui::ViewportCommand::Maximized(false));
+                                if let Some(mon) = ui.input(|i| i.viewport().monitor_size) {
+                                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::InnerSize(
+                                        mon * 0.8,
+                                    ));
+                                }
+                            } else {
+                                ui.ctx()
+                                    .send_viewport_cmd(egui::ViewportCommand::Maximized(true));
+                            }
                         }
                     }
 

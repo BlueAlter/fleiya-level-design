@@ -28,6 +28,9 @@ pub struct ProjectFile {
     /// Ordered references to the per-kind definition files (version 2+).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub def_refs: Option<DefRefs>,
+    /// Project-wide level custom field definitions.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub level_fields: Vec<mv_core::fields::FieldDef>,
     /// Manifest of worlds contained in this project.
     pub worlds: Vec<WorldManifestEntry>,
     /// Monotonic high-water mark for allocating non-reusable `EntityId` values.

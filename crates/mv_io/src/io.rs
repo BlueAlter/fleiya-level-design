@@ -58,7 +58,7 @@ pub fn load_project(project_file: &Path) -> Result<Project, IoError> {
 
     // Version 2 stores definitions in their own files; version 1 keeps them
     // inline. A ref list wins when both are present.
-    let defs = match (&project_file_data.def_refs, &project_file_data.defs) {
+    let mut defs = match (&project_file_data.def_refs, &project_file_data.defs) {
         (Some(refs), _) => read_def_files(project_dir, refs)?,
         (None, Some(defs)) => defs.clone(),
         (None, None) => {
@@ -68,6 +68,9 @@ pub fn load_project(project_file: &Path) -> Result<Project, IoError> {
             });
         }
     };
+    if defs.level_fields.is_empty() && !project_file_data.level_fields.is_empty() {
+        defs.level_fields = project_file_data.level_fields;
+    }
 
     let mut worlds = Vec::with_capacity(project_file_data.worlds.len());
 
@@ -276,6 +279,7 @@ pub fn save_project(project: &Project, project_file: &Path) -> Result<(), IoErro
         settings: project.settings.clone(),
         defs: None,
         def_refs: Some(def_refs.clone()),
+        level_fields: project.defs.level_fields.clone(),
         worlds: world_manifest_entries,
         next_entity_id: project.next_entity_id,
         iid: project.iid.clone(),

@@ -355,9 +355,12 @@ pub struct LayerDef {
     pub int_grid_icons_tileset_ids: Vec<TilesetDefId>,
     /// Configured integer values if this is an IntGrid layer.
     pub int_grid_values: Vec<IntGridValueDef>,
-    /// Category tags for left-panel grouping and per-World layer filtering.
+    /// Category tags for per-World layer filtering (`World::layer_matches`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<String>,
+    /// UI grouping tags for wrapping layers into collapsible groups in the Layers panel.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ui_tags: Vec<String>,
     /// Optional designer documentation note.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub doc: Option<String>,
@@ -439,6 +442,7 @@ impl Default for LayerDef {
             int_grid_icons_tileset_ids: Vec::new(),
             int_grid_values: Vec::new(),
             tags: Vec::new(),
+            ui_tags: Vec::new(),
             doc: None,
             ui_color: None,
             display_opacity: 1.0,

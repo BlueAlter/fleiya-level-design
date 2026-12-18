@@ -118,17 +118,23 @@ pub fn render_left_panel(
                 return true;
             }
             if let Some(tag_q) = tag_filter {
-                l.tags.iter().any(|tag| tag.to_lowercase().contains(tag_q))
+                l.ui_tags
+                    .iter()
+                    .chain(l.tags.iter())
+                    .any(|tag| tag.to_lowercase().contains(tag_q))
             } else {
                 l.name.to_lowercase().contains(&query)
                     || layer_kind_label(l.kind).to_lowercase().contains(&query)
-                    || l.tags.iter().any(|tag| tag.to_lowercase().contains(&query))
+                    || l.ui_tags
+                        .iter()
+                        .chain(l.tags.iter())
+                        .any(|tag| tag.to_lowercase().contains(&query))
             }
         })
         .map(|l| {
             let color = layer_kind_color(l.kind);
             DefItem::new(l.id, l.name.clone())
-                .with_tags(l.tags.clone())
+                .with_tags(l.ui_tags.clone())
                 .with_icon(DefItemIcon::with_svg(color, layer_kind_svg(l.kind)))
         })
         .collect();

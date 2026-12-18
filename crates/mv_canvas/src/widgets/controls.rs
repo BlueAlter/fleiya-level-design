@@ -455,12 +455,15 @@ pub fn collapsible_group(
             if !collapsed {
                 Frame::new()
                     .fill(Color32::TRANSPARENT)
-                    .inner_margin(Margin::symmetric(4, 5))
+                    .inner_margin(Margin::same(6))
                     .show(ui, |ui| {
-                        let inner_w = (group_w - 8.0).max(32.0);
+                        let inner_w = (group_w - 12.0).max(32.0);
                         ui.set_min_width(inner_w);
                         ui.set_max_width(inner_w);
-                        ui.set_clip_rect(ui.max_rect().intersect(ui.clip_rect()));
+                        let mut clip = ui.clip_rect();
+                        clip.min.x = clip.min.x.max(ui.max_rect().min.x);
+                        clip.max.x = clip.max.x.min(ui.max_rect().min.x + inner_w);
+                        ui.set_clip_rect(clip);
                         body(ui);
                     });
             }

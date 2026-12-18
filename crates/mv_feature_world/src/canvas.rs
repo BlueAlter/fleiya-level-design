@@ -460,7 +460,7 @@ fn draw_levels(
                 let Some(layer_def) = cx.project().defs.layer(layer_inst.def_id) else {
                     continue;
                 };
-                if !world.layer_matches(layer_def) {
+                if !world.layer_renders_in_world(layer_def, &cx.project().defs.layers) {
                     continue;
                 }
                 if let mv_core::layer::LayerData::IntGrid(grid) = &layer_inst.data {
@@ -499,14 +499,28 @@ fn draw_levels(
             }
         }
 
+        let smart_col = mv_canvas::field_overlays::level_smart_color(cx.project(), level);
         let stroke = if is_selected {
-            Stroke::new(1.5, t.accent)
+            Stroke::new(1.5, smart_col.unwrap_or(t.accent))
+        } else if let Some(col) = smart_col {
+            Stroke::new(1.5, col.gamma_multiply(depth_alpha))
         } else if is_active {
             Stroke::new(1.0, t.line_strong)
         } else {
             Stroke::new(1.0, t.line)
         };
         painter.rect_stroke(screen_rect, 0.0, stroke, egui::StrokeKind::Inside);
+
+        mv_canvas::field_overlays::render_level_field_overlays(
+            &painter,
+            cx.project(),
+            cx.assets(),
+            level,
+            screen_rect,
+            state.viewport.zoom,
+            depth_alpha,
+            true,
+        );
 
         if is_selected && is_active {
             for (_, h_rect) in level_resize_handle_rects(screen_rect) {

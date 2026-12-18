@@ -35,3 +35,11 @@ pub fn resolve_startup_target(cli: Option<&Path>, prefs: &AppPreferences) -> Sta
         StartupTarget::Editor
     }
 }
+
+/// Loads persisted preferences (if any) and resolves the startup target.
+pub fn resolve_default_startup_target(cli: Option<&Path>) -> StartupTarget {
+    let prefs = mv_io::default_preferences_path()
+        .map(|p| mv_io::load_preferences_or_default(&p))
+        .unwrap_or_default();
+    resolve_startup_target(cli, &prefs)
+}

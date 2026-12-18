@@ -1155,6 +1155,43 @@ impl ShellApp {
         self.status_message = "Layout reset to defaults".to_string();
     }
 
+    /// Renders the standalone Launcher window UI (top bar without status bar, full-bleed
+    /// launcher or launcher-opened Settings).
+    pub fn ui_standalone_launcher(&mut self, ui: &mut Ui) {
+        self.poll_file_dialogs();
+        if !self.pending_file_dialogs.is_empty() {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(100));
+        }
+
+        let tokens = theme::Tokens::get(ui.ctx());
+        Panel::top("menu_bar")
+            .frame(
+                egui::Frame::new()
+                    .fill(tokens.bg)
+                    .inner_margin(egui::Margin::ZERO),
+            )
+            .show(ui, |ui| {
+                crate::features::editor::menu::render_menu_bar(self, ui);
+            });
+
+        if self.active_mode == crate::features::editor::app_mode::AppMode::Settings
+            && self.launcher.opened_settings_from_launcher
+        {
+            crate::features::settings::view::render_settings_view(self, ui);
+        } else {
+            CentralPanel::default()
+                .frame(
+                    egui::Frame::new()
+                        .fill(tokens.bg)
+                        .inner_margin(egui::Margin::ZERO),
+                )
+                .show(ui, |ui| {
+                    crate::features::project::launcher::render_launcher(self, ui);
+                });
+        }
+    }
+
     /// Renders the complete shell UI inside a top-level egui `Ui`.
     pub fn ui(&mut self, ui: &mut Ui) {
         self.session.world_zoom_out_threshold_pct = self
@@ -1202,6 +1239,7 @@ impl ShellApp {
                 crate::features::editor::status_bar::render_status_bar(self, ui);
             });
 
+        let min_applied_id = egui::Id::new("mv_main_min_inner_size_80_applied");
         if self.launcher.visible {
             CentralPanel::default()
                 .frame(
@@ -1237,6 +1275,31 @@ impl ShellApp {
                         &tokens,
                     );
                 });
+        }
+        if let Some(mon) = ui.input(|i| i.viewport().monitor_size) {
+            let min_size = mon * 0.8;
+            if !ui
+                .ctx()
+                .data(|d| d.get_temp::<bool>(min_applied_id).unwrap_or(false))
+            {
+                ui.ctx()
+                    .send_viewport_cmd(egui::ViewportCommand::MinInnerSize(min_size));
+                ui.ctx()
+                    .send_viewport_cmd(egui::ViewportCommand::Maximized(true));
+                ui.ctx().data_mut(|d| d.insert_temp(min_applied_id, true));
+            }
+            let is_maximized = ui.input(|i| i.viewport().maximized.unwrap_or(false));
+            if !is_maximized {
+                if let Some(inner) = ui.input(|i| i.viewport().inner_rect) {
+                    if inner.width() + 1.0 < min_size.x || inner.height() + 1.0 < min_size.y {
+                        ui.ctx()
+                            .send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(
+                                inner.width().max(min_size.x),
+                                inner.height().max(min_size.y),
+                            )));
+                    }
+                }
+            }
         }
         match self.active_mode {
             crate::features::editor::app_mode::AppMode::Editor => {

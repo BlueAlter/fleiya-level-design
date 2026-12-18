@@ -149,6 +149,7 @@ pub fn render_level_canvas(
     let pointer_pos = response
         .interact_pointer_pos()
         .or_else(|| ui.ctx().input(|i| i.pointer.interact_pos()));
+    let active_world = cx.project().level_and_world(level.id).map(|(w, _)| w);
     for neighbor in neighbor_levels(cx.project(), level) {
         let n_min = state.viewport.world_to_screen(neighbor.world_pos);
         let n_max = state.viewport.world_to_screen(
@@ -165,6 +166,13 @@ pub fn render_level_canvas(
         for layer_inst in neighbor.layers.iter().rev() {
             if !layer_inst.visible {
                 continue;
+            }
+            if let Some(def) = cx.project().defs.layer(layer_inst.def_id) {
+                if !active_world
+                    .is_none_or(|w| w.layer_renders_in_world(def, &cx.project().defs.layers))
+                {
+                    continue;
+                }
             }
             for handler in layer_handlers {
                 if handler.kind() == layer_inst.kind() {
@@ -273,10 +281,16 @@ pub fn render_level_canvas(
         || level_min_world.y > vis_max.y;
 
     if !level_offscreen {
+        let active_world = cx.project().level_and_world(level.id).map(|(w, _)| w);
         // Render layers in `defs.layers` bottom-to-top order (`rev()`) so the topmost
         // layer in the Layers panel always renders on top of lower layers (including
         // `Auto` layers interleaved with `IntGrid` / `Tiles` / `Entities` layers).
         for def in cx.project().defs.layers.iter().rev() {
+            if !active_world
+                .is_none_or(|w| w.layer_renders_in_world(def, &cx.project().defs.layers))
+            {
+                continue;
+            }
             let virtual_auto;
             let layer: &mv_core::layer::LayerInstance = if let Some(inst) = level.layer(def.id) {
                 inst
@@ -319,6 +333,28 @@ pub fn render_level_canvas(
                 handler.render(&mut layer_ctx);
             }
         }
+    }
+
+    // 4a. Level custom field overlays & smart-color border
+    if !level_offscreen {
+        if let Some(smart_col) = mv_canvas::field_overlays::level_smart_color(cx.project(), level) {
+            painter.rect_stroke(
+                level_screen_rect,
+                0.0,
+                egui::Stroke::new(2.0, smart_col),
+                egui::StrokeKind::Inside,
+            );
+        }
+        mv_canvas::field_overlays::render_level_field_overlays(
+            &painter,
+            cx.project(),
+            cx.assets(),
+            level,
+            level_screen_rect,
+            state.viewport.zoom,
+            1.0,
+            false,
+        );
     }
 
     // 4b. Canvas Tile Selection & Hover Indicator
