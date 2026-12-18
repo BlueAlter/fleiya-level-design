@@ -53,6 +53,8 @@ pub struct ListItem {
     pub trailing: Trailing,
     /// Whether card rows paint a filled background (`true`) or outline-only (`false`).
     pub use_custom_color: bool,
+    /// Whether right-clicking the item requests a context menu (`true` by default).
+    pub use_context_menu: bool,
 }
 
 impl ListItem {
@@ -71,6 +73,7 @@ impl ListItem {
                 disabled_reason: None,
             },
             use_custom_color: true,
+            use_context_menu: true,
         }
     }
 
@@ -101,6 +104,12 @@ impl ListItem {
     /// Sets whether card rows paint a filled background (`true`) or outline-only (`false`).
     pub fn use_custom_color(mut self, use_custom_color: bool) -> Self {
         self.use_custom_color = use_custom_color;
+        self
+    }
+
+    /// Enables or disables the built-in right-click context menu request.
+    pub fn use_context_menu(mut self, use_context_menu: bool) -> Self {
+        self.use_context_menu = use_context_menu;
         self
     }
 }
@@ -211,6 +220,7 @@ where
                 spec.layout = layout;
                 spec.outline = item.ghost.color;
                 spec.use_custom_color = item.use_custom_color;
+                spec.use_context_menu = item.use_context_menu;
                 spec.deletable = item.deletable;
                 spec.delete_disabled_reason = item.delete_disabled_reason.clone();
                 spec.ghost = item.ghost.clone();

@@ -247,6 +247,7 @@ impl ProjectPanel {
                 .with_slots([RowSlot::Fixed(WORLD_ROW_ICON_BOX), RowSlot::Flex])
                 .selected(is_selected)
                 .clickable(!is_renaming)
+                .use_context_menu(!is_renaming)
                 .trailing(Trailing::Kebab)
             })
             .collect();

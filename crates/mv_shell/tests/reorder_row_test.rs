@@ -663,6 +663,193 @@ fn test_row_click_and_kebab_menu_requested() {
 }
 
 #[test]
+fn test_row_right_click_context_menu_guard() {
+    let ctx = Context::default();
+    theme::install_fonts(&ctx);
+    theme::apply(&ctx, ThemeChoice::Dark);
+
+    let full = Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0));
+    let mut label_center = Pos2::ZERO;
+
+    // Frame 1: layout and capture a clickable child widget inside the row.
+    let mut out1 = ctx.run_ui(
+        RawInput {
+            screen_rect: Some(full),
+            ..Default::default()
+        },
+        |ui| {
+            let mut spec = ReorderRowSpec::new("row_right_click_guard", "Item");
+            spec.layout = ROW_LAYOUT_CARD;
+            spec.clickable = true;
+            spec.trailing = Trailing::Kebab;
+            reorder_row(ui, spec, &[Slot::Flex], |ui, body| {
+                body.slot(ui, 0, |ui| {
+                    let label = ui.add(egui::Label::new("Clickable child").sense(Sense::click()));
+                    label_center = label.rect.center();
+                });
+            });
+        },
+    );
+    out1.textures_delta.clear();
+
+    let secondary_click = |pos: Pos2| RawInput {
+        screen_rect: Some(full),
+        events: vec![
+            egui::Event::PointerMoved(pos),
+            egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Secondary,
+                pressed: true,
+                modifiers: Default::default(),
+            },
+            egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Secondary,
+                pressed: false,
+                modifiers: Default::default(),
+            },
+        ],
+        ..Default::default()
+    };
+
+    // Frame 2: default guard is enabled, so right-clicking a child widget still
+    // requests the item context menu at the pointer position.
+    let mut out2 = ctx.run_ui(secondary_click(label_center), |ui| {
+        let mut spec = ReorderRowSpec::new("row_right_click_guard", "Item");
+        spec.layout = ROW_LAYOUT_CARD;
+        spec.clickable = true;
+        spec.trailing = Trailing::Kebab;
+        let resp = reorder_row(ui, spec, &[Slot::Flex], |ui, body| {
+            body.slot(ui, 0, |ui| {
+                ui.add(egui::Label::new("Clickable child").sense(Sense::click()));
+            });
+        });
+        assert!(
+            resp.menu_requested.is_some(),
+            "default use_context_menu must request menu on right-click"
+        );
+        let pos = resp.menu_requested.unwrap();
+        assert!((pos - label_center).length() < 1.0);
+    });
+    out2.textures_delta.clear();
+
+    // Frame 3: use_context_menu(false) disables the right-click menu request.
+    let mut out3 = ctx.run_ui(secondary_click(label_center), |ui| {
+        let mut spec = ReorderRowSpec::new("row_right_click_guard", "Item").use_context_menu(false);
+        spec.layout = ROW_LAYOUT_CARD;
+        spec.clickable = true;
+        spec.trailing = Trailing::Kebab;
+        let resp = reorder_row(ui, spec, &[Slot::Flex], |ui, body| {
+            body.slot(ui, 0, |ui| {
+                ui.add(egui::Label::new("Clickable child").sense(Sense::click()));
+            });
+        });
+        assert!(
+            resp.menu_requested.is_none(),
+            "use_context_menu(false) must ignore right-click"
+        );
+    });
+    out3.textures_delta.clear();
+}
+
+#[test]
+fn test_reorder_list_item_context_menu_guard() {
+    let ctx = Context::default();
+    theme::install_fonts(&ctx);
+    theme::apply(&ctx, ThemeChoice::Dark);
+
+    let full = Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0));
+    let items = vec![
+        ListItem::new("ctx_item_on", GhostPreview::new("Enabled")),
+        ListItem::new("ctx_item_off", GhostPreview::new("Disabled")).use_context_menu(false),
+    ];
+    let mut drag_state = DragListState::new();
+    let mut centers = [Pos2::ZERO; 2];
+
+    let mut out1 = ctx.run_ui(
+        RawInput {
+            screen_rect: Some(full),
+            ..Default::default()
+        },
+        |ui| {
+            reorder_list(
+                ui,
+                &mut drag_state,
+                &items,
+                ROW_LAYOUT_VALUES,
+                |ui, idx, body| {
+                    if let Some(rect) = body.slot_rect(0) {
+                        centers[idx] = rect.center();
+                    }
+                    body.slot(ui, 0, |ui| {
+                        ui.label(&items[idx].ghost.label);
+                    });
+                },
+            );
+        },
+    );
+    out1.textures_delta.clear();
+
+    let secondary_click = |pos: Pos2| RawInput {
+        screen_rect: Some(full),
+        events: vec![
+            egui::Event::PointerMoved(pos),
+            egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Secondary,
+                pressed: true,
+                modifiers: Default::default(),
+            },
+            egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Secondary,
+                pressed: false,
+                modifiers: Default::default(),
+            },
+        ],
+        ..Default::default()
+    };
+
+    let mut out2 = ctx.run_ui(secondary_click(centers[0]), |ui| {
+        let events = reorder_list(
+            ui,
+            &mut drag_state,
+            &items,
+            ROW_LAYOUT_VALUES,
+            |ui, idx, body| {
+                body.slot(ui, 0, |ui| {
+                    ui.label(&items[idx].ghost.label);
+                });
+            },
+        );
+        assert!(
+            matches!(events.context_menu_requested, Some((0, _))),
+            "enabled ListItem must request context menu on right-click"
+        );
+    });
+    out2.textures_delta.clear();
+
+    let mut out3 = ctx.run_ui(secondary_click(centers[1]), |ui| {
+        let events = reorder_list(
+            ui,
+            &mut drag_state,
+            &items,
+            ROW_LAYOUT_VALUES,
+            |ui, idx, body| {
+                body.slot(ui, 0, |ui| {
+                    ui.label(&items[idx].ghost.label);
+                });
+            },
+        );
+        assert_eq!(
+            events.context_menu_requested, None,
+            "disabled ListItem must ignore right-click"
+        );
+    });
+    out3.textures_delta.clear();
+}
+
+#[test]
 fn test_split_slots_zero_slots() {
     assert_eq!(split_slots(100.0, &[], 6.0), Vec::<Rect>::new());
 }

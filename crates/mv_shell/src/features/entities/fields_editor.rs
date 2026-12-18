@@ -1,6 +1,6 @@
 //! LDtk-parity toggleable `ENTITY VALUES` 2-column fixed-height layout.
 
-use egui::{vec2, Color32, CornerRadius, Frame, Id, Margin, Pos2, RichText, ScrollArea, Sense, Ui};
+use egui::{vec2, Color32, CornerRadius, Frame, Id, Margin, RichText, ScrollArea, Sense, Ui};
 use mv_canvas::icons::Icon;
 use mv_canvas::theme::{self, Tokens};
 use mv_core::defs::EntityDef;
@@ -285,8 +285,6 @@ fn render_field_list(
         })
         .collect();
 
-    let mut child_context_req: Option<(usize, Pos2)> = None;
-
     let events = reorder_list(
         ui,
         &mut drag_state,
@@ -316,13 +314,6 @@ fn render_field_list(
                 );
                 if label_resp.clicked() {
                     state.selected_field_idx = Some(idx);
-                }
-                if label_resp.secondary_clicked() && child_context_req.is_none() {
-                    let pos = ui
-                        .ctx()
-                        .input(|i| i.pointer.interact_pos())
-                        .unwrap_or_else(|| label_resp.rect.left_bottom());
-                    child_context_req = Some((idx, pos));
                 }
             });
 
@@ -358,13 +349,6 @@ fn render_field_list(
                 if pill_resp.clicked() {
                     state.selected_field_idx = Some(idx);
                 }
-                if pill_resp.secondary_clicked() && child_context_req.is_none() {
-                    let pos = ui
-                        .ctx()
-                        .input(|i| i.pointer.interact_pos())
-                        .unwrap_or_else(|| pill_rect.left_bottom());
-                    child_context_req = Some((idx, pos));
-                }
             });
         },
     );
@@ -389,7 +373,7 @@ fn render_field_list(
             *reorder_pair = Some((idx, target));
         }
     }
-    if let Some((idx, pos)) = events.context_menu_requested.or(child_context_req) {
+    if let Some((idx, pos)) = events.context_menu_requested {
         state.selected_field_idx = Some(idx);
         state.field_context_menu = Some((def.id, idx, pos));
         state.field_context_convert = false;

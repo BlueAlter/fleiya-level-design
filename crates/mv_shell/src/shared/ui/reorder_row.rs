@@ -106,6 +106,10 @@ pub struct ReorderRowSpec {
     pub outline: Option<Color32>,
     /// Whether `RowFrame::Card` draws a filled card background (`true`) or outline-only (`false`).
     pub use_custom_color: bool,
+    /// Whether right-clicking anywhere in the row requests a context menu (`true` by default).
+    ///
+    /// The explicit trailing kebab button remains independent of this guard.
+    pub use_context_menu: bool,
     /// Whether dragging via the handle is enabled.
     pub drag: DragCapability,
     /// Whether deletion is currently allowed.
@@ -134,6 +138,7 @@ impl ReorderRowSpec {
             height: ROW_LAYOUT_VALUES.height,
             outline: None,
             use_custom_color: true,
+            use_context_menu: true,
             drag: DragCapability::Enabled,
             deletable: true,
             delete_tooltip: Some("Delete".to_string()),
@@ -147,6 +152,12 @@ impl ReorderRowSpec {
                 disabled_reason: None,
             },
         }
+    }
+
+    /// Enables or disables the built-in right-click context menu request.
+    pub fn use_context_menu(mut self, use_context_menu: bool) -> Self {
+        self.use_context_menu = use_context_menu;
+        self
     }
 }
 
@@ -364,6 +375,7 @@ pub fn reorder_row<R>(
         vec2(tr_w, tr_w),
     );
 
+    let trailing_is_kebab = matches!(spec.trailing, Trailing::Kebab);
     let trailing_mode = match spec.trailing {
         Trailing::Delete {
             tooltip,
@@ -446,20 +458,27 @@ pub fn reorder_row<R>(
     };
     let body_res = body(ui, &mut body_scope);
 
-    // 5. Context menu trigger from Kebab click or row secondary click
+    // 5. Context menu trigger from Kebab click or native row right-click.
+    // Right-click is detected against the row bounds so it still works when the
+    // pointer lands on a child widget that senses clicks (label, badge, etc.).
     let mut menu_requested = None;
     if let Some(ref tr_resp) = trailing_response {
-        if tr_resp.clicked() {
+        if tr_resp.clicked() && trailing_is_kebab {
             if let Some(tr_rect) = trailing_rect_opt {
                 menu_requested = Some(tr_rect.left_bottom());
             }
         }
     }
-    if row_resp.secondary_clicked() {
-        if let Some(pos) = ui.ctx().input(|i| i.pointer.interact_pos()) {
-            menu_requested = Some(pos);
-        } else {
-            menu_requested = Some(row_rect.left_bottom());
+    if spec.use_context_menu {
+        let secondary_clicked = row_resp.secondary_clicked()
+            || (ui.ctx().input(|i| i.pointer.secondary_clicked())
+                && ui.rect_contains_pointer(row_rect));
+        if secondary_clicked {
+            if let Some(pos) = ui.ctx().input(|i| i.pointer.interact_pos()) {
+                menu_requested = Some(pos);
+            } else {
+                menu_requested = Some(row_rect.left_bottom());
+            }
         }
     }
 

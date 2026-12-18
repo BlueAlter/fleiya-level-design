@@ -332,6 +332,11 @@ Headless Xvfb screenshots inspected at `/tmp/opencode/dock_reexpanded.png`,
 - [ ] A deliberately overlong label (more than two wrapped lines) is shortened with `…`; hovering it shows the full label in a tooltip.
 - [ ] Controls in wrapped-label rows still start at the same horizontal x as controls in single-line-label rows.
 
+## Item Component Right-Click Context Menu
+- [ ] Right-clicking anywhere on a definition item, world item, or entity field item opens its context menu at the pointer, even when the click lands on the item's label or badge, without using the kebab button.
+- [ ] Clicking the kebab button still opens the same menu.
+- [ ] An item whose `use_context_menu` guard is `false` does not open a menu on right-click.
+
 ## IntGrid Interface Icons and Multi-Tileset Picking
 - [ ] In `LAYERS DEF` > `INTGRID SETTINGS`, `Values interface icons` shows an always-enabled `Select Tilesets` button with a `(N)` count — it is never disabled, even when the layer has no tileset.
 - [ ] The `Select Tilesets` dialog lists every project tileset with checkboxes and a search field; checking several keeps all of them, and the first checked one is marked `DEFAULT`.

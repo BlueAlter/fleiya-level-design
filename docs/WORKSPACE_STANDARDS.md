@@ -155,6 +155,8 @@ Komponen daftar yang dapat diurutkan ulang (*reorderable lists*) dan kartu baris
   Pada preset Card, kartu digambar dengan sudut melengkung 4 px (`CornerRadius::same(4)`). Kartu yang tidak dipilih (*unselected*) memiliki garis tepi `t.hairline().color` (1.0 px) dan kartu yang sedang dipilih (*selected*) digambar dengan garis tepi aksen `t.accent` (1.0 px). Pada preset Values, tidak ada pengisian latar atau garis tepi tingkat baris; setiap widget/kontrol menggambar bingkainya sendiri. Tombol hapus (`Trailing::Delete`) selalu berbingkai (`icon_button` 32x32 dengan fill sunken, stroke 1 hairline, dan radius 3).
 - **Interaktivitas & Aksesibilitas**:
   Kartu yang dapat diklik (`clickable: true`) menampilkan kursor tangan pointer (`CursorIcon::PointingHand`) saat di-hover. Komponen mendukung navigasi keyboard penuh (Arrow Up/Down untuk memilih item, Enter untuk klik/aktivasi, dan Alt + Arrow Up/Down untuk memindahkan urutan).
+- **Context Menu Klik Kanan**:
+  Baik `reorder_row` maupun `reorder_list` mendeteksi klik kanan di seluruh area baris secara bawaan, termasuk saat kursor berada di atas widget anak (label, badge, ikon) yang menangkap klik. Guard `use_context_menu` (default `true`) tersedia sebagai properti komponen (`ReorderRowSpec::use_context_menu` dan `ListItem::use_context_menu`); setel ke `false` untuk menonaktifkan permintaan context menu lewat klik kanan pada item tersebut. Tombol kebab (`Trailing::Kebab`) tetap menjadi aksi eksplisit terpisah.
 - **Larangan Menggambar Manual**:
   Pemanggil (*caller*) **TIDAK BOLEH** menggambar baris, garis tepi kartu, ikon drag handle, atau tombol kebab secara manual dengan `ui.painter()`. Semua dekorasi visual dan penanganan interaksi ditangani oleh `reorder_row` dan `reorder_list`.
 
