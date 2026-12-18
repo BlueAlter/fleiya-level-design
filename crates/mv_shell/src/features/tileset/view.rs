@@ -201,7 +201,9 @@ pub fn render_tileset_view(app: &mut ShellApp, ui: &mut Ui) {
         .resizable(true)
         .frame(Frame::new().fill(t.panel))
         .show(ui, |ui| {
-            render_left_panel(app, ui, &t, dialog_mgr.as_ref(), &mut drag_state);
+            crate::shared::ui::split_panel::lock_panel_content_width(ui, |ui| {
+                render_left_panel(app, ui, &t, dialog_mgr.as_ref(), &mut drag_state);
+            });
         });
 
     ui.ctx()

@@ -72,7 +72,9 @@ pub fn render_entity_view(app: &mut ShellApp, ui: &mut Ui) {
         .resizable(true)
         .frame(Frame::new().fill(t.panel))
         .show(ui, |ui| {
-            render_left_panel(app, ui, &t, &mut drag_state);
+            crate::shared::ui::split_panel::lock_panel_content_width(ui, |ui| {
+                render_left_panel(app, ui, &t, &mut drag_state);
+            });
         });
     state = std::mem::take(&mut app.entity_view_state);
     ui.ctx()
