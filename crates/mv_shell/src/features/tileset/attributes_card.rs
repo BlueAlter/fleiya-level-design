@@ -19,7 +19,7 @@ use crate::shared::i18n::tr;
 use crate::shared::ui::icon_button::{icon_button, IconButtonStyle};
 use crate::shared::ui::section_container::SectionContainer;
 use crate::shared::ui::text_field::{text_field, validate_identifier, FieldOutline, FieldStyle};
-use crate::shared::ui::workspace_metrics::CONTROL_HEIGHT_FORM;
+use crate::shared::ui::workspace_metrics::{form_label, CONTROL_HEIGHT_FORM};
 
 /// Width of the label column in definition attribute rows, matching Enum workspace.
 pub(crate) const LABEL_COL_W: f32 = 106.78125;
@@ -33,12 +33,7 @@ pub(crate) fn def_attribute_row<R>(
 ) -> R {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
-        let (label_rect, _) =
-            ui.allocate_exact_size(vec2(LABEL_COL_W, CONTROL_HEIGHT_FORM), Sense::hover());
-        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(label_rect));
-        child.with_layout(Layout::left_to_right(Align::Center), |ui| {
-            ui.label(RichText::new(label).strong().color(t.ink_strong));
-        });
+        form_label(ui, label, LABEL_COL_W, t.ink_strong);
         control(ui)
     })
     .inner

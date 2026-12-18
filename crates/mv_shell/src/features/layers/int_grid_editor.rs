@@ -771,22 +771,7 @@ mod tests {
     use mv_core::id::{LayerDefId, TilesetDefId};
     use mv_core::layer::LayerKind;
 
-    fn collect_texts(shapes: &[ClippedShape], out: &mut Vec<String>) {
-        fn walk(shape: &egui::Shape, out: &mut Vec<String>) {
-            match shape {
-                egui::Shape::Text(t) => out.push(t.galley.text().to_string()),
-                egui::Shape::Vec(v) => {
-                    for child in v {
-                        walk(child, out);
-                    }
-                }
-                _ => {}
-            }
-        }
-        for s in shapes {
-            walk(&s.shape, out);
-        }
-    }
+    use crate::shared::ui::workspace_metrics::{FORM_LABEL_COL_W, FORM_LABEL_MAX_ROWS};
 
     fn clickable_button_rects(shapes: &[ClippedShape]) -> Vec<Rect> {
         fn walk(shape: &egui::Shape, out: &mut Vec<Rect>) {
@@ -813,13 +798,13 @@ mod tests {
         out
     }
 
-    fn run_section(
+    fn run_section_shapes(
         ctx: &Context,
         app: &mut ShellApp,
         state: &mut LayerViewState,
         def: &LayerDef,
         events: Vec<egui::Event>,
-    ) -> (Vec<String>, Vec<Rect>) {
+    ) -> (Vec<egui::epaint::TextShape>, Vec<Rect>) {
         let mut out = ctx.run_ui(
             RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
@@ -836,8 +821,38 @@ mod tests {
         );
         out.textures_delta.clear();
         let mut texts = Vec::new();
-        collect_texts(&out.shapes, &mut texts);
+        fn walk(shape: &egui::Shape, out: &mut Vec<egui::epaint::TextShape>) {
+            match shape {
+                egui::Shape::Text(t) => out.push(t.clone()),
+                egui::Shape::Vec(v) => {
+                    for child in v {
+                        walk(child, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+        for s in &out.shapes {
+            walk(&s.shape, &mut texts);
+        }
         (texts, clickable_button_rects(&out.shapes))
+    }
+
+    fn run_section(
+        ctx: &Context,
+        app: &mut ShellApp,
+        state: &mut LayerViewState,
+        def: &LayerDef,
+        events: Vec<egui::Event>,
+    ) -> (Vec<String>, Vec<Rect>) {
+        let (shapes, buttons) = run_section_shapes(ctx, app, state, def, events);
+        (
+            shapes
+                .into_iter()
+                .map(|t| t.galley.text().to_string())
+                .collect(),
+            buttons,
+        )
     }
 
     fn fresh_ctx() -> Context {
@@ -885,6 +900,45 @@ mod tests {
         assert!(
             !buttons.is_empty(),
             "the Select Tilesets button must be allocated and clickable"
+        );
+    }
+
+    #[test]
+    fn long_icons_label_wraps_without_overlapping_select_tilesets_button() {
+        let ctx = fresh_ctx();
+        let (mut app, def) = test_app_with_tilesets();
+        let mut state = LayerViewState::default();
+        let (texts, buttons) = run_section_shapes(&ctx, &mut app, &mut state, &def, Vec::new());
+        let label = texts
+            .iter()
+            .find(|t| t.galley.text() == "Values interface icons")
+            .expect("the Values interface icons label must render");
+        let label_rect = Rect::from_min_size(label.pos, label.galley.size());
+        let button = buttons
+            .first()
+            .copied()
+            .expect("the Select Tilesets button must exist");
+
+        assert!(
+            label.galley.rows.len() <= FORM_LABEL_MAX_ROWS,
+            "label must stay within the two-row limit"
+        );
+        assert!(
+            !label.galley.elided,
+            "the audited label should be fully readable"
+        );
+        assert!(
+            label_rect.width() <= FORM_LABEL_COL_W + 0.5,
+            "label width {} exceeds the label column",
+            label_rect.width()
+        );
+        assert!(
+            !label_rect.intersects(button),
+            "wrapped label {label_rect:?} must not overlap the button {button:?}"
+        );
+        assert!(
+            button.min.x >= label_rect.min.x + FORM_LABEL_COL_W - 0.5,
+            "the control must still start after the fixed label column"
         );
     }
 

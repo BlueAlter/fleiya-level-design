@@ -327,6 +327,11 @@ Headless Xvfb screenshots inspected at `/tmp/opencode/dock_reexpanded.png`,
 - [ ] Clicking outside any shared text field (project name in Settings, launcher project name, identifier fields) commits the value without requiring Enter; Escape still cancels.
 - [ ] Typing a project name in the launcher and pressing Enter starts the Create-project Save flow without clicking `Create project…`; clicking empty launcher space does the same, while clicking another launcher action performs that action instead.
 
+## Form Label Wrapping and Elision
+- [ ] Long form labels such as `Values interface icons`, `Advanced operations`, `Optional "guide" grid`, `Override Entity color`, `Allowed references`, `Only show excerpt`, `Auto-Layer source`, and `Auto-layer tilesets` wrap onto at most two lines inside the fixed label column without overlapping the control or changing the 32 px row height.
+- [ ] A deliberately overlong label (more than two wrapped lines) is shortened with `…`; hovering it shows the full label in a tooltip.
+- [ ] Controls in wrapped-label rows still start at the same horizontal x as controls in single-line-label rows.
+
 ## IntGrid Interface Icons and Multi-Tileset Picking
 - [ ] In `LAYERS DEF` > `INTGRID SETTINGS`, `Values interface icons` shows an always-enabled `Select Tilesets` button with a `(N)` count — it is never disabled, even when the layer has no tileset.
 - [ ] The `Select Tilesets` dialog lists every project tileset with checkboxes and a search field; checking several keeps all of them, and the first checked one is marked `DEFAULT`.

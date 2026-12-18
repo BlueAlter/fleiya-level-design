@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 use std::time::Instant;
 
-use egui::{vec2, Id, Pos2, Rect, RichText, Ui};
+use egui::{vec2, Id, Pos2, Rect, Ui};
 
 use mv_canvas::icons::Icon;
 use mv_canvas::theme::Tokens;
@@ -12,7 +12,6 @@ use mv_feature_enums::{find_enum_def_references, EnumReferenceLocation};
 use mv_io::enum_file::{EnumConflict, FleiyaEnumFile};
 
 use crate::features::editor::shell_app::ShellApp;
-use crate::features::enums::metrics::*;
 use crate::shared::i18n::doc;
 use crate::shared::ui::context_menu::{show_context_menu, MenuAnchor, MenuItem};
 use crate::shared::ui::drag_list::DragListState;
@@ -20,6 +19,7 @@ use crate::shared::ui::markdown_document::render_document_page;
 pub use crate::shared::ui::markdown_document::DocumentCache;
 pub use crate::shared::ui::reorder::{drop_index, reorder_item};
 use crate::shared::ui::tile_picker::TilePicker;
+use crate::shared::ui::workspace_metrics::form_label;
 
 /// State for the conflict resolution modal during import.
 #[derive(Clone, Debug)]
@@ -301,10 +301,7 @@ pub fn enum_panel_header(ui: &mut Ui, t: &Tokens, active: &mut usize, labels: &[
 }
 
 pub fn card_label(ui: &mut Ui, text: &str, t: &Tokens) {
-    ui.add_sized(
-        [100.0, CONTROL_HEIGHT_FORM],
-        egui::Label::new(RichText::new(text).color(t.ink).size(12.0)),
-    );
+    form_label(ui, text, 100.0, t.ink);
 }
 
 /// Computes the number of entity defs and field instances using an enum.

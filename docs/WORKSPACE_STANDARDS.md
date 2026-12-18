@@ -70,20 +70,15 @@ Setiap workspace harus menggunakan nilai metrik yang konsisten:
 ---
 
 ### C. Kolom Label Form (*Form Label Column*)
-* **Masalah**: Jika setiap kontrol diletakkan langsung setelah `ui.label(...)`, kontrol akan mulai pada posisi `x` yang berbeda-beda karena panjang teks label ("Enum Identifier" vs "Tileset:" vs "Tags:") tidak sama.
-* **Solusi**: Alokasikan lebar tetap `FORM_LABEL_COL_W` (110.0 px) sebelum kontrol pertama:
+* **Masalah**: Jika setiap kontrol diletakkan langsung setelah `ui.label(...)`, kontrol akan mulai pada posisi `x` yang berbeda-beda karena panjang teks label ("Enum Identifier" vs "Tileset:" vs "Tags:") tidak sama. Label yang lebih panjang dari kolom juga bisa menimpa kontrol di sebelahnya.
+* **Solusi**: Selalu gunakan helper bersama `form_label` (atau `card_label` untuk kolom standar 110 px) yang mengalokasikan lebar kolom tetap dan membungkus teks maksimal 2 baris pada ukuran font 12 px:
   ```rust
-  fn card_label(ui: &mut Ui, text: &str, t: &Tokens) {
-      let (rect, _) = ui.allocate_exact_size(
-          vec2(FORM_LABEL_COL_W, CONTROL_HEIGHT_FORM),
-          Sense::hover(),
-      );
-      let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
-      child.with_layout(Layout::left_to_right(Align::Center), |ui| {
-          ui.label(RichText::new(text).strong().color(t.ink_strong));
-      });
-  }
+  form_label(ui, "Values interface icons", FORM_LABEL_COL_W, t.ink_strong);
   ```
+  *Aturan:*
+  - Tinggi baris tetap `CONTROL_HEIGHT_FORM` (32 px); dua baris label (masing-masing 14 px) dipusatkan vertikal dan tidak menggeser posisi kontrol.
+  - Teks yang masih melebihi 2 baris dipotong dengan elipsis `…` dan nama lengkapnya muncul sebagai tooltip saat hover.
+  - Jangan memakai `ui.label(...)` mentah di kolom label form dengan lebar tetap; gunakan `form_label` agar tidak pernah meluber ke kontrol.
 
 ---
 
