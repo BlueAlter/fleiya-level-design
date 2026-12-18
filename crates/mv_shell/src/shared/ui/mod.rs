@@ -19,6 +19,7 @@ pub mod section_container;
 pub mod slider;
 pub mod split_panel;
 pub mod sub_tabs;
+pub mod svg_icon;
 pub mod swatch;
 pub mod tag_input;
 pub mod tag_row;

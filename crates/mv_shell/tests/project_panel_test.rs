@@ -191,3 +191,138 @@ fn test_project_panel_renders_without_panic() {
     assert_eq!(panel.id().as_str(), "project");
     assert_eq!(panel.title(), "Project");
 }
+
+fn collect_render_info(
+    shapes: &[egui::epaint::ClippedShape],
+    texts: &mut Vec<String>,
+    textured: &mut usize,
+) {
+    fn visit(shape: &egui::Shape, texts: &mut Vec<String>, textured: &mut usize) {
+        match shape {
+            egui::Shape::Text(t) => texts.push(t.galley.text().to_string()),
+            egui::Shape::Rect(r) => {
+                if r.fill_texture_id() != egui::TextureId::default() {
+                    *textured += 1;
+                }
+            }
+            egui::Shape::Vec(nested) => {
+                for s in nested {
+                    visit(s, texts, textured);
+                }
+            }
+            _ => {}
+        }
+    }
+    for clipped in shapes {
+        visit(&clipped.shape, texts, textured);
+    }
+}
+
+#[test]
+fn test_project_panel_renders_world_labels_and_svg_icon() {
+    let mut panel = ProjectPanel::new();
+    let mut project = Project::new("TestProject");
+    let world_id = WorldId(1);
+    let mut world = World::new(world_id, "MainWorld");
+    world
+        .levels
+        .push(Level::new(LevelId(1), "Start", UVec2::new(16, 16)));
+    world
+        .levels
+        .push(Level::new(LevelId(2), "Cave", UVec2::new(16, 16)));
+    world
+        .levels
+        .push(Level::new(LevelId(3), "Castle", UVec2::new(16, 16)));
+    project.worlds.push(world);
+
+    let undo_stack = mv_core::command::UndoStack::new();
+    let session = mv_ui_api::session::SessionState::default();
+    let assets = mv_ui_api::assets::NoopAssetService;
+    let mut events = Vec::new();
+    let mut pending_commands = Vec::new();
+
+    let egui_ctx = Context::default();
+    mv_canvas::theme::install_fonts(&egui_ctx);
+    mv_canvas::theme::apply(&egui_ctx, mv_canvas::theme::ThemeChoice::Dark);
+    let mut output = egui_ctx.run_ui(Default::default(), |ui| {
+        let mut cx = EditorCtx::new(
+            &project,
+            &undo_stack,
+            &session,
+            &mut events,
+            &mut pending_commands,
+            &assets,
+        );
+        panel.ui(ui, &mut cx);
+    });
+    output.textures_delta.clear();
+
+    let mut texts = Vec::new();
+    let mut textured = 0;
+    collect_render_info(&output.shapes, &mut texts, &mut textured);
+
+    assert!(texts.iter().any(|t| t == "WORLDS"), "texts: {texts:?}");
+    assert!(texts.iter().any(|t| t == "+ WORLD"), "texts: {texts:?}");
+    assert!(texts.iter().any(|t| t == "1"), "texts: {texts:?}");
+    assert!(
+        texts
+            .iter()
+            .any(|t| t.contains("MainWorld") && t.contains("(3 levels)")),
+        "texts: {texts:?}"
+    );
+    assert!(
+        !texts.iter().any(|t| t == "MAPS" || t == "+ MAP"),
+        "old map labels must not render: {texts:?}"
+    );
+    assert!(
+        textured >= 2,
+        "header and world row should render the World SVG icon, got {textured} textured rects"
+    );
+}
+
+#[test]
+fn test_project_panel_empty_state_uses_world_copy() {
+    let mut panel = ProjectPanel::new();
+    let project = Project::new("EmptyProject");
+
+    let undo_stack = mv_core::command::UndoStack::new();
+    let session = mv_ui_api::session::SessionState::default();
+    let assets = mv_ui_api::assets::NoopAssetService;
+    let mut events = Vec::new();
+    let mut pending_commands = Vec::new();
+
+    let egui_ctx = Context::default();
+    mv_canvas::theme::install_fonts(&egui_ctx);
+    mv_canvas::theme::apply(&egui_ctx, mv_canvas::theme::ThemeChoice::Dark);
+    let mut output = egui_ctx.run_ui(Default::default(), |ui| {
+        let mut cx = EditorCtx::new(
+            &project,
+            &undo_stack,
+            &session,
+            &mut events,
+            &mut pending_commands,
+            &assets,
+        );
+        panel.ui(ui, &mut cx);
+    });
+    output.textures_delta.clear();
+
+    let mut texts = Vec::new();
+    let mut textured = 0;
+    collect_render_info(&output.shapes, &mut texts, &mut textured);
+    assert!(
+        texts.iter().any(|t| t == "No worlds in project."),
+        "texts: {texts:?}"
+    );
+    assert!(
+        texts.iter().any(|t| t == "+ ADD FIRST WORLD"),
+        "texts: {texts:?}"
+    );
+    assert!(
+        !texts
+            .iter()
+            .any(|t| t.contains("No maps") || t.contains("ADD FIRST MAP")),
+        "old map copy must not render: {texts:?}"
+    );
+    assert!(textured >= 1, "header should render the World SVG icon");
+}

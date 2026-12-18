@@ -1,9 +1,7 @@
 //! Application modes (Editor, Layers, Entities, Tilesets, Enums, Settings) and vertical left workspace rail.
 
-use std::borrow::Cow;
 use std::sync::{Arc, OnceLock};
 
-use egui::load::Bytes;
 use egui::{
     vec2, Color32, CornerRadius, CursorIcon, ImageSource, Rect, Response, Sense, Stroke,
     StrokeKind, Ui,
@@ -105,22 +103,8 @@ impl RailSvgIcon {
             Self::Enum => &ENUM,
             Self::Setting => &SETTING,
         };
-        let bytes = slot.get_or_init(|| normalize_svg_for_tint(self.raw_svg()));
-        ImageSource::Bytes {
-            uri: Cow::Borrowed(self.uri()),
-            bytes: Bytes::Shared(Arc::clone(bytes)),
-        }
+        crate::shared::ui::svg_icon::normalized_svg_source(self.uri(), self.raw_svg(), slot)
     }
-}
-
-/// Converts black `#000000` fills in source SVGs to `#ffffff` so `egui::Image::tint`
-/// applies theme token colours cleanly without altering the source `.svg` files.
-fn normalize_svg_for_tint(raw_svg: &str) -> Arc<[u8]> {
-    let normalized = raw_svg
-        .replace("#000000", "#ffffff")
-        .replace("#000;", "#fff;")
-        .replace("#000}", "#fff}");
-    Arc::from(normalized.into_bytes().into_boxed_slice())
 }
 
 /// Specification for a workspace button in the vertical left rail.
