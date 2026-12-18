@@ -1,4 +1,4 @@
-use egui::Context;
+use egui::{Context, Event, Modifiers, PointerButton, Pos2, RawInput, Rect};
 use glam::UVec2;
 use mv_core::command::DocKind;
 use mv_core::commands::MoveLevelCommand;
@@ -325,4 +325,134 @@ fn test_project_panel_empty_state_uses_world_copy() {
         "old map copy must not render: {texts:?}"
     );
     assert!(textured >= 1, "header should render the World SVG icon");
+}
+
+fn find_text_rect_in(shapes: &[egui::epaint::ClippedShape], needle: &str) -> Option<Rect> {
+    fn walk(shape: &egui::Shape, needle: &str) -> Option<Rect> {
+        match shape {
+            egui::Shape::Text(t) if t.galley.text().contains(needle) => {
+                Some(Rect::from_min_size(t.pos, t.galley.size()))
+            }
+            egui::Shape::Vec(v) => v.iter().find_map(|s| walk(s, needle)),
+            _ => None,
+        }
+    }
+    shapes.iter().find_map(|s| walk(&s.shape, needle))
+}
+
+#[test]
+fn test_project_panel_right_click_world_opens_themed_context_menu_repeatedly() {
+    let mut panel = ProjectPanel::new();
+    let mut project = Project::new("TestProject");
+    let mut world = World::new(WorldId(1), "MainWorld");
+    world
+        .levels
+        .push(Level::new(LevelId(1), "Start", UVec2::new(16, 16)));
+    project.worlds.push(world);
+
+    let undo_stack = mv_core::command::UndoStack::new();
+    let session = mv_ui_api::session::SessionState::default();
+    let assets = mv_ui_api::assets::NoopAssetService;
+    let mut events = Vec::new();
+    let mut pending_commands = Vec::new();
+
+    let egui_ctx = Context::default();
+    mv_canvas::theme::install_fonts(&egui_ctx);
+    mv_canvas::theme::apply(&egui_ctx, mv_canvas::theme::ThemeChoice::Dark);
+    let full = Rect::from_min_size(Pos2::ZERO, egui::vec2(360.0, 480.0));
+
+    let mut run_panel = |ctx: &Context,
+                         events: Vec<Event>,
+                         events_out: &mut Vec<EditorEvent>,
+                         commands_out: &mut Vec<Box<dyn mv_core::command::Command>>|
+     -> egui::FullOutput {
+        let mut output = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(full),
+                events,
+                ..Default::default()
+            },
+            |ui| {
+                let mut cx = EditorCtx::new(
+                    &project,
+                    &undo_stack,
+                    &session,
+                    events_out,
+                    commands_out,
+                    &assets,
+                );
+                panel.ui(ui, &mut cx);
+            },
+        );
+        output.textures_delta.clear();
+        output
+    };
+
+    let out0 = run_panel(&egui_ctx, Vec::new(), &mut events, &mut pending_commands);
+    let world_text_rect = find_text_rect_in(&out0.shapes, "MainWorld")
+        .expect("world row label must render before right-click");
+    let pos = world_text_rect.center();
+
+    let click = |button: PointerButton| {
+        vec![
+            Event::PointerMoved(pos),
+            Event::PointerButton {
+                pos,
+                button,
+                pressed: true,
+                modifiers: Modifiers::NONE,
+            },
+            Event::PointerButton {
+                pos,
+                button,
+                pressed: false,
+                modifiers: Modifiers::NONE,
+            },
+        ]
+    };
+
+    // First right-click opens the menu at the pointer position.
+    let _ = run_panel(
+        &egui_ctx,
+        click(PointerButton::Secondary),
+        &mut events,
+        &mut pending_commands,
+    );
+    let out_menu = run_panel(&egui_ctx, Vec::new(), &mut events, &mut pending_commands);
+    assert!(find_text_rect_in(&out_menu.shapes, "Open World Tab").is_some());
+    assert!(find_text_rect_in(&out_menu.shapes, "Add Level").is_some());
+    assert!(find_text_rect_in(&out_menu.shapes, "Rename World").is_some());
+    assert!(find_text_rect_in(&out_menu.shapes, "Delete World").is_some());
+
+    // Escape closes it.
+    let _ = run_panel(
+        &egui_ctx,
+        vec![Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        }],
+        &mut events,
+        &mut pending_commands,
+    );
+    let out_closed = run_panel(&egui_ctx, Vec::new(), &mut events, &mut pending_commands);
+    assert!(
+        find_text_rect_in(&out_closed.shapes, "Open World Tab").is_none(),
+        "context menu must close on Escape"
+    );
+
+    // Right-clicking the same row again must reopen the menu reliably.
+    let _ = run_panel(
+        &egui_ctx,
+        click(PointerButton::Secondary),
+        &mut events,
+        &mut pending_commands,
+    );
+    let out_menu_again = run_panel(&egui_ctx, Vec::new(), &mut events, &mut pending_commands);
+    assert!(
+        find_text_rect_in(&out_menu_again.shapes, "Open World Tab").is_some(),
+        "context menu must reopen on repeated right-click"
+    );
 }

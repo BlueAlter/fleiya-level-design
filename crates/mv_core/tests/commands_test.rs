@@ -139,6 +139,12 @@ fn test_all_commands_apply_revert_property() {
         &project,
         MoveLevelCommand::new(LevelId(101), IVec2::new(50, 60), 2),
     );
+
+    // 8. ReorderWorldsCommand
+    assert_apply_revert(
+        &project,
+        ReorderWorldsCommand::new(vec![WorldId(2), WorldId(1)]),
+    );
 }
 
 #[test]

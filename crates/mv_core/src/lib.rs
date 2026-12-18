@@ -37,7 +37,7 @@ pub use collision::{CollisionShape, CollisionShapeGeometry, TileCollisionDef};
 pub use command::{Command, DocKind, UndoStack};
 pub use commands::{
     AddLevelCommand, AddWorldCommand, MoveLevelCommand, RemoveLevelCommand, RemoveWorldCommand,
-    RenameLevelCommand, RenameWorldCommand,
+    RenameLevelCommand, RenameWorldCommand, ReorderWorldsCommand,
 };
 pub use defs::{
     AnimationPlayMode, Definitions, EntityDef, EntityLimitBehavior, EntityLimitScope,

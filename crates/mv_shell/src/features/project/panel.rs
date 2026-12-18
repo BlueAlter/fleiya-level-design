@@ -1,31 +1,36 @@
 //! Project panel displaying the Worlds asset list.
 //!
-//! Renders worlds as direct asset items without collapsible trees, matching an asset-tree system.
+//! Renders worlds as direct asset items using the shared reorderable list component.
 //! Double-clicking any world directly opens that world tab, which displays all of its levels.
 
 use std::sync::{Arc, OnceLock};
 
 use egui::text::{LayoutJob, TextWrapping};
 use egui::{
-    vec2, CornerRadius, FontId, Image, ImageSource, Rect, Response, RichText, ScrollArea, Sense,
-    TextEdit, TextFormat, Ui,
+    vec2, FontId, Id, Image, ImageSource, Pos2, Rect, RichText, ScrollArea, TextEdit, TextFormat,
+    Ui,
 };
 use mv_canvas::icons::Icon;
 use mv_canvas::theme::{self, Tokens};
 use mv_canvas::widgets::{button, hline, ButtonKind};
 use mv_core::command::{Command, DocKind};
-use mv_core::commands::{AddLevelCommand, AddWorldCommand, RemoveWorldCommand, RenameWorldCommand};
+use mv_core::commands::{
+    AddLevelCommand, AddWorldCommand, RemoveWorldCommand, RenameWorldCommand, ReorderWorldsCommand,
+};
 use mv_core::id::{LevelId, WorldId};
 use mv_core::level::Level;
 use mv_core::project::Project;
 use mv_core::world::World;
 use mv_ui_api::{EditorCtx, EditorEvent, PanelId, PanelView};
 
-use crate::shared::ui::context_menu::{show_context_menu, MenuAnchor, MenuItem};
+use crate::shared::ui::context_menu::{show_context_menu_contents, ContextMenuTheme, MenuItem};
+use crate::shared::ui::drag_list::DragListState;
+use crate::shared::ui::reorder_list::{reorder_list, ListItem};
+use crate::shared::ui::reorder_row::{GhostPreview, Slot as RowSlot, Trailing, ROW_LAYOUT_CARD};
 
-const WORLD_ROW_ICON_SIZE: f32 = 14.0;
-const WORLD_ROW_PADDING_X: f32 = 8.0;
-const WORLD_ROW_ICON_GAP: f32 = 8.0;
+const WORLD_ICON_SIZE: f32 = 14.0;
+const WORLD_ROW_ICON_BOX: f32 = 22.0;
+const WORLD_ROW_ICON_SIZE: f32 = 16.0;
 
 fn world_icon_source() -> ImageSource<'static> {
     static WORLD: OnceLock<Arc<[u8]>> = OnceLock::new();
@@ -38,49 +43,26 @@ fn world_icon_source() -> ImageSource<'static> {
 
 fn world_icon_image(tint: egui::Color32) -> Image<'static> {
     Image::new(world_icon_source())
-        .fit_to_exact_size(vec2(WORLD_ROW_ICON_SIZE, WORLD_ROW_ICON_SIZE))
+        .fit_to_exact_size(vec2(WORLD_ICON_SIZE, WORLD_ICON_SIZE))
         .tint(tint)
 }
 
-/// Renders one world row with the embedded World SVG icon, name and muted level count.
-fn world_tree_row(ui: &mut Ui, name: &str, level_count: usize, selected: bool) -> Response {
+fn world_row_text_job(
+    ui: &Ui,
+    name: &str,
+    level_count: usize,
+    selected: bool,
+    max_width: f32,
+) -> LayoutJob {
     let t = Tokens::get(ui.ctx());
-    let width = ui.available_width();
-    let (rect, resp) = ui.allocate_exact_size(vec2(width, theme::ROW_H), Sense::click());
-    let hovered = resp.hovered();
-    let (fill, ink) = if selected {
-        (t.invert_bg, t.invert_fg)
-    } else if hovered {
-        (t.sunken, t.ink_strong)
-    } else {
-        (egui::Color32::TRANSPARENT, t.ink)
-    };
-    if fill != egui::Color32::TRANSPARENT {
-        ui.painter().rect_filled(rect, CornerRadius::ZERO, fill);
-    }
-
-    let icon_rect = Rect::from_center_size(
-        egui::pos2(
-            rect.left() + WORLD_ROW_PADDING_X + WORLD_ROW_ICON_SIZE * 0.5,
-            rect.center().y,
-        ),
-        vec2(WORLD_ROW_ICON_SIZE, WORLD_ROW_ICON_SIZE),
-    );
-    let icon_color = if selected { t.invert_fg } else { t.accent_ink };
-    Image::new(world_icon_source())
-        .tint(icon_color)
-        .paint_at(ui, icon_rect);
-
-    let text_x = icon_rect.max.x + WORLD_ROW_ICON_GAP;
-    let text_w = (rect.right() - WORLD_ROW_PADDING_X - text_x).max(0.0);
     let mut job = LayoutJob::default();
-    job.wrap = TextWrapping::truncate_at_width(text_w);
+    job.wrap = TextWrapping::truncate_at_width(max_width.max(0.0));
     job.append(
         name,
         0.0,
         TextFormat {
             font_id: FontId::new(12.0, theme::medium_for(ui.ctx())),
-            color: ink,
+            color: if selected { t.ink_strong } else { t.ink },
             ..Default::default()
         },
     );
@@ -94,24 +76,29 @@ fn world_tree_row(ui: &mut Ui, name: &str, level_count: usize, selected: bool) -
         0.0,
         TextFormat {
             font_id: FontId::new(11.0, theme::mono_for(ui.ctx())),
-            color: if selected {
-                t.invert_fg.gamma_multiply(0.78)
-            } else {
-                t.muted
-            },
+            color: t.muted,
             ..Default::default()
         },
     );
-    let galley = ui.painter().layout_job(job);
-    ui.painter().galley(
-        egui::pos2(text_x, rect.center().y - galley.size().y / 2.0),
-        galley,
-        ink,
-    );
+    job
+}
 
-    let label = format!("{name} ({level_count} levels)");
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &label));
-    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum WorldMenuAction {
+    OpenWorldTab,
+    AddLevel,
+    RenameWorld,
+    DeleteWorld,
+}
+
+fn world_menu_items() -> [MenuItem<WorldMenuAction>; 5] {
+    [
+        MenuItem::action(WorldMenuAction::OpenWorldTab, "Open World Tab", Icon::World),
+        MenuItem::action(WorldMenuAction::AddLevel, "Add Level", Icon::Add),
+        MenuItem::action(WorldMenuAction::RenameWorld, "Rename World", Icon::Pencil),
+        MenuItem::separator(),
+        MenuItem::destructive(WorldMenuAction::DeleteWorld, "Delete World", Icon::Delete),
+    ]
 }
 
 /// Internal action queue to defer event and command emissions during UI rendering,
@@ -142,6 +129,8 @@ impl ActionQueue {
 pub struct ProjectPanel {
     selected_doc: Option<DocKind>,
     renaming_world: Option<(WorldId, String)>,
+    context_menu: Option<(WorldId, Pos2)>,
+    drag_state: DragListState,
 }
 
 impl ProjectPanel {
@@ -165,6 +154,7 @@ impl PanelView for ProjectPanel {
         let mut actions = ActionQueue::default();
         let t = Tokens::get(ui.ctx());
         let project = cx.project();
+        let previous_context_menu = self.context_menu;
 
         // Header: project worlds count and quick "add world" action.
         ui.horizontal(|ui| {
@@ -193,23 +183,28 @@ impl PanelView for ProjectPanel {
 
         hline(ui);
 
-        ScrollArea::vertical().show(ui, |ui| {
-            if project.worlds.is_empty() {
-                ui.vertical_centered(|ui| {
-                    ui.add_space(20.0);
-                    ui.label(RichText::new("No worlds in project.").color(t.muted));
-                    if button(ui, "+ ADD FIRST WORLD", ButtonKind::Primary, true).clicked() {
-                        let cmd =
-                            AddWorldCommand::new(World::new(WorldId(1), "World_1".to_string()));
-                        actions.exec(cmd);
-                    }
-                });
-            } else {
-                for world in &project.worlds {
-                    self.render_world_asset(ui, &mut actions, world, project);
+        ScrollArea::vertical()
+            .id_salt("project_worlds_scroll")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                if project.worlds.is_empty() {
+                    ui.vertical_centered(|ui| {
+                        ui.add_space(20.0);
+                        ui.label(RichText::new("No worlds in project.").color(t.muted));
+                        if button(ui, "+ ADD FIRST WORLD", ButtonKind::Primary, true).clicked() {
+                            let cmd =
+                                AddWorldCommand::new(World::new(WorldId(1), "World_1".to_string()));
+                            actions.exec(cmd);
+                        }
+                    });
+                } else {
+                    self.render_world_list(ui, &mut actions, project, &t);
                 }
-            }
-        });
+            });
+
+        let menu_preexisting =
+            self.context_menu.is_some() && self.context_menu == previous_context_menu;
+        self.render_context_menu(ui, &mut actions, project, &t, menu_preexisting);
 
         // Apply deferred actions to EditorCtx
         for event in actions.events {
@@ -225,75 +220,201 @@ impl PanelView for ProjectPanel {
 }
 
 impl ProjectPanel {
-    fn render_world_asset(
+    fn render_world_list(
         &mut self,
         ui: &mut Ui,
         actions: &mut ActionQueue,
-        world: &World,
         project: &Project,
+        t: &Tokens,
     ) {
-        let world_id = world.id;
-        let is_selected = self.selected_doc == Some(DocKind::World(world_id));
+        let list_items: Vec<ListItem> = project
+            .worlds
+            .iter()
+            .map(|world| {
+                let is_selected = self.selected_doc == Some(DocKind::World(world.id));
+                let is_renaming = self
+                    .renaming_world
+                    .as_ref()
+                    .is_some_and(|(id, _)| *id == world.id);
+                ListItem::new(
+                    ("project_world_item", world.id.0),
+                    GhostPreview {
+                        label: world.name.clone(),
+                        color: None,
+                        icon: Some(Icon::World),
+                    },
+                )
+                .with_slots([RowSlot::Fixed(WORLD_ROW_ICON_BOX), RowSlot::Flex])
+                .selected(is_selected)
+                .clickable(!is_renaming)
+                .trailing(Trailing::Kebab)
+            })
+            .collect();
 
-        // If currently in inline rename mode for this world
-        if let Some((renaming_id, ref mut name_buf)) = self.renaming_world {
-            if renaming_id == world_id {
-                let mut finish_rename = false;
-                ui.horizontal(|ui| {
-                    let accent_ink = Tokens::get(ui.ctx()).accent_ink;
-                    ui.add(world_icon_image(accent_ink));
-                    let resp = ui.add(TextEdit::singleline(name_buf).desired_width(120.0));
-                    if resp.lost_focus() || ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                        finish_rename = true;
-                    }
-                    if ui.small_button("✔").clicked() {
-                        finish_rename = true;
+        let mut rename_finished = false;
+        let self_renaming = &mut self.renaming_world;
+        let selected_doc = &mut self.selected_doc;
+        let events = reorder_list(
+            ui,
+            &mut self.drag_state,
+            &list_items,
+            ROW_LAYOUT_CARD,
+            |ui, idx, body| {
+                let Some(world) = project.worlds.get(idx) else {
+                    return;
+                };
+                let is_selected = *selected_doc == Some(DocKind::World(world.id));
+                let is_renaming = self_renaming
+                    .as_ref()
+                    .is_some_and(|(id, _)| *id == world.id);
+
+                body.slot(ui, 0, |ui| {
+                    let (icon_box, _) = ui.allocate_exact_size(
+                        vec2(WORLD_ROW_ICON_BOX, WORLD_ROW_ICON_BOX),
+                        egui::Sense::hover(),
+                    );
+                    let icon_rect = Rect::from_center_size(
+                        icon_box.center(),
+                        vec2(WORLD_ROW_ICON_SIZE, WORLD_ROW_ICON_SIZE),
+                    );
+                    if ui.is_rect_visible(icon_rect) {
+                        Image::new(world_icon_source())
+                            .tint(t.accent_ink)
+                            .paint_at(ui, icon_rect);
                     }
                 });
 
-                if finish_rename {
-                    let trimmed = name_buf.trim();
-                    if !trimmed.is_empty() && trimmed != world.name {
-                        actions.exec(RenameWorldCommand::new(world_id, trimmed.to_string()));
-                        actions.status(format!("Renamed world to {trimmed}"));
+                body.slot(ui, 1, |ui| {
+                    if is_renaming {
+                        if let Some((_, name_buf)) = self_renaming.as_mut() {
+                            ui.horizontal(|ui| {
+                                let resp =
+                                    ui.add(TextEdit::singleline(name_buf).desired_width(120.0));
+                                if resp.lost_focus()
+                                    || ui.input(|i| i.key_pressed(egui::Key::Enter))
+                                {
+                                    rename_finished = true;
+                                }
+                                if ui.small_button("✔").clicked() {
+                                    rename_finished = true;
+                                }
+                            });
+                        }
+                    } else {
+                        let max_width = ui.available_width();
+                        let job = world_row_text_job(
+                            ui,
+                            &world.name,
+                            world.levels.len(),
+                            is_selected,
+                            max_width,
+                        );
+                        ui.add(egui::Label::new(job).selectable(false));
                     }
-                    self.renaming_world = None;
+                });
+            },
+        );
+
+        if rename_finished {
+            if let Some((world_id, name_buf)) = self.renaming_world.take() {
+                let trimmed = name_buf.trim();
+                let current_name = project
+                    .world(world_id)
+                    .map(|world| world.name.as_str())
+                    .unwrap_or("");
+                if !trimmed.is_empty() && trimmed != current_name {
+                    actions.exec(RenameWorldCommand::new(world_id, trimmed.to_string()));
+                    actions.status(format!("Renamed world to {trimmed}"));
                 }
-                return;
             }
         }
 
-        let level_count = world.levels.len();
-        let row_resp = world_tree_row(ui, &world.name, level_count, is_selected);
+        let double_clicked = ui.input(|i| {
+            i.pointer
+                .button_double_clicked(egui::PointerButton::Primary)
+        });
 
-        // Double-click directly opens the world tab (which displays all levels)
-        if row_resp.double_clicked() {
-            self.selected_doc = Some(DocKind::World(world_id));
-            actions.emit(EditorEvent::OpenDocument(DocKind::World(world_id)));
-            actions.status(format!("Opened world {}", world.name));
-        } else if row_resp.clicked() {
-            self.selected_doc = Some(DocKind::World(world_id));
+        if let Some(idx) = events.selected {
+            if let Some(world) = project.worlds.get(idx) {
+                self.selected_doc = Some(DocKind::World(world.id));
+                if double_clicked {
+                    actions.emit(EditorEvent::OpenDocument(DocKind::World(world.id)));
+                    actions.status(format!("Opened world {}", world.name));
+                }
+            }
         }
 
-        // Context menu on world item
-        #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-        enum WorldMenuAction {
-            OpenWorldTab,
-            AddLevel,
-            RenameWorld,
-            DeleteWorld,
+        if let Some((idx, pos)) = events.context_menu_requested {
+            if let Some(world) = project.worlds.get(idx) {
+                self.context_menu = Some((world.id, pos));
+            }
         }
 
-        let menu_items = [
-            MenuItem::action(WorldMenuAction::OpenWorldTab, "Open World Tab", Icon::World),
-            MenuItem::action(WorldMenuAction::AddLevel, "Add Level", Icon::Add),
-            MenuItem::action(WorldMenuAction::RenameWorld, "Rename World", Icon::Pencil),
-            MenuItem::separator(),
-            MenuItem::destructive(WorldMenuAction::DeleteWorld, "Delete World", Icon::Delete),
-        ];
+        if let Some((from, to)) = events.moved {
+            if from < project.worlds.len() && to < project.worlds.len() && from != to {
+                let mut order: Vec<WorldId> = project.worlds.iter().map(|world| world.id).collect();
+                if from < order.len() {
+                    let moved = order.remove(from);
+                    let target = to.min(order.len());
+                    order.insert(target, moved);
+                    actions.exec(ReorderWorldsCommand::new(order));
+                }
+            }
+        }
+    }
 
-        if let Some(act) = show_context_menu(ui, MenuAnchor::context_menu(&row_resp), &menu_items) {
-            match act {
+    fn render_context_menu(
+        &mut self,
+        ui: &mut Ui,
+        actions: &mut ActionQueue,
+        project: &Project,
+        t: &Tokens,
+        menu_preexisting: bool,
+    ) {
+        let Some((world_id, pos)) = self.context_menu else {
+            return;
+        };
+
+        let menu_items = world_menu_items();
+        let theme = ContextMenuTheme::default();
+        let menu_w = theme.compute_menu_width(ui.ctx(), &menu_items);
+        let popup_id = Id::new(("project_world_context_menu", world_id.0));
+        let mut closed = false;
+        let mut selected_action: Option<WorldMenuAction> = None;
+
+        let area_resp = egui::Area::new(popup_id)
+            .order(egui::Order::Foreground)
+            .fixed_pos(pos)
+            .show(ui.ctx(), |ui| {
+                theme.frame(t).show(ui, |ui| {
+                    if let Some(action) =
+                        show_context_menu_contents(ui, &theme, t, menu_w, &menu_items)
+                    {
+                        selected_action = Some(action);
+                        closed = true;
+                    }
+                });
+            });
+
+        if menu_preexisting {
+            if let Some(pointer_pos) = ui.input(|i| i.pointer.interact_pos()) {
+                if ui.input(|i| i.pointer.any_pressed())
+                    && !area_resp.response.rect.contains(pointer_pos)
+                {
+                    closed = true;
+                }
+            }
+        }
+        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            closed = true;
+        }
+
+        if closed {
+            self.context_menu = None;
+        }
+
+        if let Some(action) = selected_action {
+            match action {
                 WorldMenuAction::OpenWorldTab => {
                     self.selected_doc = Some(DocKind::World(world_id));
                     actions.emit(EditorEvent::OpenDocument(DocKind::World(world_id)));
@@ -302,8 +423,8 @@ impl ProjectPanel {
                     let next_id = project
                         .worlds
                         .iter()
-                        .flat_map(|w| &w.levels)
-                        .map(|l| l.id.0)
+                        .flat_map(|world| &world.levels)
+                        .map(|level| level.id.0)
                         .max()
                         .unwrap_or(0)
                         + 1;
@@ -312,7 +433,9 @@ impl ProjectPanel {
                     actions.exec(AddLevelCommand::new(world_id, level));
                 }
                 WorldMenuAction::RenameWorld => {
-                    self.renaming_world = Some((world_id, world.name.clone()));
+                    if let Some(world) = project.world(world_id) {
+                        self.renaming_world = Some((world_id, world.name.clone()));
+                    }
                 }
                 WorldMenuAction::DeleteWorld => {
                     actions.exec(RemoveWorldCommand::new(world_id));

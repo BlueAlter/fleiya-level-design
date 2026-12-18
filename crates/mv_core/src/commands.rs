@@ -200,6 +200,64 @@ impl Command for RemoveWorldCommand {
     }
 }
 
+/// Reorders worlds in the project while preserving command undo/redo semantics.
+#[derive(Debug, Clone)]
+pub struct ReorderWorldsCommand {
+    new_order: Vec<WorldId>,
+    previous_order: Option<Vec<WorldId>>,
+}
+
+impl ReorderWorldsCommand {
+    /// Creates a command to reorder worlds according to `new_order`.
+    pub fn new(new_order: Vec<WorldId>) -> Self {
+        Self {
+            new_order,
+            previous_order: None,
+        }
+    }
+}
+
+fn reorder_worlds_by_ids(p: &mut Project, order: &[WorldId]) {
+    let mut reordered = Vec::with_capacity(p.worlds.len());
+    for id in order {
+        if let Some(pos) = p.worlds.iter().position(|world| world.id == *id) {
+            reordered.push(p.worlds.remove(pos));
+        }
+    }
+    reordered.append(&mut p.worlds);
+    p.worlds = reordered;
+}
+
+impl Command for ReorderWorldsCommand {
+    fn apply(&mut self, p: &mut Project) -> Result<(), CoreError> {
+        self.previous_order = Some(p.worlds.iter().map(|world| world.id).collect());
+        reorder_worlds_by_ids(p, &self.new_order);
+        Ok(())
+    }
+
+    fn revert(&mut self, p: &mut Project) {
+        if let Some(previous) = self.previous_order.take() {
+            reorder_worlds_by_ids(p, &previous);
+        }
+    }
+
+    fn merge(&mut self, _next: &dyn Command) -> bool {
+        false
+    }
+
+    fn label(&self) -> String {
+        "Reorder Worlds".to_string()
+    }
+
+    fn focus(&self) -> Option<DocKind> {
+        None
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}
+
 /// Adds a new level to a world.
 #[derive(Debug)]
 pub struct AddLevelCommand {
