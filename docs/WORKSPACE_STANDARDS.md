@@ -85,6 +85,12 @@ Setiap workspace harus menggunakan nilai metrik yang konsisten:
 ### D. Keselarasan Sub-Tabs dan Toolbar Atas
 * **Masalah**: Tombol aksi utama di panel kiri (misal "+ New Enum") memiliki tinggi 28 px dan mulai pada `y = WORKSPACE_PADDING (12 px)`. Jika sub-tab di panel kanan menggunakan padding default yang menghasilkan tinggi 22 px pada `y = 15 px`, header kedua panel tampak tidak sejajar.
 * **Solusi**: Strip sub-tab wajib memiliki tinggi `CONTROL_HEIGHT_COMPACT (28 px)` dan mulai pada `y = WORKSPACE_PADDING (12 px)` agar tepat sejajar dengan panel samping.
+* **Editor tab parity (`dock_tab_header`)**: Workspace detail tabs visually mirror the central editor document tabs (`egui_dock`) while remaining click-only:
+  - Tab bar fill `t.panel`, height `28 px`, zero radius, with a `1 px` `t.line` hairline under the remaining bar.
+  - Content-sized tabs: width = `max(84 px, text width + 16 px)` (`8 px` horizontal padding), monospace `11 px` labels.
+  - Fills/outlines: active `body_fill` + `t.accent`; hovered `t.sunken` + `t.line_strong`; inactive `t.panel` + `t.line`.
+  - `1 px` inset outline (like `egui_dock`); the bottom stroke is erased with the tab fill so inactive tabs merge into the bar and the active tab merges into the panel body.
+  - No drag/drop, reordering, close buttons, or tab context menus.
 
 ---
 

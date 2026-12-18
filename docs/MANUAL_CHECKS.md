@@ -360,3 +360,9 @@ Headless Xvfb screenshots inspected at `/tmp/opencode/dock_reexpanded.png`,
 - [ ] Opening an older project file (without IIDs) loads successfully and populates valid unique IIDs for all instances; saving writes them as format version 3.
 - [ ] Duplicating a level gives the copy fresh level, layer and entity IIDs, keeps references between entities in the copy pointing at the copied entities, and leaves the source level unchanged.
 - [ ] Multi-selecting several entities does not show an IID row (single entity only), and the inspector still renders without changes to the custom-field editors.
+
+## Workspace Tab Headers Match Editor Document Tabs
+- [ ] In Layers (`LAYERS DEF` / `AUTO TILE` / `DOCUMENT`), Entities (`ENTITY DEF` / `DOCUMENT`), Enums (`ENUM DEF` / `DOCUMENT`), and Tilesets, workspace tabs are content-sized and left-aligned instead of stretching equally across the panel.
+- [ ] Each workspace tab is at least 84 px wide, uses an 11 px monospace label, sits on a `panel`-filled 28 px tab bar, and has a 1 px inset outline (`line` inactive, `line_strong` hover, `accent` active).
+- [ ] The active workspace tab fills with the panel body colour and merges into the body below (no bottom outline), while inactive tabs stay on the panel bar and the rest of the bar keeps a bottom hairline.
+- [ ] Hovering a workspace tab paints the `sunken` fill and shows the pointing-hand cursor; clicking switches tabs without any drag, drop, reorder, or context menu.

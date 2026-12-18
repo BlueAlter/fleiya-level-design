@@ -1,9 +1,10 @@
-//! Full-width header tab strip for docked panels.
+//! Header tab strips for docked panels and workspace detail views.
 //!
-//! The header paints one flat bar with equal-width tabs. The active tab merges
-//! into the panel body (`body_fill`) and carries a 2 px accent line on top,
-//! which makes it read as a real panel header instead of a floating button
-//! strip.
+//! Editor dock panels use the full-width equal-width `craft_dock_tab` strip.
+//! Workspace detail tabs ([`dock_tab_header`]) intentionally mirror the look of
+//! the central editor document tabs from `egui_dock`: content-sized tabs with a
+//! minimum width, a `panel` tab bar, 1 px inset outlines, and an active tab that
+//! merges into the body below it. Workspace tabs are click-only (no drag/drop).
 
 use egui::{
     pos2, vec2, Align2, Color32, CornerRadius, CursorIcon, FontId, Id, Rect, Sense, Stroke, Ui,
@@ -148,8 +149,50 @@ pub fn craft_panel_title_header(
     child.with_layout(egui::Layout::right_to_left(egui::Align::Center), right_fn);
 }
 
-/// Renders a panel header with equal-width tabs and returns the tab picked this
-/// frame, if any.
+/// Minimum width of a workspace tab, matching the editor document tabs.
+const WORKSPACE_TAB_MIN_WIDTH: f32 = 84.0;
+
+/// Horizontal padding on each side of a workspace tab label.
+const WORKSPACE_TAB_PAD_X: f32 = 8.0;
+
+/// Font size of a workspace tab label.
+const WORKSPACE_TAB_FONT_SIZE: f32 = 11.0;
+
+/// Computes the content-sized widths of the workspace tabs.
+///
+/// Each tab is as wide as its label plus symmetric padding, never narrower than
+/// the editor tab minimum. If the natural widths exceed `total_w`, they are
+/// scaled down proportionally so the strip never overflows its panel.
+fn workspace_tab_widths(ui: &Ui, labels: &[&str], total_w: f32) -> Vec<f32> {
+    let font = FontId::monospace(WORKSPACE_TAB_FONT_SIZE);
+    let natural: Vec<f32> = labels
+        .iter()
+        .map(|label| {
+            let galley =
+                ui.painter()
+                    .layout_no_wrap((*label).to_owned(), font.clone(), Color32::WHITE);
+            (galley.size().x + WORKSPACE_TAB_PAD_X * 2.0).max(WORKSPACE_TAB_MIN_WIDTH)
+        })
+        .collect();
+    let sum: f32 = natural.iter().sum();
+    if sum > total_w && sum > 0.0 {
+        let scale = total_w / sum;
+        natural.into_iter().map(|w| w * scale).collect()
+    } else {
+        natural
+    }
+}
+
+/// Renders a workspace detail tab strip that mirrors the editor document tabs
+/// and returns the tab picked this frame, if any.
+///
+/// The tabs are content-sized (`minimum_width = 84`, `8 px` horizontal label
+/// padding), sit on a `panel` tab bar, and draw a 1 px inset outline like the
+/// central `egui_dock` tabs. The active tab fills with `body_fill`, outlines in
+/// `accent`, and erases its bottom outline so it merges into the panel body.
+/// Hovered tabs use `sunken` + `line_strong`; inactive tabs use `panel` +
+/// `line`. Unlike editor document tabs these are click-only: no drag/drop or
+/// reordering.
 pub fn dock_tab_header<T: Copy + PartialEq>(
     ui: &mut Ui,
     t: &Tokens,
@@ -165,65 +208,74 @@ pub fn dock_tab_header<T: Copy + PartialEq>(
     let (hdr_rect, _) =
         ui.allocate_exact_size(vec2(total_w, DOCK_TAB_HEADER_HEIGHT), Sense::hover());
     ui.painter()
-        .rect_filled(hdr_rect, CornerRadius::ZERO, t.sunken);
-    ui.painter().hline(
-        hdr_rect.x_range(),
-        hdr_rect.bottom(),
-        Stroke::new(1.0, t.line_strong),
-    );
+        .rect_filled(hdr_rect, CornerRadius::ZERO, t.panel);
+
+    let labels: Vec<&str> = tabs.iter().map(|(_, label)| *label).collect();
+    let widths = workspace_tab_widths(ui, &labels, hdr_rect.width());
 
     let mut picked = None;
-    let tab_w = (total_w / tabs.len().max(1) as f32).floor();
-    for (idx, (tab, label)) in tabs.iter().enumerate() {
-        let x0 = hdr_rect.min.x + idx as f32 * tab_w;
-        let x1 = if idx + 1 == tabs.len() {
-            hdr_rect.max.x
-        } else {
-            x0 + tab_w
-        };
-        let tab_rect = Rect::from_min_max(pos2(x0, hdr_rect.min.y), pos2(x1, hdr_rect.max.y));
+    let mut x = hdr_rect.min.x;
+    let mut last_right = hdr_rect.min.x;
+    for (idx, ((tab, label), width)) in tabs.iter().zip(widths.iter()).enumerate() {
+        let remaining = (hdr_rect.max.x - x).max(0.0);
+        let tab_w = width.min(remaining);
+        if tab_w <= 0.0 {
+            break;
+        }
+        let tab_rect = Rect::from_min_max(pos2(x, hdr_rect.min.y), pos2(x + tab_w, hdr_rect.max.y));
+        x += tab_w;
+        last_right = tab_rect.max.x;
+
         let resp = ui
             .interact(tab_rect, id.with(idx), Sense::click())
             .on_hover_cursor(CursorIcon::PointingHand);
         let active = active_tab == *tab;
-        if active {
-            ui.painter().rect_filled(
-                Rect::from_min_max(tab_rect.min, pos2(tab_rect.max.x, tab_rect.max.y + 1.0)),
-                CornerRadius::ZERO,
-                body_fill,
-            );
-            ui.painter().hline(
-                tab_rect.x_range(),
-                tab_rect.min.y + 1.0,
-                Stroke::new(2.0, t.accent),
-            );
-            if idx > 0 {
-                ui.painter().vline(
-                    tab_rect.min.x,
-                    tab_rect.y_range(),
-                    Stroke::new(1.0, t.line_strong),
-                );
-            }
-            if idx + 1 < tabs.len() {
-                ui.painter().vline(
-                    tab_rect.max.x,
-                    tab_rect.y_range(),
-                    Stroke::new(1.0, t.line_strong),
-                );
-            }
-        }
+        let hovered = resp.hovered();
+
+        let fill = if active {
+            body_fill
+        } else if hovered {
+            t.sunken
+        } else {
+            t.panel
+        };
+        let outline = if active {
+            t.accent
+        } else if hovered {
+            t.line_strong
+        } else {
+            t.line
+        };
+
+        // Match egui_dock's tab chrome: full fill, then a 1 px inset outline,
+        // then erase the bottom stroke with the tab fill so the tab merges into
+        // the bar (inactive) or the panel body (active).
+        ui.painter().rect_filled(tab_rect, CornerRadius::ZERO, fill);
+        let stroke_rect = tab_rect.expand(-1.0);
+        ui.painter().rect_stroke(
+            stroke_rect,
+            CornerRadius::ZERO,
+            Stroke::new(1.0, outline),
+            egui::StrokeKind::Inside,
+        );
+        ui.painter().hline(
+            stroke_rect.x_range(),
+            stroke_rect.bottom(),
+            Stroke::new(2.0, fill),
+        );
+
         let fg = if active {
             t.ink_strong
-        } else if resp.hovered() {
+        } else if hovered {
             t.ink
         } else {
             t.muted
         };
-        let max_text_w = (tab_rect.width() - 8.0).max(0.0);
+        let max_text_w = (tab_rect.width() - WORKSPACE_TAB_PAD_X * 2.0).max(0.0);
         let mut job = egui::text::LayoutJob::single_section(
             (*label).to_owned(),
             egui::TextFormat {
-                font_id: FontId::proportional(11.5),
+                font_id: FontId::monospace(WORKSPACE_TAB_FONT_SIZE),
                 color: fg,
                 ..Default::default()
             },
@@ -243,6 +295,15 @@ pub fn dock_tab_header<T: Copy + PartialEq>(
         if resp.clicked() {
             picked = Some(*tab);
         }
+    }
+
+    // Hairline under the empty remainder of the bar, matching egui_dock.
+    if last_right < hdr_rect.max.x {
+        ui.painter().hline(
+            last_right..=hdr_rect.max.x,
+            hdr_rect.bottom() - 0.5,
+            Stroke::new(1.0, t.line),
+        );
     }
     picked
 }
@@ -328,16 +389,21 @@ mod tests {
             let mut picked = None;
             let mut output = ctx.run_ui(raw_input, |ui| {
                 let tabs = [(0usize, "Enum"), (1usize, "Document")];
+                let labels = ["Enum", "Document"];
+                let origin = ui.cursor().min;
+                let total_w = ui.available_width().max(120.0);
+                let widths = workspace_tab_widths(ui, &labels, total_w);
                 picked = dock_tab_header(
                     ui,
                     &Tokens::DARK,
                     Id::new("test_dock_tabs_click"),
                     0,
                     &tabs,
-                    Tokens::DARK.panel,
+                    Tokens::DARK.bg,
                 );
-                // Second of two equal tabs, vertically centred in the header.
-                click_pos.set(ui.min_rect().min + vec2(600.0, DOCK_TAB_HEADER_HEIGHT / 2.0));
+                // Centre of the second, content-sized tab.
+                click_pos
+                    .set(origin + vec2(widths[0] + widths[1] / 2.0, DOCK_TAB_HEADER_HEIGHT / 2.0));
             });
             output.textures_delta.clear();
             picked
@@ -368,6 +434,112 @@ mod tests {
             Some(1),
             "releasing over the Document tab must report it"
         );
+    }
+
+    #[test]
+    fn workspace_tabs_are_content_sized_with_editor_minimum_width() {
+        let ctx = Context::default();
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(800.0, 600.0))),
+                ..Default::default()
+            },
+            |ui| {
+                let short = workspace_tab_widths(ui, &["Enum", "Document"], 800.0);
+                assert_eq!(short.len(), 2);
+                assert!(
+                    short.iter().all(|w| *w >= WORKSPACE_TAB_MIN_WIDTH),
+                    "tabs must respect the 84 px minimum width"
+                );
+                assert!(
+                    short[0] + short[1] < 800.0,
+                    "content-sized tabs must leave empty bar space"
+                );
+
+                let long = workspace_tab_widths(ui, &["A very long workspace tab label"], 800.0);
+                assert!(long[0] > short[1], "longer labels must grow the tab");
+
+                let many = workspace_tab_widths(
+                    ui,
+                    &["ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX"],
+                    300.0,
+                );
+                let sum: f32 = many.iter().sum();
+                assert!(
+                    (sum - 300.0).abs() < 0.5,
+                    "overflowing tabs must shrink to fit the available width"
+                );
+            },
+        );
+        output.textures_delta.clear();
+    }
+
+    #[test]
+    fn dock_tab_header_paints_editor_document_tab_chrome() {
+        let ctx = Context::default();
+        let body_fill = Tokens::DARK.bg;
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(800.0, 600.0))),
+                ..Default::default()
+            },
+            |ui| {
+                let tabs = [(0usize, "Enum"), (1usize, "Document")];
+                dock_tab_header(
+                    ui,
+                    &Tokens::DARK,
+                    Id::new("test_dock_tabs_chrome"),
+                    0,
+                    &tabs,
+                    body_fill,
+                );
+            },
+        );
+        let mut rects = Vec::new();
+        for clipped in &output.shapes {
+            collect_rects(&clipped.shape, &mut rects);
+        }
+        output.textures_delta.clear();
+
+        let bar = rects
+            .iter()
+            .find(|r| (r.rect.width() - 800.0).abs() < 0.5 && r.fill == Tokens::DARK.panel)
+            .expect("tab bar must use the panel fill");
+        assert!((bar.rect.height() - DOCK_TAB_HEADER_HEIGHT).abs() < 0.5);
+
+        let active = rects
+            .iter()
+            .find(|r| r.fill == body_fill && (r.rect.height() - DOCK_TAB_HEADER_HEIGHT).abs() < 0.5)
+            .expect("active tab must fill with the panel body fill");
+        assert!(
+            active.rect.width() >= WORKSPACE_TAB_MIN_WIDTH,
+            "active tab must respect the editor minimum width"
+        );
+        assert!(
+            active.rect.width() < 400.0,
+            "active tab must be content-sized, not full-width"
+        );
+
+        let active_outline = rects
+            .iter()
+            .find(|r| r.stroke.width > 0.0 && r.stroke.color == Tokens::DARK.accent)
+            .expect("active tab must carry the accent outline");
+        assert!(
+            active_outline.rect.min.x > active.rect.min.x,
+            "editor tab outlines are inset inside the tab rect"
+        );
+    }
+
+    fn collect_rects<'a>(shape: &'a egui::Shape, out: &mut Vec<&'a egui::epaint::RectShape>) {
+        match shape {
+            egui::Shape::Rect(rect) => out.push(rect),
+            egui::Shape::Vec(children) => {
+                for child in children {
+                    collect_rects(child, out);
+                }
+            }
+            _ => {}
+        }
     }
 
     #[test]
