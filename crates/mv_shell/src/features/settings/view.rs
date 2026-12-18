@@ -22,8 +22,14 @@ use crate::shared::ui::workspace_metrics::{CONTROL_HEIGHT_COMPACT, WORKSPACE_PAD
 pub fn render_settings_view(app: &mut ShellApp, ui: &mut Ui) {
     i18n::register();
     let t = Tokens::get(ui.ctx());
+    mv_canvas::theme::apply_form_style(ui, &t);
 
     let mut state = std::mem::take(&mut app.settings_view_state);
+    let show_project_settings =
+        app.project_path.is_some() && !app.launcher.opened_settings_from_launcher;
+    if !show_project_settings && state.selected_category.is_project() {
+        state.selected_category = SettingsCategory::General;
+    }
 
     // The category list is a resizable left panel, matching the Enums,
     // Entities, Layers, and Tilesets workspaces.
@@ -35,7 +41,7 @@ pub fn render_settings_view(app: &mut ShellApp, ui: &mut Ui) {
         .frame(Frame::new().fill(t.panel))
         .show(ui, |ui| {
             crate::shared::ui::split_panel::lock_panel_content_width(ui, |ui| {
-                render_left_categories(ui, &t, &mut state);
+                render_left_categories(ui, &t, &mut state, show_project_settings);
             });
         });
 
@@ -64,7 +70,12 @@ pub fn render_settings_view(app: &mut ShellApp, ui: &mut Ui) {
     app.settings_view_state = state;
 }
 
-fn render_left_categories(ui: &mut Ui, t: &Tokens, state: &mut SettingsViewState) {
+fn render_left_categories(
+    ui: &mut Ui,
+    t: &Tokens,
+    state: &mut SettingsViewState,
+    show_project: bool,
+) {
     let rect = ui.max_rect();
     let inner = rect.shrink(WORKSPACE_PADDING);
     ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
@@ -99,12 +110,14 @@ fn render_left_categories(ui: &mut Ui, t: &Tokens, state: &mut SettingsViewState
                     }
                 }
 
-                ui.add_space(12.0);
-                hud(ui, tr(keys::GROUP_PROJECT), t.faint);
-                ui.add_space(6.0);
-                for cat in SettingsCategory::PROJECT {
-                    if cat.matches_query(&query_lower) {
-                        category_row(ui, t, state, cat);
+                if show_project {
+                    ui.add_space(12.0);
+                    hud(ui, tr(keys::GROUP_PROJECT), t.faint);
+                    ui.add_space(6.0);
+                    for cat in SettingsCategory::PROJECT {
+                        if cat.matches_query(&query_lower) {
+                            category_row(ui, t, state, cat);
+                        }
                     }
                 }
             });

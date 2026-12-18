@@ -3,7 +3,7 @@
 use super::ring_buffer::{ConsoleFilter, SharedRingBuffer};
 use egui::{FontId, RichText, ScrollArea, TextEdit, Ui};
 use mv_canvas::theme::{self, Tokens};
-use mv_canvas::widgets::{button, hline, hud, hud_elided, tag, toggle_chip, ButtonKind};
+use mv_canvas::widgets::{button, hud, hud_elided, tag, toggle_chip, ButtonKind};
 use mv_ui_api::{EditorCtx, EditorEvent, PanelId, PanelView};
 
 /// Godot-style console panel displaying real-time structured logs.
@@ -133,7 +133,6 @@ impl PanelView for ConsolePanel {
                 cx.status("Copied console logs to clipboard");
             }
         });
-        hline(ui);
 
         // 2. Log message listing
         let entries = self.buffer.filtered_entries(&self.filter);

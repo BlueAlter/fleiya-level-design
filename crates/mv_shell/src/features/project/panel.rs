@@ -193,7 +193,7 @@ impl PanelView for ProjectPanel {
                     ui.vertical_centered(|ui| {
                         ui.add_space(20.0);
                         ui.label(RichText::new("No worlds in project.").color(t.muted));
-                        if button(ui, "+ ADD FIRST WORLD", ButtonKind::Primary, true).clicked() {
+                        if ui.button("+ Add First World").clicked() {
                             let cmd =
                                 AddWorldCommand::new(World::new(WorldId(1), "World_1".to_string()));
                             actions.exec(cmd);

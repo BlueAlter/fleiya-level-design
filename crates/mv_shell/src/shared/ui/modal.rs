@@ -312,7 +312,7 @@ fn modal_button_row<ButtonId: Clone + PartialEq>(
         );
 
         let mut button_widget = Button::new(match btn.kind {
-            ModalButtonKind::Danger => RichText::new(&btn.label).color(Color32::WHITE),
+            ModalButtonKind::Danger => RichText::new(&btn.label).color(t.invert_fg),
             ModalButtonKind::Primary => RichText::new(&btn.label).color(t.invert_fg),
             ModalButtonKind::Normal => RichText::new(&btn.label).color(t.ink),
         })
@@ -320,7 +320,7 @@ fn modal_button_row<ButtonId: Clone + PartialEq>(
 
         match btn.kind {
             ModalButtonKind::Danger => {
-                button_widget = button_widget.fill(Color32::from_rgb(220, 38, 38));
+                button_widget = button_widget.fill(t.bad);
             }
             ModalButtonKind::Primary => {
                 button_widget = button_widget.fill(t.accent);

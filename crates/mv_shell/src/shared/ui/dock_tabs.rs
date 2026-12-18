@@ -14,14 +14,9 @@ use mv_canvas::theme::Tokens;
 /// Height of the header bar in logical pixels.
 pub const DOCK_TAB_HEADER_HEIGHT: f32 = 28.0;
 
-/// Paints the full-width `craft-libs`-style dock header background and bottom hairline.
+/// Paints the full-width `craft-libs`-style dock header background.
 pub fn paint_craft_header_bar(ui: &Ui, t: &Tokens, rect: Rect) {
     ui.painter().rect_filled(rect, CornerRadius::ZERO, t.sunken);
-    ui.painter().hline(
-        rect.x_range(),
-        rect.bottom() - 0.5,
-        Stroke::new(1.0, t.line_strong),
-    );
 }
 
 /// Paints subtle `craft-libs` `GripMarks` upright ticks centered in `strip` when wide enough.
@@ -69,11 +64,6 @@ pub fn craft_dock_tab(
             Rect::from_min_max(tab_rect.min, pos2(tab_rect.max.x, tab_rect.max.y + 1.0)),
             CornerRadius::ZERO,
             body_fill,
-        );
-        ui.painter().hline(
-            tab_rect.x_range(),
-            tab_rect.min.y + 1.0,
-            Stroke::new(2.0, t.accent),
         );
     } else if resp.hovered() {
         ui.painter().rect_filled(tab_rect, CornerRadius::ZERO, t.bg);
@@ -169,9 +159,10 @@ fn workspace_tab_widths(ui: &Ui, labels: &[&str], total_w: f32) -> Vec<f32> {
     let natural: Vec<f32> = labels
         .iter()
         .map(|label| {
+            let t = Tokens::get(ui.ctx());
             let galley =
                 ui.painter()
-                    .layout_no_wrap((*label).to_owned(), font.clone(), Color32::WHITE);
+                    .layout_no_wrap((*label).to_owned(), font.clone(), t.ink_strong);
             (galley.size().x + WORKSPACE_TAB_PAD_X * 2.0).max(WORKSPACE_TAB_MIN_WIDTH)
         })
         .collect();

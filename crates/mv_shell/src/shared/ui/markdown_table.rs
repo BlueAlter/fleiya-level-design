@@ -5,8 +5,8 @@
 //! look cramped.
 
 use egui::{
-    text::LayoutJob, vec2, Color32, CornerRadius, FontFamily, FontId, Pos2, Rect, Sense, Stroke,
-    StrokeKind, TextFormat, Ui,
+    text::LayoutJob, vec2, CornerRadius, FontFamily, FontId, Pos2, Rect, Sense, Stroke, StrokeKind,
+    TextFormat, Ui,
 };
 use mv_canvas::theme::Tokens;
 
@@ -210,11 +210,7 @@ pub(crate) fn render_markdown_table(ui: &mut Ui, t: &Tokens, table: &ParsedTable
     painter.rect_filled(table_rect, CornerRadius::ZERO, t.bg);
 
     // Header row background & divider
-    let header_fill = if t.dark {
-        Color32::from_rgb(28, 31, 38)
-    } else {
-        t.sunken
-    };
+    let header_fill = t.panel;
     let header_rect = Rect::from_min_size(table_rect.min, vec2(total_w, header_h));
     painter.rect_filled(header_rect, CornerRadius::ZERO, header_fill);
 
@@ -236,12 +232,7 @@ pub(crate) fn render_markdown_table(ui: &mut Ui, t: &Tokens, table: &ParsedTable
     for (idx, (galleys, row_h)) in body_rows.into_iter().enumerate() {
         let row_rect = Rect::from_min_size(Pos2::new(table_rect.min.x, y), vec2(total_w, row_h));
         if idx % 2 == 1 {
-            let stripe = if t.dark {
-                Color32::from_rgb(20, 22, 26)
-            } else {
-                t.sunken
-            };
-            painter.rect_filled(row_rect, CornerRadius::ZERO, stripe);
+            painter.rect_filled(row_rect, CornerRadius::ZERO, t.sunken);
         }
 
         let mut cx = table_rect.min.x;
@@ -331,11 +322,7 @@ fn build_cell_layout_job(raw: &str, t: &Tokens, is_header: bool, wrap_w: f32) ->
     let code_fmt = TextFormat {
         font_id: FontId::new(11.5, FontFamily::Monospace),
         color: t.accent_ink,
-        background: if t.dark {
-            Color32::from_rgb(24, 28, 36)
-        } else {
-            t.panel
-        },
+        background: t.panel,
         ..Default::default()
     };
 

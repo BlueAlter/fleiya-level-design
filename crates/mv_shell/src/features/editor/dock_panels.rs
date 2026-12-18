@@ -105,10 +105,12 @@ pub fn render_bottom_dock(app: &mut ShellApp, ui: &mut Ui) -> Option<DockSlotGeo
     let panel = if is_collapsed {
         Panel::bottom("bottom_dock")
             .resizable(false)
+            .show_separator_line(false)
             .exact_size(BottomDockState::COLLAPSED_HEIGHT)
     } else {
         Panel::bottom("bottom_dock")
             .resizable(true)
+            .show_separator_line(false)
             .default_size(desired_height)
             .min_size(min_height)
             .max_size(max_height)
@@ -213,11 +215,6 @@ pub fn render_bottom_dock(app: &mut ShellApp, ui: &mut Ui) -> Option<DockSlotGeo
                     }
                 },
             );
-
-            // Divider under the header.
-            let divider = ui.min_rect().bottom() - 0.5;
-            ui.painter()
-                .hline(ui.max_rect().x_range(), divider, t.hairline());
 
             // Content (only if expanded)
             if !is_collapsed {

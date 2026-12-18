@@ -68,6 +68,7 @@ pub const fn sections_for(tab: usize) -> DetailSections {
 pub fn render_tileset_view(app: &mut ShellApp, ui: &mut Ui) {
     i18n::register();
     let t = Tokens::get(ui.ctx());
+    mv_canvas::theme::apply_form_style(ui, &t);
 
     // Persistent dialog manager
     let dialog_mgr_id = Id::new("tileset_file_dialog_manager");

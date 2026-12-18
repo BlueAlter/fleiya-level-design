@@ -36,6 +36,7 @@ use crate::features::enums::metrics::WORKSPACE_PADDING;
 pub fn render_enum_view(app: &mut ShellApp, ui: &mut Ui) {
     i18n::register();
     let t = Tokens::get(ui.ctx());
+    mv_canvas::theme::apply_form_style(ui, &t);
     let state_id = Id::new("enum_mode_view_transient_state");
     let mut state = ui
         .ctx()

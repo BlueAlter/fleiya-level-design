@@ -1,8 +1,16 @@
 //! Dockable Inspector panel on the right hosting World Settings, Level Properties,
 //! Level Custom Fields, per-level Layer Properties, and Entity Inspector.
 
+<<<<<<< Updated upstream
 use egui::{vec2, Color32, ComboBox, DragValue, Id, RichText, ScrollArea, TextEdit, Ui};
 use mv_canvas::theme::Tokens;
+=======
+use crate::features::layers::visuals_card::apply_tag_event;
+use crate::shared::ui::tag_row::tag_row;
+use crate::shared::ui::workspace_metrics::CONTROL_HEIGHT_FORM;
+use egui::{vec2, ComboBox, DragValue, Id, RichText, ScrollArea, Ui};
+use mv_canvas::theme::{self, Tokens};
+>>>>>>> Stashed changes
 use mv_canvas::widgets::collapsible_group;
 use mv_core::fields::{FieldDef, FieldType, FieldValue};
 use mv_core::level::Level;
@@ -69,7 +77,12 @@ impl PanelView for InspectorPanel {
         ScrollArea::vertical()
             .auto_shrink([false, false])
             .show(ui, |ui| {
+<<<<<<< Updated upstream
                 let content_w = ui.available_width().max(80.0);
+=======
+                theme::apply_form_style(ui, &t);
+                let content_w = (ui.available_width() - 4.0).max(80.0);
+>>>>>>> Stashed changes
                 ui.set_min_width(content_w);
                 ui.set_max_width(content_w);
                 ui.add_space(4.0);
@@ -172,7 +185,10 @@ fn render_world_settings_group(ui: &mut Ui, cx: &mut EditorCtx, t: &Tokens, worl
             table_row(ui, t, "World identifier", |ui| {
                 let w = ui.available_width();
                 if ui
-                    .add_sized([w, ROW_H], row_text_edit(&mut name).desired_width(w))
+                    .add_sized(
+                        [w, ROW_H],
+                        theme::form_text_edit(&mut name).desired_width(w),
+                    )
                     .changed()
                 {
                     changed = true;
@@ -341,6 +357,7 @@ fn render_level_properties_group(ui: &mut Ui, cx: &mut EditorCtx, t: &Tokens, le
 
             table_row(ui, t, "Level identifier", |ui| {
                 let w = ui.available_width();
+<<<<<<< Updated upstream
                 let check_w = 54.0;
                 let text_w = (w - check_w - 4.0).floor().max(24.0);
                 ui.horizontal(|ui| {
@@ -348,6 +365,31 @@ fn render_level_properties_group(ui: &mut Ui, cx: &mut EditorCtx, t: &Tokens, le
                         .add_sized(
                             [text_w, ROW_H],
                             row_text_edit(&mut snap.name).desired_width(text_w),
+=======
+                let check_w = 64.0;
+                if w >= 165.0 {
+                    let text_w = (w - check_w - 4.0).floor().max(24.0);
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 4.0;
+                        if ui
+                            .add_sized(
+                                [text_w, ROW_H],
+                                theme::form_text_edit(&mut snap.name).desired_width(text_w),
+                            )
+                            .changed()
+                        {
+                            changed = true;
+                        }
+                        if ui.checkbox(&mut snap.use_auto_identifier, "auto").changed() {
+                            changed = true;
+                        }
+                    });
+                } else {
+                    if ui
+                        .add_sized(
+                            [w, ROW_H],
+                            theme::form_text_edit(&mut snap.name).desired_width(w),
+>>>>>>> Stashed changes
                         )
                         .changed()
                     {
@@ -603,7 +645,7 @@ fn render_layer_instance_group(
                 if ui
                     .add_sized(
                         [w, ROW_H],
-                        row_text_edit(&mut doc_buf)
+                        theme::form_text_edit(&mut doc_buf)
                             .desired_width(w)
                             .hint_text(doc_hint),
                     )
@@ -825,6 +867,7 @@ fn render_single_level_field_row(
     });
 }
 
+<<<<<<< Updated upstream
 /// Single-line text edit locked to the Inspector row height, with text clipped
 /// so long values never push the parent group wider than its panel.
 fn row_text_edit(buf: &mut String) -> TextEdit<'_> {
@@ -833,6 +876,8 @@ fn row_text_edit(buf: &mut String) -> TextEdit<'_> {
         .clip_text(true)
 }
 
+=======
+>>>>>>> Stashed changes
 /// Read-only IID row: monospace muted text truncated to fit with the full value
 /// on hover, plus a `Copy` button that copies the untouched IID string.
 fn render_iid_row(ui: &mut Ui, t: &Tokens, iid: &mv_core::Iid) {

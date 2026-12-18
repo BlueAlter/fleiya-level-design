@@ -7,7 +7,7 @@
 use egui::{vec2, Color32, ComboBox, CornerRadius, DragValue, Response, RichText, TextEdit, Ui};
 use glam::IVec2;
 use mv_canvas::icons::Icon;
-use mv_canvas::theme::Tokens;
+use mv_canvas::theme::{form_text_edit, Tokens, FORM_CONTROL_H};
 use mv_core::defs::{EnumDef, TilesetDef};
 use mv_core::fields::{FieldDef, FieldType, FieldValue, TextLanguageMode};
 use mv_core::id::{EntityDefId, EntityId, EnumDefId};
@@ -160,8 +160,13 @@ pub(crate) fn uniform_button(ui: &mut Ui, label: &str, min_w: f32, enabled: bool
         egui::Button::new(RichText::new(label).size(11.5).color(t.ink_strong))
             .fill(t.sunken)
             .stroke(egui::Stroke::new(1.0, t.line_strong))
+<<<<<<< Updated upstream
             .corner_radius(CornerRadius::same(2))
             .min_size(vec2(min_w, 22.0)),
+=======
+            .corner_radius(CornerRadius::same(3))
+            .min_size(vec2(min_w, FORM_CONTROL_H)),
+>>>>>>> Stashed changes
     )
 }
 
@@ -231,7 +236,12 @@ pub fn field_value_editor(
                 FieldValue::String(v) => v.clone(),
                 _ => String::new(),
             };
+<<<<<<< Updated upstream
             let response = ui.add(TextEdit::singleline(&mut current).desired_width(ctx.width));
+=======
+            let w = ctx.width.min(ui.available_width()).max(32.0);
+            let response = ui.add(form_text_edit(&mut current).desired_width(w));
+>>>>>>> Stashed changes
             if response.changed() {
                 *value = FieldValue::String(current);
             }
@@ -266,7 +276,7 @@ pub fn field_value_editor(
                     ctx.width
                 };
                 let response = ui.add(
-                    TextEdit::singleline(&mut current)
+                    form_text_edit(&mut current)
                         .hint_text("relative/path/to/file")
                         .desired_width(w),
                 );

@@ -284,6 +284,18 @@ const fn rgba(r: u8, g: u8, b: u8, a: u8) -> Color32 {
     Color32::from_rgba_unmultiplied_const(r, g, b, a)
 }
 
+const fn color_dist(a: Color32, b: Color32) -> i32 {
+    a.r().abs_diff(b.r()) as i32 + a.g().abs_diff(b.g()) as i32 + a.b().abs_diff(b.b()) as i32
+}
+
+const fn mix_const(a: Color32, b: Color32, num: u16, den: u16) -> Color32 {
+    let inv = den - num;
+    let r = (a.r() as u16 * inv + b.r() as u16 * num) / den;
+    let g = (a.g() as u16 * inv + b.g() as u16 * num) / den;
+    let bl = (a.b() as u16 * inv + b.b() as u16 * num) / den;
+    Color32::from_rgb(r as u8, g as u8, bl as u8)
+}
+
 /// Builds a full token set from a palette's core colours.
 ///
 /// Grid, axis and selection overlays are derived from those colours so new
@@ -312,6 +324,22 @@ const fn palette(
     let (grid_minor_a, grid_major_a) = if dark { (14, 30) } else { (16, 34) };
     let axis_a = if dark { 90 } else { 80 };
     let selection_a = if dark { 46 } else { 36 };
+
+    // Guarantee hairlines and control outlines stay visibly distinct from panel/sunken surfaces.
+    let line = if color_dist(line, panel) < 28
+        || color_dist(line, sunken) < 24
+        || color_dist(line, bg) < 24
+    {
+        mix_const(sunken, ink, 16, 100)
+    } else {
+        line
+    };
+    let line_strong = if color_dist(line_strong, sunken) < 42 || color_dist(line_strong, panel) < 42
+    {
+        mix_const(sunken, ink, 28, 100)
+    } else {
+        line_strong
+    };
 
     Tokens {
         dark,
@@ -601,7 +629,7 @@ impl Tokens {
         ink_strong: rgb(253, 246, 227),
         muted: rgb(101, 123, 131),
         faint: rgb(88, 110, 117),
-        line: rgb(0, 37, 47),
+        line: rgb(14, 67, 80),
         line_strong: rgb(21, 80, 95),
         accent: rgb(38, 139, 210),
         accent_ink: rgb(253, 246, 227),
@@ -1145,6 +1173,54 @@ fn visuals(t: &Tokens) -> Visuals {
     v
 }
 
+/// Standard height for form, inspector, and modal input controls (`32.0 px`).
+pub const FORM_CONTROL_H: f32 = 32.0;
+
+/// Applies the 32 px rounded-3px form field style (`TextEdit`, `DragValue`,
+/// `ComboBox`, `Button`, `Checkbox`) to `ui` using the active [`Tokens`].
+pub fn apply_form_style(ui: &mut egui::Ui, t: &Tokens) {
+    let style = ui.style_mut();
+    style.spacing.interact_size.y = FORM_CONTROL_H;
+    style.spacing.button_padding = egui::vec2(8.0, 4.0);
+    let corner = CornerRadius::same(3);
+    let visuals = &mut style.visuals;
+    visuals.extreme_bg_color = t.sunken;
+    visuals.widgets.noninteractive.bg_fill = t.sunken;
+    visuals.widgets.noninteractive.bg_stroke = t.hairline();
+    visuals.widgets.noninteractive.corner_radius = corner;
+    visuals.widgets.inactive.bg_fill = t.sunken;
+    visuals.widgets.inactive.weak_bg_fill = t.sunken;
+    visuals.widgets.inactive.bg_stroke = t.outline();
+    visuals.widgets.inactive.fg_stroke = Stroke::new(1.0, t.ink);
+    visuals.widgets.inactive.corner_radius = corner;
+    let hover_stroke = Stroke::new(1.0, mix(t.line_strong, t.ink, 0.25));
+    visuals.widgets.hovered.bg_fill = t.sunken;
+    visuals.widgets.hovered.weak_bg_fill = t.panel;
+    visuals.widgets.hovered.bg_stroke = hover_stroke;
+    visuals.widgets.hovered.fg_stroke = Stroke::new(1.0, t.ink_strong);
+    visuals.widgets.hovered.corner_radius = corner;
+    visuals.widgets.active.bg_fill = t.sunken;
+    visuals.widgets.active.weak_bg_fill = t.panel;
+    visuals.widgets.active.bg_stroke = Stroke::new(1.5, t.accent);
+    visuals.widgets.active.fg_stroke = Stroke::new(1.0, t.ink_strong);
+    visuals.widgets.active.corner_radius = corner;
+    visuals.widgets.open.bg_fill = t.sunken;
+    visuals.widgets.open.weak_bg_fill = t.panel;
+    visuals.widgets.open.bg_stroke = hover_stroke;
+    visuals.widgets.open.fg_stroke = Stroke::new(1.0, t.ink_strong);
+    visuals.widgets.open.corner_radius = corner;
+}
+
+/// Single-line text edit locked to [`FORM_CONTROL_H`] (`32 px`) with vertical
+/// centering, standard horizontal padding, and text clipping.
+pub fn form_text_edit(buf: &mut String) -> egui::TextEdit<'_> {
+    egui::TextEdit::singleline(buf)
+        .min_size(egui::vec2(0.0, FORM_CONTROL_H))
+        .vertical_align(egui::Align::Center)
+        .margin(egui::Margin::symmetric(8, 6))
+        .clip_text(true)
+}
+
 /// Applies both appearances and the editor's typography/spacing.
 ///
 /// `ctx.set_fonts` (called by [`install_fonts`]) only takes effect on the next
@@ -1563,5 +1639,33 @@ mod tests {
             FontFamily::Name(crate::icons::FONT_FAMILY.into())
         );
         output.textures_delta.clear();
+    }
+
+    #[test]
+    fn all_palettes_have_visible_outlines() {
+        for family in ThemeFamily::ALL {
+            for dark in [true, false] {
+                let t = if dark {
+                    family.dark_tokens()
+                } else {
+                    family.light_tokens()
+                };
+                assert!(
+                    color_dist(t.line, t.panel) > 0 && color_dist(t.line, t.sunken) > 0,
+                    "{family:?} (dark={dark}) line {:?} must differ from panel {:?} and sunken {:?}",
+                    t.line,
+                    t.panel,
+                    t.sunken
+                );
+                assert!(
+                    color_dist(t.line_strong, t.panel) > 0
+                        && color_dist(t.line_strong, t.sunken) > 0,
+                    "{family:?} (dark={dark}) line_strong {:?} must differ from panel {:?} and sunken {:?}",
+                    t.line_strong,
+                    t.panel,
+                    t.sunken
+                );
+            }
+        }
     }
 }
