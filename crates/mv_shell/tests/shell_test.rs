@@ -1,5 +1,6 @@
 use egui::Context;
 use mv_core::command::{Command, DocKind};
+use mv_core::defs::EnumDef;
 use mv_core::error::CoreError;
 use mv_core::id::EnumDefId;
 use mv_core::project::Project;
@@ -8,9 +9,7 @@ use mv_shell::features::editor::dock_layout::{BottomDockState, DockSlotLocation,
 use mv_shell::ShellApp;
 use mv_ui_api::context::EditorCtx;
 use mv_ui_api::events::EditorEvent;
-use mv_ui_api::view::{DocumentView, PanelId, PanelView};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use mv_ui_api::view::{PanelId, PanelView};
 
 #[derive(Debug)]
 struct TestCommand {
@@ -38,27 +37,6 @@ impl Command for TestCommand {
 
     fn as_any(&self) -> &dyn std::any::Any {
         self
-    }
-}
-
-struct TestDocView {
-    kind: DocKind,
-    valid: Arc<AtomicBool>,
-}
-
-impl DocumentView for TestDocView {
-    fn title(&self, _p: &Project) -> String {
-        "Test Settings".to_string()
-    }
-
-    fn ui(&mut self, _ui: &mut egui::Ui, _cx: &mut EditorCtx) {}
-
-    fn is_valid(&self, _p: &Project) -> bool {
-        self.valid.load(Ordering::SeqCst)
-    }
-
-    fn doc_kind(&self) -> DocKind {
-        self.kind
     }
 }
 
@@ -110,20 +88,12 @@ fn test_dock_layout_panel_movement_and_collapse() {
 
 #[test]
 fn test_document_tab_deduplication_and_opening() {
-    let mut app = ShellApp::new(Project::new("TestProject"));
-    let valid_flag = Arc::new(AtomicBool::new(true));
-    let valid_clone = valid_flag.clone();
-
-    app.registry_mut().register_document_factory(move |kind| {
-        if kind == DocKind::EnumDef(EnumDefId(1)) {
-            Some(Box::new(TestDocView {
-                kind,
-                valid: valid_clone.clone(),
-            }))
-        } else {
-            None
-        }
-    });
+    let mut project = Project::new("TestProject");
+    project
+        .defs
+        .enums
+        .push(EnumDef::new(EnumDefId(1), "TestEnum"));
+    let mut app = ShellApp::new(project);
 
     // 1. Open document for the first time
     app.open_document(DocKind::EnumDef(EnumDefId(1)));
@@ -146,21 +116,13 @@ fn test_document_tab_deduplication_and_opening() {
 
 #[test]
 fn test_dirty_indicator_and_automatic_tab_close_on_invalid() {
-    let mut app = ShellApp::new(Project::new("TestProject"));
+    let mut project = Project::new("TestProject");
+    project
+        .defs
+        .enums
+        .push(EnumDef::new(EnumDefId(1), "TestEnum"));
+    let mut app = ShellApp::new(project);
     app.active_mode = AppMode::Editor;
-    let valid_flag = Arc::new(AtomicBool::new(true));
-    let valid_clone = valid_flag.clone();
-
-    app.registry_mut().register_document_factory(move |kind| {
-        if kind == DocKind::EnumDef(EnumDefId(1)) {
-            Some(Box::new(TestDocView {
-                kind,
-                valid: valid_clone.clone(),
-            }))
-        } else {
-            None
-        }
-    });
 
     app.open_document(DocKind::EnumDef(EnumDefId(1)));
 
@@ -189,7 +151,7 @@ fn test_dirty_indicator_and_automatic_tab_close_on_invalid() {
     assert_eq!(app.open_documents.len(), 1);
 
     // Invalidate document (simulating deletion of underlying level/entity def)
-    valid_flag.store(false, Ordering::SeqCst);
+    app.project.defs.enums.clear();
 
     // Render next frame -> document tab should automatically close per is_valid() == false
     let mut output2 = ctx.run_ui(Default::default(), |ui| {

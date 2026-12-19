@@ -346,6 +346,7 @@ fn current_project_categories_render_with_project_footer() {
 
     let mut app = ShellApp::new(Project::new("Render Project"));
     app.active_mode = AppMode::Settings;
+    app.project_path = Some(std::path::PathBuf::from("/tmp/render-project.mvproj"));
     app.settings_view_state.selected_category = SettingsCategory::ProjectGeneral;
 
     let raw_input = RawInput {

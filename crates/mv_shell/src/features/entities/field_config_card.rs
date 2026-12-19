@@ -69,15 +69,7 @@ fn render_selected_field_config_inner(
     def: &EntityDef,
     field_idx: usize,
     orig: &FieldDef,
-<<<<<<< Updated upstream
 ) {
-=======
-    export_to_toc_parent: Option<bool>,
-    is_level_field: bool,
-    entity_tile_ctx: Option<(&mut EntityViewState, EntityDefId)>,
-) -> Option<FieldDef> {
-    mv_canvas::theme::apply_form_style(ui, t);
->>>>>>> Stashed changes
     let mut draft = orig.clone();
     let mut changed = false;
     let enums = app.project.defs.enums.clone();
