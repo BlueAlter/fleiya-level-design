@@ -637,6 +637,7 @@ fn render_single_value_editor(
         FieldType::FilePath => {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
+                ui.spacing_mut().interact_size.y = CONTROL_H;
                 let btn_w = 26.0;
                 let text_w = (avail - btn_w - 4.0).max(1.0);
                 if ui
