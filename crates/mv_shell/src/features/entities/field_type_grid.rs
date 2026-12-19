@@ -137,7 +137,7 @@ const TYPE_CARDS: [TypeCardSpec; 11] = [
 ];
 
 /// Renders symmetric equal-width `+ SINGLE VALUE` and `+ ARRAY` buttons that open
-/// LDtk's 5-column colored 11-type grid picker popup.
+/// LDtk's 5-column colored type grid picker popup.
 pub fn render_add_field_buttons(
     ui: &mut Ui,
     app: &ShellApp,
@@ -152,6 +152,7 @@ pub fn render_add_field_buttons(
         left_w,
         ("entity_add", entity_id),
         true,
+        true,
     )
 }
 
@@ -163,6 +164,7 @@ pub(crate) fn render_add_field_buttons_for_enums(
     left_w: f32,
     salt: impl std::hash::Hash + Copy + std::fmt::Debug,
     show_back: bool,
+    allow_entity_ref: bool,
 ) -> Option<FieldType> {
     let mut picked: Option<FieldType> = None;
     let gap = 6.0;
@@ -180,6 +182,7 @@ pub(crate) fn render_add_field_buttons_for_enums(
             false,
             btn_w,
             show_back,
+            allow_entity_ref,
         ) {
             picked = Some(ft);
         }
@@ -193,6 +196,7 @@ pub(crate) fn render_add_field_buttons_for_enums(
             true,
             btn_w,
             show_back,
+            allow_entity_ref,
         ) {
             picked = Some(ft);
         }
@@ -242,6 +246,7 @@ fn render_grid_trigger(
     wrap_array: bool,
     width: f32,
     show_back: bool,
+    allow_entity_ref: bool,
 ) -> Option<FieldType> {
     let btn_id = ui.make_persistent_id(salt);
     let popup_id = btn_id.with("type_grid_popup");
@@ -297,8 +302,16 @@ fn render_grid_trigger(
         .id(popup_id)
         .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
         .show(|ui| {
-            let (picked_type, close_popup) =
-                render_type_grid_selector_for_enums(ui, enums, t, popup_id, None, true, show_back);
+            let (picked_type, close_popup) = render_type_grid_selector_for_enums(
+                ui,
+                enums,
+                t,
+                popup_id,
+                None,
+                true,
+                show_back,
+                allow_entity_ref,
+            );
             if let Some(ft) = picked_type {
                 chosen = Some(ft);
                 Popup::close_id(ui.ctx(), popup_id);
@@ -347,9 +360,11 @@ pub(crate) fn render_type_grid_selector(
         current_enum,
         auto_single_enum,
         true,
+        true,
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn render_type_grid_selector_for_enums(
     ui: &mut Ui,
     enums: &[EnumDef],
@@ -358,6 +373,7 @@ fn render_type_grid_selector_for_enums(
     current_enum: Option<EnumDefId>,
     auto_single_enum: bool,
     show_back: bool,
+    allow_entity_ref: bool,
 ) -> (Option<FieldType>, bool) {
     let card_w = 74.0;
     let card_h = 66.0;
@@ -416,11 +432,11 @@ fn render_type_grid_selector_for_enums(
             }
         }
     } else {
-        let chunks: Vec<_> = TYPE_CARDS.chunks(5).collect();
-        for (row_idx, chunk) in chunks.iter().enumerate() {
+        let cards = visible_type_cards(allow_entity_ref);
+        for (row_idx, chunk) in cards.chunks(5).enumerate() {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = spacing;
-                for spec in *chunk {
+                for &spec in chunk {
                     if render_type_card(ui, t, spec, vec2(card_w, card_h)) {
                         match spec.kind {
                             TypeCardKind::Int => chosen = Some(FieldType::Int),
@@ -449,7 +465,7 @@ fn render_type_grid_selector_for_enums(
                     }
                 }
             });
-            if row_idx + 1 < chunks.len() {
+            if row_idx + 1 < cards.len().div_ceil(5) {
                 ui.add_space(spacing);
             }
         }
@@ -558,4 +574,30 @@ fn render_type_card(ui: &mut Ui, t: &Tokens, spec: &TypeCardSpec, size: egui::Ve
     }
 
     resp.clicked()
+}
+
+fn visible_type_cards(allow_entity_ref: bool) -> Vec<&'static TypeCardSpec> {
+    TYPE_CARDS
+        .iter()
+        .filter(|spec| allow_entity_ref || !matches!(spec.kind, TypeCardKind::EntityRef))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn entity_ref_type_card_only_shown_for_entity_fields() {
+        assert_eq!(visible_type_cards(true).len(), TYPE_CARDS.len());
+        assert!(visible_type_cards(true)
+            .iter()
+            .any(|spec| matches!(spec.kind, TypeCardKind::EntityRef)));
+
+        let restricted = visible_type_cards(false);
+        assert_eq!(restricted.len(), TYPE_CARDS.len() - 1);
+        assert!(restricted
+            .iter()
+            .all(|spec| !matches!(spec.kind, TypeCardKind::EntityRef)));
+    }
 }

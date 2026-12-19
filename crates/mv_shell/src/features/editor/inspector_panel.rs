@@ -745,6 +745,7 @@ fn render_single_level_field_row(
 ) {
     let enum_defs = cx.project().defs.enums.clone();
     let choices = entity_choices(cx.project());
+    let project_root = cx.assets().project_dir();
     let current = level.fields.get(&fdef.name).cloned();
     let mut val = current
         .clone()
@@ -792,7 +793,13 @@ fn render_single_level_field_row(
                             ui.set_max_width(field_w);
                             let resp =
                                 field_value_editor(ui, &mut val, &fdef.field_type, &editor_ctx);
-                            if resp.changed {
+                            let browsed = crate::shared::file_dialog::browse_file_value(
+                                resp.browse_file,
+                                &fdef.accept_file_types,
+                                project_root.as_deref(),
+                                &mut val,
+                            );
+                            if resp.changed || browsed {
                                 let coerced = coerce_for_field_def(&val, fdef, &enum_defs);
                                 pending_cmd = Some(SetLevelFieldValuesCommand::with_stroke(
                                     level.id,
@@ -816,7 +823,13 @@ fn render_single_level_field_row(
                     });
                 } else {
                     let resp = field_value_editor(ui, &mut val, &fdef.field_type, &editor_ctx);
-                    if resp.changed {
+                    let browsed = crate::shared::file_dialog::browse_file_value(
+                        resp.browse_file,
+                        &fdef.accept_file_types,
+                        project_root.as_deref(),
+                        &mut val,
+                    );
+                    if resp.changed || browsed {
                         let coerced = coerce_for_field_def(&val, fdef, &enum_defs);
                         pending_cmd = Some(SetLevelFieldValuesCommand::with_stroke(
                             level.id,

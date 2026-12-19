@@ -91,6 +91,8 @@ pub struct CustomDataCardOutcome {
     pub card_rect: egui::Rect,
     /// `(element_index_if_array)` when a Tile picker button is clicked.
     pub pick_tile: Option<Option<usize>>,
+    /// `(element_index_if_array)` when a File browse button is clicked.
+    pub browse_file: Option<Option<usize>>,
 }
 
 /// Renders a Tileset-specific custom data card with adaptive height and uniform 22px controls.
@@ -104,6 +106,7 @@ pub fn render_custom_data_card(
     let mut changed = false;
     let mut delete_requested = false;
     let mut pick_tile = None;
+    let mut browse_file = None;
     let mut drag_resp_out: Option<egui::Response> = None;
 
     let card_w = ui.available_width();
@@ -277,12 +280,14 @@ pub fn render_custom_data_card(
                                                     .monospace()
                                                     .color(t.muted),
                                             );
-                                            let (ev_changed, ev_pick) = match inner.as_ref() {
+                                            let (ev_changed, ev_pick, ev_browse) = match inner
+                                                .as_ref()
+                                            {
                                                 FieldType::Enum(default_eid) => {
                                                     let (mut eid, mut ev_str) =
                                                         parse_enum_elem(elem_val, *default_eid);
                                                     let mut elem_ft = FieldType::Enum(eid);
-                                                    let (c, p) = render_single_value_editor(
+                                                    let (c, p, b) = render_single_value_editor(
                                                         ui,
                                                         t,
                                                         project,
@@ -297,7 +302,7 @@ pub fn render_custom_data_card(
                                                         }
                                                         *elem_val = format!("{}:{}", eid.0, ev_str);
                                                     }
-                                                    (c, p)
+                                                    (c, p, b)
                                                 }
                                                 other_inner => {
                                                     let mut elem_ft = other_inner.clone();
@@ -317,6 +322,9 @@ pub fn render_custom_data_card(
                                             }
                                             if ev_pick {
                                                 pick_tile = Some(Some(e_idx));
+                                            }
+                                            if ev_browse {
+                                                browse_file = Some(Some(e_idx));
                                             }
                                             if icon_button(
                                                 ui,
@@ -364,7 +372,7 @@ pub fn render_custom_data_card(
                     }
                 }
                 other_ft => {
-                    let (v_changed, v_pick) = render_single_value_editor(
+                    let (v_changed, v_pick, v_browse) = render_single_value_editor(
                         ui,
                         t,
                         project,
@@ -379,6 +387,9 @@ pub fn render_custom_data_card(
                     if v_pick {
                         pick_tile = Some(None);
                     }
+                    if v_browse {
+                        browse_file = Some(None);
+                    }
                 }
             }
         });
@@ -390,6 +401,7 @@ pub fn render_custom_data_card(
         drag_handle_resp,
         card_rect: frame_resp.response.rect,
         pick_tile,
+        browse_file,
     }
 }
 
@@ -424,7 +436,8 @@ pub fn join_array_values(elems: &[String]) -> String {
     out
 }
 
-/// Renders a single value editor with uniform 22px height. Returns `(changed, tile_pick_clicked)`.
+/// Renders a single value editor with uniform 22px height.
+/// Returns `(changed, tile_pick_clicked, browse_file_clicked)`.
 fn render_single_value_editor(
     ui: &mut Ui,
     t: &Tokens,
@@ -433,9 +446,10 @@ fn render_single_value_editor(
     val: &mut String,
     salt: impl egui::AsId,
     has_trailing_btn: bool,
-) -> (bool, bool) {
+) -> (bool, bool, bool) {
     let mut changed = false;
     let mut pick_tile = false;
+    let mut browse_file = false;
     let reserve = if has_trailing_btn { 26.0 } else { 0.0 };
     let avail = (ui.available_width() - reserve).max(1.0);
 
@@ -620,6 +634,31 @@ fn render_single_value_editor(
                 pick_tile = true;
             }
         }
+        FieldType::FilePath => {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                let btn_w = 26.0;
+                let text_w = (avail - btn_w - 4.0).max(1.0);
+                if ui
+                    .add_sized(
+                        [text_w, CONTROL_H],
+                        TextEdit::singleline(val)
+                            .desired_width(text_w)
+                            .hint_text("relative/path/to/file"),
+                    )
+                    .changed()
+                {
+                    changed = true;
+                }
+                if ui
+                    .add_sized([btn_w, CONTROL_H], Button::new("..."))
+                    .on_hover_text("Browse file")
+                    .clicked()
+                {
+                    browse_file = true;
+                }
+            });
+        }
         _ => {
             if ui
                 .add_sized(
@@ -635,7 +674,7 @@ fn render_single_value_editor(
         }
     }
 
-    (changed, pick_tile)
+    (changed, pick_tile, browse_file)
 }
 
 fn parse_enum_elem(

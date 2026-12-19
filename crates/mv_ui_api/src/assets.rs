@@ -32,6 +32,11 @@ pub trait AssetService: Send + Sync {
 
     /// Invalidates and evicts the cached texture for the given path.
     fn invalidate(&self, relative_path: &str);
+
+    /// Returns the active project root directory, when known.
+    fn project_dir(&self) -> Option<std::path::PathBuf> {
+        None
+    }
 }
 
 /// Fallback no-op asset service for headless environments or unit tests.

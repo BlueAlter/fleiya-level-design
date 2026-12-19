@@ -7,7 +7,8 @@
 //! [`FileDialogOutcome::Unavailable`] immediately instead of trying to show a native
 //! dialog. Set `MV_DISABLE_FILE_DIALOGS=1` to force that fallback on a desktop.
 
-use std::path::PathBuf;
+use mv_core::fields::FieldValue;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 
 /// Result produced by a file dialog request.
@@ -156,6 +157,70 @@ pub(crate) fn normalize_project_path(path: PathBuf) -> PathBuf {
     }
 }
 
+/// Opens a native file picker and returns the picked path relative to `root`
+/// when it lives inside the project, using forward slashes for storage.
+pub(crate) fn pick_file_relative_to(
+    root: Option<&Path>,
+    accept_extensions: &[String],
+) -> Option<String> {
+    let mut dialog = rfd::FileDialog::new();
+    if let Some(root) = root {
+        dialog = dialog.set_directory(root);
+    }
+    if !accept_extensions.is_empty() {
+        let exts: Vec<&str> = accept_extensions.iter().map(String::as_str).collect();
+        dialog = dialog.add_filter("Allowed files", &exts);
+    }
+    let picked = dialog.pick_file()?;
+    Some(format_picked_path(root, &picked))
+}
+
+fn format_picked_path(root: Option<&Path>, picked: &Path) -> String {
+    let path = root
+        .and_then(|root| picked.strip_prefix(root).ok())
+        .unwrap_or(picked);
+    path.to_string_lossy().replace('\\', "/")
+}
+
+/// Opens a file picker for a `FilePath` value or array element and updates it in place.
+pub(crate) fn browse_file_value(
+    browse_request: Option<Option<usize>>,
+    accept_extensions: &[String],
+    root: Option<&Path>,
+    value: &mut FieldValue,
+) -> bool {
+    let Some(array_index) = browse_request else {
+        return false;
+    };
+    let Some(picked) = pick_file_relative_to(root, accept_extensions) else {
+        return false;
+    };
+    apply_picked_file_value(value, array_index, picked)
+}
+
+fn apply_picked_file_value(
+    value: &mut FieldValue,
+    array_index: Option<usize>,
+    picked: String,
+) -> bool {
+    match array_index {
+        None => {
+            *value = FieldValue::FilePath(picked);
+            true
+        }
+        Some(index) => match value {
+            FieldValue::Array(items) => {
+                let Some(slot) = items.get_mut(index) else {
+                    return false;
+                };
+                *slot = FieldValue::FilePath(picked);
+                true
+            }
+            _ => false,
+        },
+    }
+}
+
 #[cfg(any(
     target_os = "linux",
     target_os = "freebsd",
@@ -235,5 +300,50 @@ mod tests {
             normalize_project_path(PathBuf::from("/tmp/archive.backup")),
             PathBuf::from("/tmp/archive.backup")
         );
+    }
+
+    #[test]
+    fn picked_path_is_relativized_to_project_root() {
+        let root = Path::new("game");
+        let inside = root.join("assets").join("hero.png");
+        assert_eq!(format_picked_path(Some(root), &inside), "assets/hero.png");
+        let outside = Path::new("other").join("hero.png");
+        assert_eq!(format_picked_path(Some(root), &outside), "other/hero.png");
+        assert_eq!(format_picked_path(None, &inside), "game/assets/hero.png");
+    }
+
+    #[test]
+    fn picked_file_value_updates_single_and_array_entries() {
+        let mut single = FieldValue::FilePath(String::new());
+        assert!(apply_picked_file_value(&mut single, None, "a.lua".into()));
+        assert_eq!(single, FieldValue::FilePath("a.lua".into()));
+
+        let mut array = FieldValue::Array(vec![
+            FieldValue::FilePath("old.lua".into()),
+            FieldValue::FilePath("keep.lua".into()),
+        ]);
+        assert!(apply_picked_file_value(
+            &mut array,
+            Some(0),
+            "new.lua".into()
+        ));
+        assert_eq!(
+            array,
+            FieldValue::Array(vec![
+                FieldValue::FilePath("new.lua".into()),
+                FieldValue::FilePath("keep.lua".into()),
+            ])
+        );
+        assert!(!apply_picked_file_value(
+            &mut array,
+            Some(5),
+            "missing.lua".into()
+        ));
+        let mut not_array = FieldValue::FilePath(String::new());
+        assert!(!apply_picked_file_value(
+            &mut not_array,
+            Some(0),
+            "x.lua".into()
+        ));
     }
 }

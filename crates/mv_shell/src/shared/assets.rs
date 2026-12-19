@@ -128,4 +128,8 @@ impl AssetService for ShellAssetService {
             }
         }
     }
+
+    fn project_dir(&self) -> Option<PathBuf> {
+        self.project_dir.read().ok().and_then(|dir| dir.clone())
+    }
 }

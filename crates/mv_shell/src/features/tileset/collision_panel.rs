@@ -619,6 +619,7 @@ fn render_custom_properties_panel(
                 ui,
                 t,
                 project,
+                assets,
                 ("tileset_col_props_scroll", tile_id, shape_id),
                 &mut entries,
                 &mut dirty,

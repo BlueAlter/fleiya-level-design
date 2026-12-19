@@ -1754,23 +1754,10 @@ impl ShellApp {
                     array_index,
                     accept_extensions,
                 } => {
-                    let mut dialog = rfd::FileDialog::new();
-                    if let Some(root) = self.project_path.as_deref().and_then(|p| p.parent()) {
-                        dialog = dialog.set_directory(root);
-                    }
-                    if !accept_extensions.is_empty() {
-                        let exts: Vec<&str> =
-                            accept_extensions.iter().map(String::as_str).collect();
-                        dialog = dialog.add_filter("Allowed files", &exts);
-                    }
-                    if let Some(picked) = dialog.pick_file() {
-                        let rel = self
-                            .project_path
-                            .as_deref()
-                            .and_then(|p| p.parent())
-                            .and_then(|root| picked.strip_prefix(root).ok())
-                            .map(|p| p.to_string_lossy().replace('\\', "/"))
-                            .unwrap_or_else(|| picked.to_string_lossy().replace('\\', "/"));
+                    if let Some(rel) = crate::shared::file_dialog::pick_file_relative_to(
+                        self.project_path.as_deref().and_then(|p| p.parent()),
+                        &accept_extensions,
+                    ) {
                         let updates: Vec<mv_feature_entities::EntityFieldUpdate> = entity_ids
                             .iter()
                             .filter_map(|&eid| {

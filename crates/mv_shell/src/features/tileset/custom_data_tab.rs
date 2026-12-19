@@ -113,6 +113,7 @@ pub(super) fn render_entries_scroll(
     ui: &mut Ui,
     t: &Tokens,
     project: &Project,
+    assets: &dyn AssetService,
     scroll_salt: impl std::hash::Hash + std::fmt::Debug,
     entries: &mut Vec<TileCustomDataEntry>,
     dirty: &mut bool,
@@ -171,6 +172,34 @@ pub(super) fn render_entries_scroll(
                         if let Some(elem_opt) = outcome.pick_tile {
                             *tile_pick_req = Some((idx, elem_opt));
                         }
+                        if let Some(elem_opt) = outcome.browse_file {
+                            let root = assets.project_dir();
+                            if let Some(picked) = crate::shared::file_dialog::pick_file_relative_to(
+                                root.as_deref(),
+                                &[],
+                            ) {
+                                let entry = &mut entries[idx];
+                                let updated = match elem_opt {
+                                    None => {
+                                        entry.value = picked;
+                                        true
+                                    }
+                                    Some(e_idx) => {
+                                        let mut elems = split_array_values(&entry.value);
+                                        if let Some(slot) = elems.get_mut(e_idx) {
+                                            *slot = picked;
+                                            entry.value = join_array_values(&elems);
+                                            true
+                                        } else {
+                                            false
+                                        }
+                                    }
+                                };
+                                if updated {
+                                    *dirty = true;
+                                }
+                            }
+                        }
                         if outcome
                             .drag_handle_resp
                             .drag_started_by(egui::PointerButton::Primary)
@@ -221,6 +250,7 @@ pub(super) fn render_entries_footer(
                     t,
                     btns_w,
                     "ts_cd_grid",
+                    false,
                     false,
                 )
             {
@@ -358,6 +388,7 @@ pub fn render_custom_data_panel(
                     ui,
                     t,
                     project,
+                    assets,
                     ("tileset_custom_data_scroll", tile_id),
                     entries,
                     dirty,

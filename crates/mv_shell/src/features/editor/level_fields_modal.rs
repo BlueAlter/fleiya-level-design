@@ -19,7 +19,9 @@ use mv_feature_world::{
 
 use crate::features::editor::shell_app::ShellApp;
 use crate::features::entities::field_config_card::render_field_config_form;
-use crate::features::entities::field_type_grid::{field_type_color, render_add_field_buttons};
+use crate::features::entities::field_type_grid::{
+    field_type_color, render_add_field_buttons_for_enums,
+};
 use crate::features::entities::fields_editor::compact_type_badge;
 use crate::shared::ui::drag_list::DragListState;
 use crate::shared::ui::reorder_list::{reorder_list, ListItem};
@@ -389,12 +391,14 @@ fn render_left_fields_panel(
         .show(ui, |ui| {
             let footer_w = (panel_w - 20.0).max(140.0);
             ui.set_width(footer_w);
-            if let Some(ft) = render_add_field_buttons(
+            if let Some(ft) = render_add_field_buttons_for_enums(
                 ui,
-                app,
+                &app.project.defs.enums,
                 t,
                 footer_w,
-                mv_core::id::EntityDefId(0x4C56_4C46),
+                ("level_fields_add", 0u64),
+                true,
+                false,
             ) {
                 add_type = Some(ft);
             }

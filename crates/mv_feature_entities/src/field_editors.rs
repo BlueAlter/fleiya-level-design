@@ -45,6 +45,8 @@ pub struct FieldEditorContext<'a> {
     pub array_max_length: Option<u32>,
     /// Whether canvas `Pick` buttons (`Point` / `EntityRef`) are enabled.
     pub can_pick_canvas: bool,
+    /// Whether the browse button for `FilePath` inputs is enabled.
+    pub can_browse_file: bool,
     /// Language mode hint for `Multilines`.
     pub text_language_mode: Option<TextLanguageMode>,
     /// Optional prefix for numeric fields.
@@ -71,6 +73,7 @@ impl<'a> FieldEditorContext<'a> {
             array_min_length: None,
             array_max_length: None,
             can_pick_canvas: false,
+            can_browse_file: true,
             text_language_mode: None,
             prefix: None,
             suffix: None,
@@ -90,6 +93,12 @@ impl<'a> FieldEditorContext<'a> {
         self.prefix = field.editor_text_prefix.as_deref();
         self.suffix = field.editor_text_suffix.as_deref();
         self.regex = field.regex.as_deref();
+        self
+    }
+
+    /// Enables or disables the browse button for `FilePath` inputs.
+    pub fn with_file_browsing(mut self, enabled: bool) -> Self {
+        self.can_browse_file = enabled;
         self
     }
 
@@ -262,7 +271,7 @@ pub fn field_value_editor(
                 _ => String::new(),
             };
             ui.horizontal(|ui| {
-                let w = if ctx.can_pick_canvas {
+                let w = if ctx.can_browse_file {
                     (ctx.width - 34.0).max(60.0)
                 } else {
                     ctx.width
@@ -279,7 +288,7 @@ pub fn field_value_editor(
                     *value = FieldValue::FilePath(current);
                 }
                 out.observe(&response);
-                if ctx.can_pick_canvas
+                if ctx.can_browse_file
                     && uniform_button(ui, "...", 26.0, true)
                         .on_hover_text("Browse file")
                         .clicked()

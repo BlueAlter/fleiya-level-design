@@ -106,7 +106,7 @@ impl DocumentView for EntityDefDocumentView {
 
         let enums = cx.project().defs.enums.clone();
         let choices = entity_choices(cx.project());
-        let editor_ctx = FieldEditorContext::new(&enums, &choices);
+        let editor_ctx = FieldEditorContext::new(&enums, &choices).with_file_browsing(false);
         let palette_tile = cx
             .tile_selection()
             .and_then(|selection| selection.primary_tile());

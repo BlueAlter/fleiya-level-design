@@ -10,6 +10,7 @@ use mv_feature_entities::{
     entity_choices, field_type_label, field_value_editor, FieldEditorContext,
     UpdateEntityFieldCommand,
 };
+use mv_ui_api::AssetService;
 
 use super::attributes_card::{
     attr_row, attr_wrap_row, buffered_multiline, buffered_singleline, buffered_text_field,
@@ -428,7 +429,10 @@ fn render_default_value_row(
         | FieldType::Float
         | FieldType::String
         | FieldType::Multilines
-        | FieldType::Enum(_) => {
+        | FieldType::Enum(_)
+        | FieldType::FilePath => {
+            let project_root = app.assets.project_dir();
+            let accept_extensions = draft.accept_file_types.clone();
             attr_wrap_row(ui, t, "Default value", |ui| {
                 let mut has_default = draft.default_value.is_some();
                 if styled_checkbox(ui, t, &mut has_default, "Custom").changed() {
@@ -479,7 +483,13 @@ fn render_default_value_row(
                                     field_value_editor(ui, val, base_ty, editor_ctx)
                                 })
                                 .inner;
-                            if resp.changed {
+                            let browsed = crate::shared::file_dialog::browse_file_value(
+                                resp.browse_file,
+                                &accept_extensions,
+                                project_root.as_deref(),
+                                val,
+                            );
+                            if resp.changed || browsed {
                                 *changed = true;
                             }
                         }
@@ -487,6 +497,6 @@ fn render_default_value_row(
                 }
             });
         }
-        FieldType::Point | FieldType::EntityRef | FieldType::FilePath | FieldType::Array(_) => {}
+        FieldType::Point | FieldType::EntityRef | FieldType::Array(_) => {}
     }
 }
