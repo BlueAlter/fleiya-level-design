@@ -10,7 +10,6 @@ use egui::{
 };
 use mv_canvas::icons::Icon;
 use mv_canvas::theme::Tokens;
-use mv_canvas::widgets::{button, ButtonKind};
 use mv_core::fields::FieldType;
 use mv_core::project::Project;
 
@@ -201,7 +200,13 @@ pub fn render_custom_data_card(
                             .color(t.muted),
                         );
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if button(ui, "+ Add", ButtonKind::Primary, true).clicked() {
+                            if ui
+                                .add_sized(
+                                    [54.0, mv_canvas::theme::FORM_CONTROL_H],
+                                    egui::Button::new("+ Add"),
+                                )
+                                .clicked()
+                            {
                                 elems.push(default_value_for_type(inner));
                                 changed = true;
                                 open = true;
@@ -524,11 +529,12 @@ fn render_single_value_editor(
                     .find(|e| e.id == *enum_id)
                     .map(|e| e.name.as_str())
                     .unwrap_or("Pick Enum");
-                ui.allocate_ui(egui::vec2(half, CONTROL_H), |ui| {
+                let row_h = mv_canvas::theme::FORM_CONTROL_H;
+                ui.allocate_ui(egui::vec2(half, row_h), |ui| {
                     egui::ComboBox::from_id_salt(id_hash.with("def"))
                         .selected_text(enum_name)
                         .width(half)
-                        .height(CONTROL_H)
+                        .height(row_h)
                         .truncate()
                         .show_ui(ui, |ui| {
                             if project.defs.enums.is_empty() {
@@ -556,7 +562,7 @@ fn render_single_value_editor(
                     .find(|e| e.id == *enum_id)
                     .map(|e| e.values.iter().map(|v| v.id.clone()).collect())
                     .unwrap_or_default();
-                ui.allocate_ui(egui::vec2(half, CONTROL_H), |ui| {
+                ui.allocate_ui(egui::vec2(half, row_h), |ui| {
                     egui::ComboBox::from_id_salt(id_hash.with("val"))
                         .selected_text(if val.is_empty() {
                             "(value)"
@@ -564,7 +570,7 @@ fn render_single_value_editor(
                             val.as_str()
                         })
                         .width(half)
-                        .height(CONTROL_H)
+                        .height(row_h)
                         .truncate()
                         .show_ui(ui, |ui| {
                             for v in &values {

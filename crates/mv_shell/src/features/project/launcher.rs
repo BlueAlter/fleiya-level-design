@@ -6,7 +6,6 @@ use egui::{
     vec2, Align, Color32, CornerRadius, Frame, Layout, Margin, Pos2, Rect, RichText, Sense, Ui,
 };
 use mv_canvas::theme::{self, Tokens};
-use mv_canvas::widgets::{button, ButtonKind};
 
 use crate::features::editor::app_mode::AppMode;
 use crate::features::editor::shell_app::ShellApp;
@@ -68,6 +67,7 @@ pub fn cover_uv(image_size: egui::Vec2, target: Rect) -> Rect {
 /// centered max-860px column with wordmark, recent projects, and actions.
 pub fn render_launcher(app: &mut ShellApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
+    theme::apply_form_style(ui, &t);
 
     // 1. Full-bleed banner with zero margin/padding, preserving full banner width/aspect.
     let avail_w = ui.available_width().max(320.0);
@@ -134,15 +134,37 @@ pub fn render_launcher(app: &mut ShellApp, ui: &mut Ui) {
                         .color(t.ink_strong),
                 );
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if button(ui, "Settings", ButtonKind::Ghost, true).clicked() {
+                    if ui
+                        .add_sized(
+                            [84.0, theme::FORM_CONTROL_H],
+                            egui::Button::new(RichText::new("Settings").color(t.ink)),
+                        )
+                        .clicked()
+                    {
                         go_settings = true;
                     }
                     if let Some((_, first_path)) = recent_owned.first() {
-                        if button(ui, "Continue", ButtonKind::Primary, can_switch).clicked() {
+                        if ui
+                            .add_enabled(
+                                can_switch,
+                                egui::Button::new(
+                                    RichText::new("Continue").strong().color(t.invert_fg),
+                                )
+                                .fill(t.accent)
+                                .stroke(egui::Stroke::NONE)
+                                .min_size(vec2(96.0, theme::FORM_CONTROL_H)),
+                            )
+                            .clicked()
+                        {
                             open_path = Some(PathBuf::from(first_path));
                         }
                     } else if app.project_path.is_some()
-                        && button(ui, "Continue", ButtonKind::Ghost, true).clicked()
+                        && ui
+                            .add_sized(
+                                [96.0, theme::FORM_CONTROL_H],
+                                egui::Button::new(RichText::new("Continue").color(t.ink)),
+                            )
+                            .clicked()
                     {
                         app.launcher.close();
                     }
@@ -162,7 +184,7 @@ pub fn render_launcher(app: &mut ShellApp, ui: &mut Ui) {
             ui.add_space(16.0);
             ui.horizontal(|ui| {
                 ui.allocate_ui_with_layout(
-                    vec2(200.0, mv_canvas::theme::CONTROL_H),
+                    vec2(200.0, theme::FORM_CONTROL_H),
                     Layout::left_to_right(Align::Center),
                     |ui| {
                         ui.add_enabled_ui(can_switch, |ui| {
@@ -171,7 +193,7 @@ pub fn render_launcher(app: &mut ShellApp, ui: &mut Ui) {
                                 &mut app.launcher.new_project_name,
                                 crate::shared::ui::text_field::FieldStyle::default()
                                     .with_hint("New project name…")
-                                    .with_height(mv_canvas::theme::CONTROL_H)
+                                    .with_height(theme::FORM_CONTROL_H)
                                     .with_outline(true),
                             );
                             if res.committed {
@@ -180,15 +202,39 @@ pub fn render_launcher(app: &mut ShellApp, ui: &mut Ui) {
                         });
                     },
                 );
-                if button(ui, "Create project…", ButtonKind::Primary, can_switch).clicked() {
+                if ui
+                    .add_enabled(
+                        can_switch,
+                        egui::Button::new(
+                            RichText::new("Create project…").strong().color(t.invert_fg),
+                        )
+                        .fill(t.accent)
+                        .stroke(egui::Stroke::NONE)
+                        .min_size(vec2(126.0, theme::FORM_CONTROL_H)),
+                    )
+                    .clicked()
+                {
                     create_new = true;
                 }
-                if button(ui, "Open project…", ButtonKind::Secondary, can_switch).clicked() {
+                if ui
+                    .add_enabled(
+                        can_switch,
+                        egui::Button::new(RichText::new("Open project…").color(t.ink))
+                            .min_size(vec2(116.0, theme::FORM_CONTROL_H)),
+                    )
+                    .clicked()
+                {
                     open_dialog = true;
                 }
                 let sample_path = PathBuf::from("examples/sample_project/project.mvproj");
                 if sample_path.is_file()
-                    && button(ui, "Sample project", ButtonKind::Ghost, can_switch).clicked()
+                    && ui
+                        .add_enabled(
+                            can_switch,
+                            egui::Button::new(RichText::new("Sample project").color(t.muted))
+                                .min_size(vec2(116.0, theme::FORM_CONTROL_H)),
+                        )
+                        .clicked()
                 {
                     open_path = Some(sample_path);
                 }

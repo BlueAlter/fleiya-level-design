@@ -4,10 +4,8 @@
 use crate::features::layers::visuals_card::apply_tag_event;
 use crate::shared::ui::tag_row::tag_row;
 use crate::shared::ui::workspace_metrics::CONTROL_HEIGHT_FORM;
-use egui::{
-    vec2, ComboBox, CornerRadius, DragValue, Id, RichText, ScrollArea, Stroke, TextEdit, Ui,
-};
-use mv_canvas::theme::Tokens;
+use egui::{vec2, ComboBox, DragValue, Id, RichText, ScrollArea, Ui};
+use mv_canvas::theme::{self, Tokens};
 use mv_canvas::widgets::collapsible_group;
 use mv_core::fields::{FieldDef, FieldValue};
 use mv_core::level::Level;
@@ -81,7 +79,7 @@ impl PanelView for InspectorPanel {
         ScrollArea::vertical()
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                apply_inspector_theme(ui, &t);
+                theme::apply_form_style(ui, &t);
                 let content_w = (ui.available_width() - 4.0).max(80.0);
                 ui.set_min_width(content_w);
                 ui.set_max_width(content_w);
@@ -210,7 +208,10 @@ fn render_world_settings_group(ui: &mut Ui, cx: &mut EditorCtx, t: &Tokens, worl
             table_row(ui, t, "World identifier", |ui| {
                 let w = ui.available_width();
                 if ui
-                    .add_sized([w, ROW_H], row_text_edit(&mut name).desired_width(w))
+                    .add_sized(
+                        [w, ROW_H],
+                        theme::form_text_edit(&mut name).desired_width(w),
+                    )
                     .changed()
                 {
                     changed = true;
@@ -395,7 +396,7 @@ fn render_level_properties_group(ui: &mut Ui, cx: &mut EditorCtx, t: &Tokens, le
                         if ui
                             .add_sized(
                                 [text_w, ROW_H],
-                                row_text_edit(&mut snap.name).desired_width(text_w),
+                                theme::form_text_edit(&mut snap.name).desired_width(text_w),
                             )
                             .changed()
                         {
@@ -407,7 +408,10 @@ fn render_level_properties_group(ui: &mut Ui, cx: &mut EditorCtx, t: &Tokens, le
                     });
                 } else {
                     if ui
-                        .add_sized([w, ROW_H], row_text_edit(&mut snap.name).desired_width(w))
+                        .add_sized(
+                            [w, ROW_H],
+                            theme::form_text_edit(&mut snap.name).desired_width(w),
+                        )
                         .changed()
                     {
                         changed = true;
@@ -666,7 +670,7 @@ fn render_layer_instance_group(
                 if ui
                     .add_sized(
                         [w, ROW_H],
-                        row_text_edit(&mut doc_buf)
+                        theme::form_text_edit(&mut doc_buf)
                             .desired_width(w)
                             .hint_text(doc_hint),
                     )
@@ -854,46 +858,6 @@ fn render_single_level_field_row(
             }
         }
     });
-}
-
-/// Single-line text edit locked to the Inspector row height (`CONTROL_HEIGHT_FORM`),
-/// with vertical centering, workspace-matching padding, and text clipping so long
-/// values never push the parent group wider than its panel.
-fn row_text_edit(buf: &mut String) -> TextEdit<'_> {
-    TextEdit::singleline(buf)
-        .min_size(vec2(0.0, ROW_H))
-        .vertical_align(egui::Align::Center)
-        .margin(egui::Margin::symmetric(8, 6))
-        .clip_text(true)
-}
-
-/// Applies the active Mapveil [`Tokens`] theme and [`ROW_H`] height to all
-/// Inspector widgets (`TextEdit`, `DragValue`, `ComboBox`, `Button`, `Checkbox`).
-fn apply_inspector_theme(ui: &mut Ui, t: &Tokens) {
-    let style = ui.style_mut();
-    style.spacing.interact_size.y = ROW_H;
-    style.spacing.button_padding = vec2(8.0, 4.0);
-    let corner = CornerRadius::same(3);
-    let visuals = &mut style.visuals;
-    visuals.extreme_bg_color = t.sunken;
-    visuals.widgets.noninteractive.bg_fill = t.sunken;
-    visuals.widgets.noninteractive.bg_stroke = t.hairline();
-    visuals.widgets.noninteractive.corner_radius = corner;
-    visuals.widgets.inactive.bg_fill = t.sunken;
-    visuals.widgets.inactive.weak_bg_fill = t.sunken;
-    visuals.widgets.inactive.bg_stroke = t.hairline();
-    visuals.widgets.inactive.fg_stroke = Stroke::new(1.0, t.ink);
-    visuals.widgets.inactive.corner_radius = corner;
-    visuals.widgets.hovered.bg_fill = t.sunken;
-    visuals.widgets.hovered.weak_bg_fill = t.panel;
-    visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, t.line_strong);
-    visuals.widgets.hovered.fg_stroke = Stroke::new(1.0, t.ink_strong);
-    visuals.widgets.hovered.corner_radius = corner;
-    visuals.widgets.active.bg_fill = t.sunken;
-    visuals.widgets.active.weak_bg_fill = t.panel;
-    visuals.widgets.active.bg_stroke = Stroke::new(1.5, t.accent);
-    visuals.widgets.active.fg_stroke = Stroke::new(1.0, t.ink_strong);
-    visuals.widgets.active.corner_radius = corner;
 }
 
 /// Read-only IID row: monospace muted text truncated to fit with the full value

@@ -6,7 +6,6 @@ use egui::{
 };
 use mv_canvas::icons::Icon;
 use mv_canvas::theme::Tokens;
-use mv_canvas::widgets::{button, ButtonKind};
 use mv_core::auto_rules::{AutoLayerRuleDef, AutoLayerRuleGroup, IntGridValueGroupDef};
 use mv_core::defs::{IntGridValueDef, LayerDef, TilesetDef};
 use mv_core::id::{AutoRuleGroupId, AutoRuleId};
@@ -594,7 +593,9 @@ fn render_colored_group_block(
                             };
                             ui.label(Icon::Lock.rich(ui.ctx(), 12.0, t.faint))
                                 .on_hover_text(lock_tip);
-                        } else if button(ui, "+ Add", ButtonKind::Primary, interactive).clicked()
+                        } else if ui
+                            .add_enabled(interactive, egui::Button::new("+ Add"))
+                            .clicked()
                             && interactive
                         {
                             add_rule_to_group(app, state, def, grp.id, source_values);

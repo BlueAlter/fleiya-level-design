@@ -147,9 +147,14 @@ pub fn render_general_layer_settings(
                                         .color(if active { t.invert_fg } else { t.muted }),
                                 )
                                 .fill(if active { t.accent } else { t.sunken })
-                                .stroke(if active { Stroke::NONE } else { t.hairline() })
-                                .corner_radius(CornerRadius::ZERO);
-                                if ui.add_sized([30.0, CONTROL_HEIGHT_COMPACT], btn).clicked()
+                                .stroke(if active {
+                                    Stroke::NONE
+                                } else {
+                                    t.hairline()
+                                });
+                                if ui
+                                    .add_sized([30.0, mv_canvas::theme::FORM_CONTROL_H], btn)
+                                    .clicked()
                                     && !active
                                 {
                                     draft.grid_size = glam::UVec2::splat(preset);

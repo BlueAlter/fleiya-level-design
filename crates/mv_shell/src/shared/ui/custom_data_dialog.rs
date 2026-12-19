@@ -246,9 +246,9 @@ where
                                     let del_btn = egui::Button::new(
                                         RichText::new("Delete")
                                             .size(11.5)
-                                            .color(Color32::WHITE),
+                                            .color(t.invert_fg),
                                     )
-                                    .fill(Color32::from_rgb(220, 38, 38))
+                                    .fill(t.bad)
                                     .corner_radius(CornerRadius::ZERO);
 
                                     if ui

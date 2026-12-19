@@ -99,6 +99,7 @@ impl InspectorSection for EntityInspectorSection {
 
         ui.set_max_width(ui.available_width());
         let t = Tokens::get(ui.ctx());
+        mv_canvas::theme::apply_form_style(ui, &t);
         let entity_title = if entities.len() == 1 {
             let name = defs.first().map(|d| d.name.as_str()).unwrap_or("Entity");
             format!("{name} #{}", entities[0].id.0)
@@ -171,6 +172,7 @@ impl InspectorSection for EntityInspectorSection {
             ui.label(RichText::new("No custom fields").color(Tokens::get(ui.ctx()).faint));
         } else {
             let t = Tokens::get(ui.ctx());
+            mv_canvas::theme::apply_form_style(ui, &t);
             let all_same_def = defs.windows(2).all(|w| w[0].id == w[1].id);
             collapsible_group(
                 ui,

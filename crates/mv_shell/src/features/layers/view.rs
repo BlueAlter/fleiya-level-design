@@ -32,6 +32,7 @@ pub const DOCUMENT_SUB_TAB: usize = 2;
 pub fn render_layer_view(app: &mut ShellApp, ui: &mut Ui) {
     i18n::register();
     let t = Tokens::get(ui.ctx());
+    mv_canvas::theme::apply_form_style(ui, &t);
 
     // Keep selected layer valid
     if !app.project.defs.layers.is_empty() {

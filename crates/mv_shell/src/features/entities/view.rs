@@ -31,6 +31,7 @@ pub const DOCUMENT_SUB_TAB: usize = 1;
 pub fn render_entity_view(app: &mut ShellApp, ui: &mut Ui) {
     i18n::register();
     let t = Tokens::get(ui.ctx());
+    mv_canvas::theme::apply_form_style(ui, &t);
 
     // Keep selected entity valid
     if !app.project.defs.entities.is_empty() {
