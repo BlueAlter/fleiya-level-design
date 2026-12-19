@@ -1,7 +1,7 @@
 //! Dedicated Custom Data item card component for the Tileset workspace.
 //!
 //! Kept separate from Entity's `fields_editor.rs` so Tileset items can have
-//! adaptive card heights (for Arrays), uniform 22px controls without clipping,
+//! adaptive card heights (for Arrays), uniform 32px controls without clipping,
 //! and Tileset-specific Enum, Color, Point, and Tile pickers.
 
 use egui::{
@@ -17,7 +17,7 @@ use crate::shared::ui::drag_list::{paint_placeholder, DragListState, DragOutcome
 use crate::shared::ui::icon_button::{icon_button, IconButtonStyle};
 use crate::shared::ui::reorder::{reorder_item, Slot as DragSlot};
 
-const CONTROL_H: f32 = 22.0;
+const CONTROL_H: f32 = mv_canvas::theme::FORM_CONTROL_H;
 const ARRAY_SEP: char = '\x1f';
 
 /// A typed custom data entry stored per tile in `tileset.custom_data`.
@@ -436,7 +436,7 @@ pub fn join_array_values(elems: &[String]) -> String {
     out
 }
 
-/// Renders a single value editor with uniform 22px height.
+/// Renders a single value editor with uniform 32px height.
 /// Returns `(changed, tile_pick_clicked, browse_file_clicked)`.
 fn render_single_value_editor(
     ui: &mut Ui,
@@ -637,7 +637,6 @@ fn render_single_value_editor(
         FieldType::FilePath => {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
-                ui.spacing_mut().interact_size.y = CONTROL_H;
                 let btn_w = 26.0;
                 let text_w = (avail - btn_w - 4.0).max(1.0);
                 if ui
