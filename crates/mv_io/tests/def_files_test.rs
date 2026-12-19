@@ -411,6 +411,32 @@ fn id_mismatch_reports_the_definition_file() {
 }
 
 #[test]
+fn world_biome_enum_and_level_biome_round_trip() {
+    let dir = temp_dir("biome_round_trip");
+    let project_file = dir.join("project.mvproj");
+    let mut project = sample_project();
+    let mut world = World::new(WorldId(2), "BiomeWorld");
+    world.biome_enum_id = Some(EnumDefId(3));
+    let mut level = Level::new(LevelId(4), "BiomeLevel", UVec2::new(64, 64));
+    level.biome = Some("Tundra".to_string());
+    world.levels.push(level);
+    project.worlds.push(world);
+
+    save_project(&project, &project_file).expect("save succeeds");
+    let loaded = load_project(&project_file).expect("load succeeds");
+    let loaded_world = loaded.world(WorldId(2)).expect("world loaded");
+    assert_eq!(loaded_world.biome_enum_id, Some(EnumDefId(3)));
+    assert_eq!(
+        loaded_world
+            .level(LevelId(4))
+            .and_then(|l| l.biome.as_deref()),
+        Some("Tundra")
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn save_prunes_orphans_but_never_images() {
     let dir = temp_dir("prune");
     let project_file = dir.join("project.mvproj");

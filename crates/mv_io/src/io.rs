@@ -149,6 +149,7 @@ pub fn load_project(project_file: &Path) -> Result<Project, IoError> {
                 use_auto_identifier: false,
                 bg_color: None,
                 bg_rel_path: None,
+                biome: level_file_data.biome,
             });
         }
 
@@ -162,6 +163,7 @@ pub fn load_project(project_file: &Path) -> Result<Project, IoError> {
             levels,
             included_layer_tags: world_file_data.included_layer_tags,
             excluded_layer_tags: world_file_data.excluded_layer_tags,
+            biome_enum_id: world_file_data.biome_enum_id,
         });
     }
 
@@ -232,6 +234,7 @@ pub fn save_project(project: &Project, project_file: &Path) -> Result<(), IoErro
                 size_px: level.size_px,
                 layers: level.layers.clone(),
                 fields: level.fields.clone(),
+                biome: level.biome.clone(),
             };
 
             let level_json = format_json(&level_file_data, &abs_level_file)?;
@@ -255,6 +258,7 @@ pub fn save_project(project: &Project, project_file: &Path) -> Result<(), IoErro
             default_grid: world.default_grid,
             included_layer_tags: world.included_layer_tags.clone(),
             excluded_layer_tags: world.excluded_layer_tags.clone(),
+            biome_enum_id: world.biome_enum_id,
             levels: level_manifest_entries,
         };
 

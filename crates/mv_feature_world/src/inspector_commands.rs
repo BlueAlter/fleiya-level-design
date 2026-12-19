@@ -4,11 +4,20 @@ use glam::{IVec2, UVec2};
 use mv_core::command::{Command, DocKind};
 use mv_core::error::CoreError;
 use mv_core::fields::{FieldDef, FieldValue, FieldValues};
-use mv_core::id::{LevelId, WorldId};
+use mv_core::id::{EnumDefId, LevelId, WorldId};
 use mv_core::project::Project;
 use mv_core::world::WorldLayout;
 
-/// Updates a World's properties (`name`, `layout`, `default_grid`, `default_new_level_size`).
+#[derive(Debug, Clone)]
+struct WorldPropertiesSnapshot {
+    name: String,
+    layout: WorldLayout,
+    default_grid: Option<UVec2>,
+    default_new_level_size: UVec2,
+    biome_enum_id: Option<EnumDefId>,
+}
+
+/// Updates a World's properties (`name`, `layout`, `default_grid`, `default_new_level_size`, `biome_enum_id`).
 #[derive(Debug, Clone)]
 pub struct UpdateWorldPropertiesCommand {
     pub world_id: WorldId,
@@ -16,8 +25,9 @@ pub struct UpdateWorldPropertiesCommand {
     pub layout: WorldLayout,
     pub default_grid: Option<UVec2>,
     pub default_new_level_size: UVec2,
+    pub biome_enum_id: Option<EnumDefId>,
     pub stroke_id: Option<u64>,
-    old_state: Option<(String, WorldLayout, Option<UVec2>, UVec2)>,
+    old_state: Option<WorldPropertiesSnapshot>,
 }
 
 impl UpdateWorldPropertiesCommand {
@@ -27,6 +37,7 @@ impl UpdateWorldPropertiesCommand {
         layout: WorldLayout,
         default_grid: Option<UVec2>,
         default_new_level_size: UVec2,
+        biome_enum_id: Option<EnumDefId>,
         stroke_id: u64,
     ) -> Self {
         Self {
@@ -35,6 +46,7 @@ impl UpdateWorldPropertiesCommand {
             layout,
             default_grid,
             default_new_level_size,
+            biome_enum_id,
             stroke_id: Some(stroke_id),
             old_state: None,
         }
@@ -47,27 +59,30 @@ impl Command for UpdateWorldPropertiesCommand {
             .world_mut(self.world_id)
             .ok_or(CoreError::WorldNotFound(self.world_id))?;
         if self.old_state.is_none() {
-            self.old_state = Some((
-                world.name.clone(),
-                world.layout,
-                world.default_grid,
-                world.default_new_level_size,
-            ));
+            self.old_state = Some(WorldPropertiesSnapshot {
+                name: world.name.clone(),
+                layout: world.layout,
+                default_grid: world.default_grid,
+                default_new_level_size: world.default_new_level_size,
+                biome_enum_id: world.biome_enum_id,
+            });
         }
         world.name = self.name.clone();
         world.layout = self.layout;
         world.default_grid = self.default_grid;
         world.default_new_level_size = self.default_new_level_size;
+        world.biome_enum_id = self.biome_enum_id;
         Ok(())
     }
 
     fn revert(&mut self, p: &mut Project) {
-        if let Some((name, layout, default_grid, default_new_level_size)) = &self.old_state {
+        if let Some(old) = &self.old_state {
             if let Some(world) = p.world_mut(self.world_id) {
-                world.name = name.clone();
-                world.layout = *layout;
-                world.default_grid = *default_grid;
-                world.default_new_level_size = *default_new_level_size;
+                world.name = old.name.clone();
+                world.layout = old.layout;
+                world.default_grid = old.default_grid;
+                world.default_new_level_size = old.default_new_level_size;
+                world.biome_enum_id = old.biome_enum_id;
             }
         }
     }
@@ -84,6 +99,7 @@ impl Command for UpdateWorldPropertiesCommand {
             self.layout = next.layout;
             self.default_grid = next.default_grid;
             self.default_new_level_size = next.default_new_level_size;
+            self.biome_enum_id = next.biome_enum_id;
             true
         } else {
             false
@@ -113,6 +129,7 @@ pub struct LevelPropertiesSnapshot {
     pub size_px: UVec2,
     pub bg_color: Option<[u8; 4]>,
     pub bg_rel_path: Option<String>,
+    pub biome: Option<String>,
 }
 
 /// Updates a Level's metadata, coordinates, size, and background properties.
@@ -149,6 +166,7 @@ impl Command for UpdateLevelPropertiesCommand {
                 size_px: level.size_px,
                 bg_color: level.bg_color,
                 bg_rel_path: level.bg_rel_path.clone(),
+                biome: level.biome.clone(),
             });
         }
         level.name = self.next.name.clone();
@@ -158,6 +176,7 @@ impl Command for UpdateLevelPropertiesCommand {
         level.size_px = self.next.size_px;
         level.bg_color = self.next.bg_color;
         level.bg_rel_path = self.next.bg_rel_path.clone();
+        level.biome = self.next.biome.clone();
         Ok(())
     }
 
@@ -171,6 +190,7 @@ impl Command for UpdateLevelPropertiesCommand {
                 level.size_px = old.size_px;
                 level.bg_color = old.bg_color;
                 level.bg_rel_path = old.bg_rel_path.clone();
+                level.biome = old.biome.clone();
             }
         }
     }
@@ -590,5 +610,101 @@ impl Command for RemoveLevelFieldDefCommand {
 
     fn as_any(&self) -> &dyn std::any::Any {
         self
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mv_core::id::LevelId;
+    use mv_core::level::Level;
+    use mv_core::world::World;
+
+    fn project_with_world() -> Project {
+        let mut project = Project::new("BiomeTest");
+        let mut world = World::new(WorldId(1), "Overworld");
+        world
+            .levels
+            .push(Level::new(LevelId(1), "Level_1", UVec2::splat(128)));
+        project.worlds.push(world);
+        project
+    }
+
+    #[test]
+    fn update_world_properties_sets_and_reverts_biome_enum() {
+        let mut project = project_with_world();
+        let mut cmd = UpdateWorldPropertiesCommand::with_stroke(
+            WorldId(1),
+            "Overworld".to_string(),
+            WorldLayout::Free,
+            None,
+            UVec2::splat(256),
+            Some(EnumDefId(77)),
+            1,
+        );
+        cmd.apply(&mut project).expect("apply");
+        assert_eq!(
+            project.world(WorldId(1)).and_then(|w| w.biome_enum_id),
+            Some(EnumDefId(77))
+        );
+        cmd.revert(&mut project);
+        assert_eq!(
+            project.world(WorldId(1)).and_then(|w| w.biome_enum_id),
+            None
+        );
+
+        let mut first = UpdateWorldPropertiesCommand::with_stroke(
+            WorldId(1),
+            "Overworld".to_string(),
+            WorldLayout::Free,
+            None,
+            UVec2::splat(256),
+            Some(EnumDefId(1)),
+            9,
+        );
+        let next = UpdateWorldPropertiesCommand::with_stroke(
+            WorldId(1),
+            "Overworld".to_string(),
+            WorldLayout::Free,
+            None,
+            UVec2::splat(256),
+            Some(EnumDefId(2)),
+            9,
+        );
+        assert!(first.merge(&next));
+        first.apply(&mut project).expect("apply merged");
+        assert_eq!(
+            project.world(WorldId(1)).and_then(|w| w.biome_enum_id),
+            Some(EnumDefId(2))
+        );
+    }
+
+    #[test]
+    fn update_level_properties_sets_and_reverts_biome_value() {
+        let mut project = project_with_world();
+        let mut cmd = UpdateLevelPropertiesCommand::with_stroke(
+            LevelId(1),
+            LevelPropertiesSnapshot {
+                name: "Level_1".to_string(),
+                use_auto_identifier: false,
+                world_depth: 0,
+                world_pos: IVec2::ZERO,
+                size_px: UVec2::splat(128),
+                bg_color: None,
+                bg_rel_path: None,
+                biome: Some("Tundra".to_string()),
+            },
+            1,
+        );
+        cmd.apply(&mut project).expect("apply");
+        assert_eq!(
+            project.level(LevelId(1)).and_then(|l| l.biome.as_deref()),
+            Some("Tundra")
+        );
+        cmd.revert(&mut project);
+        assert_eq!(
+            project.level(LevelId(1)).and_then(|l| l.biome.as_deref()),
+            None
+        );
     }
 }

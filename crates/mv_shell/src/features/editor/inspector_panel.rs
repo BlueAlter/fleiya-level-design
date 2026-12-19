@@ -199,6 +199,7 @@ fn render_world_settings_group(ui: &mut Ui, cx: &mut EditorCtx, t: &Tokens, worl
             let mut layout = world.layout;
             let mut gv_grid = world.gridvania_grid_size();
             let mut new_lvl_size = world.default_new_level_size;
+            let mut biome_enum_id = world.biome_enum_id;
             let mut changed = false;
 
             table_row(ui, t, "IID", |ui| {
@@ -297,6 +298,56 @@ fn render_world_settings_group(ui: &mut Ui, cx: &mut EditorCtx, t: &Tokens, worl
                 }
             });
 
+            let project_enums: Vec<(mv_core::id::EnumDefId, String)> = cx
+                .project()
+                .defs
+                .enums
+                .iter()
+                .map(|e| (e.id, e.name.clone()))
+                .collect();
+            table_row(ui, t, "Biome", |ui| {
+                let label = match biome_enum_id {
+                    Some(eid) => project_enums
+                        .iter()
+                        .find(|(id, _)| *id == eid)
+                        .map(|(_, name)| name.clone())
+                        .unwrap_or_else(|| format!("Missing Enum #{}", eid.0)),
+                    None => "No biome enum".to_string(),
+                };
+                ComboBox::from_id_salt(("world_biome_enum_combo", world.id))
+                    .selected_text(label)
+                    .width(ui.available_width())
+                    .truncate()
+                    .show_ui(ui, |ui| {
+                        if ui
+                            .selectable_label(biome_enum_id.is_none(), "No biome enum")
+                            .clicked()
+                        {
+                            biome_enum_id = None;
+                            changed = true;
+                        }
+                        if project_enums.is_empty() {
+                            ui.separator();
+                            ui.label(
+                                RichText::new("No project enums yet")
+                                    .size(11.0)
+                                    .color(t.muted),
+                            );
+                        } else {
+                            ui.separator();
+                            for (eid, ename) in &project_enums {
+                                if ui
+                                    .selectable_label(biome_enum_id == Some(*eid), ename)
+                                    .clicked()
+                                {
+                                    biome_enum_id = Some(*eid);
+                                    changed = true;
+                                }
+                            }
+                        }
+                    });
+            });
+
             if changed {
                 cx.exec(UpdateWorldPropertiesCommand::with_stroke(
                     world.id,
@@ -304,6 +355,7 @@ fn render_world_settings_group(ui: &mut Ui, cx: &mut EditorCtx, t: &Tokens, worl
                     layout,
                     Some(gv_grid),
                     new_lvl_size,
+                    biome_enum_id,
                     world.id.0 ^ 0x574F_524C,
                 ));
             }
@@ -362,6 +414,20 @@ fn render_world_settings_group(ui: &mut Ui, cx: &mut EditorCtx, t: &Tokens, worl
 }
 
 fn render_level_properties_group(ui: &mut Ui, cx: &mut EditorCtx, t: &Tokens, level: &Level) {
+    let biome_enum = cx
+        .project()
+        .worlds
+        .iter()
+        .find(|w| w.levels.iter().any(|l| l.id == level.id))
+        .and_then(|w| w.biome_enum_id)
+        .and_then(|eid| {
+            cx.project()
+                .defs
+                .enums
+                .iter()
+                .find(|e| e.id == eid)
+                .cloned()
+        });
     collapsible_group(
         ui,
         t,
@@ -379,6 +445,7 @@ fn render_level_properties_group(ui: &mut Ui, cx: &mut EditorCtx, t: &Tokens, le
                 size_px: level.size_px,
                 bg_color: level.bg_color,
                 bg_rel_path: level.bg_rel_path.clone(),
+                biome: level.biome.clone(),
             };
             let mut changed = false;
 
@@ -553,6 +620,43 @@ fn render_level_properties_group(ui: &mut Ui, cx: &mut EditorCtx, t: &Tokens, le
                     changed = true;
                 }
             });
+
+            if let Some(enum_def) = biome_enum.as_ref() {
+                table_row(ui, t, "Biome", |ui| {
+                    let label = match snap.biome.as_deref() {
+                        Some(id) => enum_def
+                            .value(id)
+                            .map(|v| v.name.clone())
+                            .unwrap_or_else(|| format!("Missing value '{id}'")),
+                        None => "No biome".to_string(),
+                    };
+                    ComboBox::from_id_salt(("level_biome_combo", level.id))
+                        .selected_text(label)
+                        .width(ui.available_width())
+                        .truncate()
+                        .show_ui(ui, |ui| {
+                            if ui
+                                .selectable_value(&mut snap.biome, None, "No biome")
+                                .changed()
+                            {
+                                changed = true;
+                            }
+                            ui.separator();
+                            for val in &enum_def.values {
+                                if ui
+                                    .selectable_value(
+                                        &mut snap.biome,
+                                        Some(val.id.clone()),
+                                        &val.name,
+                                    )
+                                    .changed()
+                                {
+                                    changed = true;
+                                }
+                            }
+                        });
+                });
+            }
 
             if changed {
                 cx.exec(UpdateLevelPropertiesCommand::with_stroke(
@@ -1001,11 +1105,11 @@ fn left_label(ui: &mut Ui, width: f32, text: &str, color: egui::Color32) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use egui::{Context, Shape};
+    use egui::{Context, Event, PointerButton, Pos2, RawInput, Rect, Shape};
     use glam::UVec2;
-    use mv_core::command::UndoStack;
-    use mv_core::defs::LayerDef;
-    use mv_core::id::{EntityId, LayerDefId, LevelId, WorldId};
+    use mv_core::command::{Command, UndoStack};
+    use mv_core::defs::{EnumDef, EnumValueDef, LayerDef};
+    use mv_core::id::{EntityId, EnumDefId, LayerDefId, LevelId, WorldId};
     use mv_core::layer::{EntityInstance, LayerData, LayerInstance};
     use mv_core::project::Project;
     use mv_core::world::World;
@@ -1016,6 +1120,9 @@ mod tests {
     const LEVEL: LevelId = LevelId(1);
     const LAYER: LayerDefId = LayerDefId(1);
     const WORLD: WorldId = WorldId(1);
+
+    type FrameTexts = Vec<(String, Rect)>;
+    type PendingCommands = Vec<Box<dyn Command>>;
 
     fn fixture() -> Project {
         let mut project = Project::new("Inspector");
@@ -1243,6 +1350,219 @@ mod tests {
         assert!(
             text.matches("Copy").count() >= 2,
             "layer and level IID rows need Copy buttons:\n{text}"
+        );
+    }
+
+    #[test]
+    fn world_biome_enum_and_level_biome_are_selected_in_inspector() {
+        let mut project = fixture();
+        let mut biomes = EnumDef::new(EnumDefId(77), "WorldBiomes");
+        biomes.values.push(EnumValueDef {
+            id: "Tundra".to_string(),
+            name: "Tundra".to_string(),
+            color: [120, 180, 240, 255],
+            tile: None,
+        });
+        project.defs.enums.push(biomes);
+
+        let session = SessionState {
+            active_world_mode: Some(WORLD),
+            active_level: Some(LEVEL),
+            ..Default::default()
+        };
+        let screen = Rect::from_min_size(Pos2::ZERO, vec2(420.0, 2400.0));
+
+        fn frame(
+            ctx: &Context,
+            screen: Rect,
+            project: &Project,
+            session: &SessionState,
+            events: Vec<Event>,
+        ) -> (FrameTexts, PendingCommands) {
+            let undo = UndoStack::new();
+            let assets = NoopAssetService;
+            let mut editor_events = Vec::new();
+            let mut pending: PendingCommands = Vec::new();
+            let mut output = ctx.run_ui(
+                RawInput {
+                    screen_rect: Some(screen),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    let mut cx = EditorCtx::new(
+                        project,
+                        &undo,
+                        session,
+                        &mut editor_events,
+                        &mut pending,
+                        &assets,
+                    );
+                    let mut panel = InspectorPanel::new();
+                    panel.ui(ui, &mut cx);
+                },
+            );
+            output.textures_delta.clear();
+            fn walk(shape: &Shape, out: &mut Vec<(String, Rect)>) {
+                match shape {
+                    Shape::Text(t) => out.push((
+                        t.galley.text().to_string(),
+                        t.galley.rect.translate(t.pos.to_vec2()),
+                    )),
+                    Shape::Vec(items) => {
+                        for item in items {
+                            walk(item, out);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            let mut texts = Vec::new();
+            for clipped in &output.shapes {
+                walk(&clipped.shape, &mut texts);
+            }
+            (texts, pending)
+        }
+
+        fn click(
+            ctx: &Context,
+            screen: Rect,
+            project: &Project,
+            session: &SessionState,
+            needle: &str,
+            prior_frames: usize,
+        ) -> PendingCommands {
+            let mut pending = Vec::new();
+            let mut texts = Vec::new();
+            for _ in 0..prior_frames {
+                (texts, pending) = frame(ctx, screen, project, session, Vec::new());
+            }
+            if prior_frames == 0 {
+                (texts, pending) = frame(ctx, screen, project, session, Vec::new());
+            }
+            let pos = texts
+                .iter()
+                .find(|(text, _)| text == needle)
+                .map(|(_, rect)| rect.center())
+                .unwrap_or_else(|| {
+                    panic!(
+                        "missing '{}' in inspector texts: {:?}",
+                        needle,
+                        texts.iter().map(|(t, _)| t).collect::<Vec<_>>()
+                    )
+                });
+            for pressed in [true, false] {
+                let events = vec![
+                    Event::PointerMoved(pos),
+                    Event::PointerButton {
+                        pos,
+                        button: PointerButton::Primary,
+                        pressed,
+                        modifiers: Default::default(),
+                    },
+                ];
+                (_, pending) = frame(ctx, screen, project, session, events);
+            }
+            pending
+        }
+
+        let ctx = Context::default();
+        let (texts, _) = frame(&ctx, screen, &project, &session, Vec::new());
+        assert!(
+            texts.iter().any(|(t, _)| t == "No biome enum"),
+            "World Settings must show a Biome enum combo: {texts:?}"
+        );
+
+        let _pending = click(&ctx, screen, &project, &session, "No biome enum", 0);
+        let (opened, _) = frame(&ctx, screen, &project, &session, Vec::new());
+        assert!(
+            opened.iter().any(|(t, _)| t == "WorldBiomes"),
+            "World Settings Biome combo must list project Enums: {opened:?}"
+        );
+
+        let mut pending = click(&ctx, screen, &project, &session, "WorldBiomes", 1);
+        let mut cmd = pending
+            .pop()
+            .expect("world biome selection must queue a command");
+        assert_eq!(
+            cmd.as_any()
+                .downcast_ref::<UpdateWorldPropertiesCommand>()
+                .expect("world settings command")
+                .biome_enum_id,
+            Some(EnumDefId(77))
+        );
+        cmd.apply(&mut project).expect("apply world biome enum");
+
+        let ctx = Context::default();
+        let (texts, _) = frame(&ctx, screen, &project, &session, Vec::new());
+        assert!(
+            texts.iter().any(|(t, _)| t == "WorldBiomes"),
+            "World Settings must display the selected enum: {texts:?}"
+        );
+        assert!(
+            texts.iter().any(|(t, _)| t == "No biome"),
+            "Level Properties must show the biome value combo: {texts:?}"
+        );
+
+        let _pending = click(&ctx, screen, &project, &session, "No biome", 0);
+        let (opened, _) = frame(&ctx, screen, &project, &session, Vec::new());
+        assert!(
+            opened.iter().any(|(t, _)| t == "Tundra"),
+            "Level Properties Biome combo must list enum values: {opened:?}"
+        );
+
+        let mut pending = click(&ctx, screen, &project, &session, "Tundra", 1);
+        let mut cmd = pending
+            .pop()
+            .expect("level biome selection must queue a command");
+        assert_eq!(
+            cmd.as_any()
+                .downcast_ref::<UpdateLevelPropertiesCommand>()
+                .expect("level properties command")
+                .next
+                .biome
+                .as_deref(),
+            Some("Tundra")
+        );
+        cmd.apply(&mut project).expect("apply level biome");
+        assert_eq!(
+            project.level(LEVEL).and_then(|l| l.biome.as_deref()),
+            Some("Tundra")
+        );
+    }
+
+    #[test]
+    fn level_properties_shows_biome_combo_only_when_world_biome_enum_is_set() {
+        let mut project = fixture();
+        let session = SessionState {
+            active_level: Some(LEVEL),
+            ..Default::default()
+        };
+        let before = render(&project, &session);
+        assert!(
+            !before.contains("Biome"),
+            "no biome combo without a world biome enum:\n{before}"
+        );
+
+        let mut biomes = EnumDef::new(EnumDefId(77), "WorldBiomes");
+        biomes.values.push(EnumValueDef {
+            id: "Tundra".to_string(),
+            name: "Tundra".to_string(),
+            color: [120, 180, 240, 255],
+            tile: None,
+        });
+        project.defs.enums.push(biomes);
+        project.worlds[0].biome_enum_id = Some(EnumDefId(77));
+        project.worlds[0].levels[0].biome = Some("Tundra".to_string());
+
+        let after = render(&project, &session);
+        assert!(
+            after.contains("Biome"),
+            "level properties must show a biome combo:\n{after}"
+        );
+        assert!(
+            after.contains("Tundra"),
+            "level properties must show the selected biome value:\n{after}"
         );
     }
 }

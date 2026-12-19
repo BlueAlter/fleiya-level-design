@@ -36,6 +36,9 @@ pub struct Level {
     /// Optional relative path to a per-level background image.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bg_rel_path: Option<String>,
+    /// Optional biome value ID chosen from the world's project Enum.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub biome: Option<String>,
 }
 
 impl Level {
@@ -53,6 +56,7 @@ impl Level {
             use_auto_identifier: false,
             bg_color: None,
             bg_rel_path: None,
+            biome: None,
         }
     }
 

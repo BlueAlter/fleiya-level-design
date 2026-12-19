@@ -107,6 +107,9 @@ pub struct WorldFile {
     /// Optional layer tag blacklist for this world.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub excluded_layer_tags: Vec<String>,
+    /// Optional project Enum used to pick each level's biome value.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub biome_enum_id: Option<EnumDefId>,
     /// Manifest of levels belonging to this world.
     pub levels: Vec<LevelManifestEntry>,
 }
@@ -148,4 +151,7 @@ pub struct LevelFile {
     pub layers: Vec<LayerInstance>,
     /// Custom level field values.
     pub fields: FieldValues,
+    /// Optional biome value ID chosen from the world's project Enum.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub biome: Option<String>,
 }

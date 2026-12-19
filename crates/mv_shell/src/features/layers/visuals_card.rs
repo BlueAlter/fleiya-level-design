@@ -4,7 +4,6 @@ use egui::{vec2, Button, Color32, ComboBox, CornerRadius, DragValue, Id, RichTex
 use mv_canvas::icons::Icon;
 use mv_canvas::theme::Tokens;
 use mv_core::defs::LayerDef;
-use mv_core::fields::FieldType;
 use mv_core::layer::LayerKind;
 use mv_core::marking::known_tags_for_project;
 use mv_feature_layers::kind_icons::layer_kind_color;
@@ -317,25 +316,14 @@ pub(crate) fn render_autolayer_bindings(
     });
     ui.add_space(5.0);
 
-    // Biome enum (supports direct project Enums + legacy Entity Enum fields)
+    // Biome enum from the project's Enums workspace (legacy entity enum fields
+    // are no longer offered here; existing legacy values still display).
     let project_enums: Vec<(mv_core::id::EnumDefId, String)> = app
         .project
         .defs
         .enums
         .iter()
         .map(|e| (e.id, e.name.clone()))
-        .collect();
-    let enum_fields: Vec<(mv_core::id::FieldDefId, String)> = app
-        .project
-        .defs
-        .entities
-        .iter()
-        .flat_map(|e| {
-            e.fields
-                .iter()
-                .filter(|f| matches!(f.field_type, FieldType::Enum(_)))
-                .map(move |f| (f.id, format!("{}.{}", e.name, f.name)))
-        })
         .collect();
     attr_row(ui, t, "Biome enum", |ui| {
         let bio_label: String = if let Some(eid) = draft.biome_enum_id {
@@ -345,11 +333,7 @@ pub(crate) fn render_autolayer_bindings(
                 .map(|(_, n)| n.clone())
                 .unwrap_or_else(|| format!("Missing Enum #{}", eid.0))
         } else if let Some(fid) = draft.biome_field_id {
-            enum_fields
-                .iter()
-                .find(|(id, _)| *id == fid)
-                .map(|(_, n)| n.clone())
-                .unwrap_or_else(|| format!("Legacy Field #{}", fid.0))
+            format!("Legacy Field #{}", fid.0)
         } else {
             "No biome enum".to_string()
         };
@@ -369,15 +353,14 @@ pub(crate) fn render_autolayer_bindings(
                     draft.biome_field_id = None;
                     *changed = true;
                 }
-                if project_enums.is_empty() && enum_fields.is_empty() {
+                if project_enums.is_empty() {
                     ui.separator();
                     ui.label(
                         RichText::new("No enums yet — create one in Enums workspace.")
                             .size(11.0)
                             .color(t.muted),
                     );
-                }
-                if !project_enums.is_empty() {
+                } else {
                     ui.separator();
                     ui.label(
                         RichText::new("PROJECT ENUMS")
@@ -390,24 +373,6 @@ pub(crate) fn render_autolayer_bindings(
                         if ui.selectable_label(sel, ename).clicked() {
                             draft.biome_enum_id = Some(*eid);
                             draft.biome_field_id = None;
-                            *changed = true;
-                        }
-                    }
-                }
-                if !enum_fields.is_empty() {
-                    ui.separator();
-                    ui.label(
-                        RichText::new("ENTITY ENUM FIELDS")
-                            .size(10.0)
-                            .strong()
-                            .color(t.muted),
-                    );
-                    for (fid, fname) in &enum_fields {
-                        let sel =
-                            draft.biome_enum_id.is_none() && draft.biome_field_id == Some(*fid);
-                        if ui.selectable_label(sel, fname).clicked() {
-                            draft.biome_field_id = Some(*fid);
-                            draft.biome_enum_id = None;
                             *changed = true;
                         }
                     }

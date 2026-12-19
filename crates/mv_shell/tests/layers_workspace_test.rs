@@ -597,6 +597,104 @@ fn biome_combobox_works_with_project_enum_without_entity_fields() {
 }
 
 #[test]
+fn biome_combobox_lists_only_project_enums() {
+    use egui::{Event, PointerButton};
+    use mv_core::defs::{EntityDef, EnumDef, EnumValueDef};
+    use mv_core::fields::{FieldDef, FieldType};
+    use mv_core::id::{EntityDefId, EnumDefId};
+
+    let mut app = make_layer_app();
+    let mut biome_enum = EnumDef::new(EnumDefId(77), "WorldBiomes");
+    biome_enum.values.push(EnumValueDef {
+        id: "Tundra".to_string(),
+        name: "Tundra".to_string(),
+        color: [120, 180, 240, 255],
+        tile: None,
+    });
+    app.project.defs.enums.push(biome_enum);
+    let mut hero = EntityDef::new(EntityDefId(5), "Hero");
+    hero.fields
+        .push(FieldDef::new("HeroClass", FieldType::Enum(EnumDefId(77))));
+    app.project.defs.entities.push(hero);
+
+    app.layer_view_state.select_layer(LayerDefId::new(1));
+    app.layer_view_state.collapse_settings = true;
+    app.layer_view_state.collapse_visual = true;
+    app.layer_view_state.collapse_kind_config = false;
+    app.layer_view_state.active_sub_tab = 0;
+
+    let ctx = Context::default();
+    theme::install_fonts(&ctx);
+    theme::apply(&ctx, ThemeChoice::Dark);
+    let screen = Rect::from_min_size(Pos2::ZERO, vec2(1366.0, 768.0));
+
+    let mut out = ctx.run_ui(
+        RawInput {
+            screen_rect: Some(screen),
+            ..Default::default()
+        },
+        |ui| render_layer_view(&mut app, ui),
+    );
+    out.textures_delta.clear();
+
+    let combo_rect = out
+        .shapes
+        .iter()
+        .find_map(|cs| match &cs.shape {
+            egui::Shape::Text(t) if t.galley.text() == "No biome enum" => {
+                Some(t.galley.rect.translate(t.pos.to_vec2()))
+            }
+            _ => None,
+        })
+        .expect("Biome ComboBox must render in LAYERS DEF");
+
+    let click_pos = combo_rect.center();
+    for pressed in [true, false] {
+        let mut o = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(screen),
+                events: vec![
+                    Event::PointerMoved(click_pos),
+                    Event::PointerButton {
+                        pos: click_pos,
+                        button: PointerButton::Primary,
+                        pressed,
+                        modifiers: Default::default(),
+                    },
+                ],
+                ..Default::default()
+            },
+            |ui| render_layer_view(&mut app, ui),
+        );
+        o.textures_delta.clear();
+    }
+
+    let opened = ctx.run_ui(
+        RawInput {
+            screen_rect: Some(screen),
+            ..Default::default()
+        },
+        |ui| render_layer_view(&mut app, ui),
+    );
+    let texts: Vec<&str> = opened
+        .shapes
+        .iter()
+        .filter_map(|cs| match &cs.shape {
+            egui::Shape::Text(t) => Some(t.galley.text()),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        texts.contains(&"WorldBiomes"),
+        "project enum must be listed"
+    );
+    assert!(
+        !texts.contains(&"Hero.HeroClass"),
+        "entity enum fields must not be listed in the biome picker"
+    );
+}
+
+#[test]
 fn output_preview_shows_add_button_and_keeps_center_width_fixed_for_many_tiles() {
     use mv_core::auto_rules::{AutoLayerRuleDef, AutoLayerRuleGroup, AutoTileRect};
     use mv_core::id::{AutoRuleGroupId, AutoRuleId};

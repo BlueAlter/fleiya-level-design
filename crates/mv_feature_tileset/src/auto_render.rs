@@ -98,10 +98,11 @@ pub fn deterministic_seed(level_id: LevelId, layer_def_id: LayerDefId) -> u64 {
     hasher.finish()
 }
 
-/// Resolves active biome enum names for `level` based on `layer_def.biome_field_id`.
+/// Resolves active biome enum names for `level`: uses the level's world-biome
+/// selection for project-enum layers, falling back to legacy `biome_field_id` data.
 pub fn resolve_level_biomes(level: &Level, layer_def: &LayerDef) -> Vec<String> {
     let Some(biome_field_id) = layer_def.biome_field_id else {
-        return Vec::new();
+        return level.biome.iter().cloned().collect();
     };
     let key = biome_field_id.0.to_string();
     let Some(value) = level.fields.get(&key) else {
@@ -413,6 +414,11 @@ mod tests {
             resolve_level_biomes(&level, &layer_def),
             vec!["Snow", "Cave"]
         );
+
+        layer_def.biome_field_id = None;
+        layer_def.biome_enum_id = Some(mv_core::id::EnumDefId::new(3));
+        level.biome = Some("Tundra".to_string());
+        assert_eq!(resolve_level_biomes(&level, &layer_def), vec!["Tundra"]);
     }
 
     #[test]

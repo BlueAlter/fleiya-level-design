@@ -1,7 +1,7 @@
 //! World organization and multi-level layout modes.
 
 use crate::defs::LayerDef;
-use crate::id::{LevelId, WorldId};
+use crate::id::{EnumDefId, LevelId, WorldId};
 use crate::iid::Iid;
 use crate::layer::LayerKind;
 use crate::level::Level;
@@ -51,6 +51,9 @@ pub struct World {
     /// Optional layer tag blacklist (always excludes matching layers, overriding `included_layer_tags`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub excluded_layer_tags: Vec<String>,
+    /// Optional project Enum used to pick each level's biome value.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub biome_enum_id: Option<EnumDefId>,
 }
 
 impl Default for World {
@@ -65,6 +68,7 @@ impl Default for World {
             levels: Vec::new(),
             included_layer_tags: Vec::new(),
             excluded_layer_tags: Vec::new(),
+            biome_enum_id: None,
         }
     }
 }
