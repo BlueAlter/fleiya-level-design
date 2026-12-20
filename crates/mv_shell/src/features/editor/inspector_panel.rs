@@ -1,12 +1,14 @@
 //! Dockable Inspector panel on the right hosting World Settings, Level Properties,
 //! Level Custom Fields, per-level Layer Properties, and Entity Inspector.
 
+use crate::features::layers::rule_pattern_widget::draw_tile_in_rect;
 use crate::features::layers::visuals_card::apply_tag_event;
 use crate::shared::ui::tag_row::tag_row;
 use crate::shared::ui::workspace_metrics::CONTROL_HEIGHT_FORM;
-use egui::{vec2, ComboBox, DragValue, Id, RichText, ScrollArea, Ui};
+use egui::{vec2, Color32, ComboBox, DragValue, Id, RichText, ScrollArea, Sense, Ui};
 use mv_canvas::theme::{self, Tokens};
 use mv_canvas::widgets::collapsible_group;
+use mv_core::defs::{EnumDef, EnumValueDef};
 use mv_core::fields::{FieldDef, FieldValue};
 use mv_core::level::Level;
 use mv_core::marking::known_tags;
@@ -413,6 +415,38 @@ fn render_world_settings_group(ui: &mut Ui, cx: &mut EditorCtx, t: &Tokens, worl
     );
 }
 
+/// Bound tile (or color fallback) for a biome Enum value in the Level Properties combo.
+fn paint_biome_value_badge(
+    ui: &mut Ui,
+    cx: &EditorCtx<'_>,
+    enum_def: &EnumDef,
+    val: &EnumValueDef,
+    size_px: f32,
+) {
+    let (rect, _) = ui.allocate_exact_size(vec2(size_px, size_px), Sense::hover());
+    if let Some(tile_ref) = val.tile {
+        let tileset_id = enum_def.tileset_id.unwrap_or(tile_ref.tileset_id);
+        if let Some(tileset) = cx.project().defs.tileset(tileset_id) {
+            if let Ok(texture) = cx.assets().load_texture(ui.ctx(), &tileset.path) {
+                draw_tile_in_rect(
+                    ui.painter(),
+                    rect,
+                    Some(tileset),
+                    Some(&texture),
+                    tile_ref.tile_id,
+                    tile_ref.flip_x,
+                    tile_ref.flip_y,
+                    Color32::WHITE,
+                );
+                return;
+            }
+        }
+    }
+    let col = Color32::from_rgba_unmultiplied(val.color[0], val.color[1], val.color[2], 255);
+    ui.painter()
+        .circle_filled(rect.center(), (size_px * 0.25).clamp(3.5, 5.0), col);
+}
+
 fn render_level_properties_group(ui: &mut Ui, cx: &mut EditorCtx, t: &Tokens, level: &Level) {
     let biome_enum = cx
         .project()
@@ -623,38 +657,48 @@ fn render_level_properties_group(ui: &mut Ui, cx: &mut EditorCtx, t: &Tokens, le
 
             if let Some(enum_def) = biome_enum.as_ref() {
                 table_row(ui, t, "Biome", |ui| {
+                    let selected_val = snap.biome.as_deref().and_then(|id| enum_def.value(id));
                     let label = match snap.biome.as_deref() {
-                        Some(id) => enum_def
-                            .value(id)
+                        Some(id) => selected_val
                             .map(|v| v.name.clone())
                             .unwrap_or_else(|| format!("Missing value '{id}'")),
                         None => "No biome".to_string(),
                     };
-                    ComboBox::from_id_salt(("level_biome_combo", level.id))
-                        .selected_text(label)
-                        .width(ui.available_width())
-                        .truncate()
-                        .show_ui(ui, |ui| {
-                            if ui
-                                .selectable_value(&mut snap.biome, None, "No biome")
-                                .changed()
-                            {
-                                changed = true;
-                            }
-                            ui.separator();
-                            for val in &enum_def.values {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 4.0;
+                        if let Some(val) = selected_val {
+                            paint_biome_value_badge(ui, cx, enum_def, val, 18.0);
+                        }
+                        ComboBox::from_id_salt(("level_biome_combo", level.id))
+                            .selected_text(label)
+                            .width(ui.available_width())
+                            .truncate()
+                            .show_ui(ui, |ui| {
                                 if ui
-                                    .selectable_value(
-                                        &mut snap.biome,
-                                        Some(val.id.clone()),
-                                        &val.name,
-                                    )
+                                    .selectable_value(&mut snap.biome, None, "No biome")
                                     .changed()
                                 {
                                     changed = true;
                                 }
-                            }
-                        });
+                                ui.separator();
+                                for val in &enum_def.values {
+                                    ui.horizontal(|ui| {
+                                        ui.spacing_mut().item_spacing.x = 6.0;
+                                        paint_biome_value_badge(ui, cx, enum_def, val, 16.0);
+                                        if ui
+                                            .selectable_value(
+                                                &mut snap.biome,
+                                                Some(val.id.clone()),
+                                                &val.name,
+                                            )
+                                            .changed()
+                                        {
+                                            changed = true;
+                                        }
+                                    });
+                                }
+                            });
+                    });
                 });
             }
 
@@ -1563,6 +1607,87 @@ mod tests {
         assert!(
             after.contains("Tundra"),
             "level properties must show the selected biome value:\n{after}"
+        );
+    }
+
+    struct MockTextureService;
+
+    impl mv_ui_api::assets::AssetService for MockTextureService {
+        fn load_texture(
+            &self,
+            ctx: &Context,
+            relative_path: &str,
+        ) -> Result<egui::TextureHandle, mv_ui_api::assets::AssetError> {
+            let image = egui::ColorImage::new([16, 16], vec![egui::Color32::WHITE; 16 * 16]);
+            Ok(ctx.load_texture(relative_path, image, egui::TextureOptions::NEAREST))
+        }
+
+        fn invalidate(&self, _relative_path: &str) {}
+    }
+
+    #[test]
+    fn biome_value_badge_uses_bound_tile_texture() {
+        let mut project = Project::new("BiomeIcon");
+        project.defs.tilesets.push(mv_core::defs::TilesetDef {
+            id: mv_core::id::TilesetDefId(9),
+            name: "BiomeTiles".to_string(),
+            path: "tiles/biome.png".to_string(),
+            tile_size: UVec2::new(16, 16),
+            ..Default::default()
+        });
+        let mut biomes = EnumDef::new(EnumDefId(77), "WorldBiomes");
+        biomes.tileset_id = Some(mv_core::id::TilesetDefId(9));
+        biomes.values.push(EnumValueDef {
+            id: "Tundra".to_string(),
+            name: "Tundra".to_string(),
+            color: [10, 20, 30, 255],
+            tile: Some(mv_core::layer::TileRef {
+                tileset_id: mv_core::id::TilesetDefId(9),
+                tile_id: 3,
+                flip_x: false,
+                flip_y: false,
+            }),
+        });
+
+        let undo = UndoStack::new();
+        let session = SessionState::default();
+        let assets = MockTextureService;
+        let ctx = Context::default();
+        let mut editor_events = Vec::new();
+        let mut pending: PendingCommands = Vec::new();
+        let mut output = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(100.0, 100.0))),
+                ..Default::default()
+            },
+            |ui| {
+                let cx = EditorCtx::new(
+                    &project,
+                    &undo,
+                    &session,
+                    &mut editor_events,
+                    &mut pending,
+                    &assets,
+                );
+                paint_biome_value_badge(ui, &cx, &biomes, &biomes.values[0], 18.0);
+            },
+        );
+        output.textures_delta.clear();
+
+        fn has_textured_mesh(shape: &Shape) -> bool {
+            match shape {
+                Shape::Mesh(mesh) => mesh.texture_id != egui::TextureId::default(),
+                Shape::Vec(items) => items.iter().any(has_textured_mesh),
+                _ => false,
+            }
+        }
+
+        assert!(
+            output
+                .shapes
+                .iter()
+                .any(|clipped| has_textured_mesh(&clipped.shape)),
+            "bound biome tile must render the tileset texture"
         );
     }
 }

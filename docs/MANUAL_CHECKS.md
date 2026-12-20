@@ -380,6 +380,7 @@ Headless Xvfb screenshots inspected at `/tmp/opencode/dock_reexpanded.png`,
 - [ ] A layer that already has a legacy `biome_field_id` still shows `Legacy Field #N` and can be cleared to `No biome enum`.
 - [ ] In `WORLD SETTINGS`, the `Biome` combo lists project Enums; selecting one persists on the world and shows the enum name as the selected label.
 - [ ] With a world Biome enum selected, `LEVEL PROPERTIES` shows a `Biome` combo listing that enum's values; selecting a value persists on the level and displays its name.
+- [ ] The selected biome value in `LEVEL PROPERTIES` shows its bound tile icon (or a color dot when the value has no tile), and each option in the open biome combo shows the same icon.
 - [ ] Without a world Biome enum, `LEVEL PROPERTIES` has no `Biome` row.
 - [ ] Saving and reopening the project keeps both the world Biome enum choice and each level's Biome value.
 - [ ] Auto-tile rule biome conditions use the selected level biome, while legacy `biome_field_id` layers continue to read their legacy level field.
