@@ -36,12 +36,6 @@ pub fn paint_entity_tile_transformed(
     let mut v0 = src_px.y as f32 / tex_sz.y;
     let mut u1 = (src_px.x + src_px.w) as f32 / tex_sz.x;
     let mut v1 = (src_px.y + src_px.h) as f32 / tex_sz.y;
-    if flip_x {
-        std::mem::swap(&mut u0, &mut u1);
-    }
-    if flip_y {
-        std::mem::swap(&mut v0, &mut v1);
-    }
     let tint = Color32::from_white_alpha((opacity.clamp(0.0, 1.0) * 255.0).round() as u8);
     let p = pivot.clamp(Vec2::ZERO, Vec2::ONE);
     let pivot_s = pos2(
@@ -55,30 +49,103 @@ pub fn paint_entity_tile_transformed(
         let dy = pt.y - pivot_s.y;
         pos2(pivot_s.x + dx * c - dy * s, pivot_s.y + dx * s + dy * c)
     };
+    let push_quad = |mesh: &mut egui::Mesh, r: Rect, qu0: f32, qv0: f32, qu1: f32, qv1: f32| {
+        let base = mesh.vertices.len() as u32;
+        mesh.vertices.push(egui::epaint::Vertex {
+            pos: rot(r.left_top()),
+            uv: pos2(qu0, qv0),
+            color: tint,
+        });
+        mesh.vertices.push(egui::epaint::Vertex {
+            pos: rot(r.right_top()),
+            uv: pos2(qu1, qv0),
+            color: tint,
+        });
+        mesh.vertices.push(egui::epaint::Vertex {
+            pos: rot(r.right_bottom()),
+            uv: pos2(qu1, qv1),
+            color: tint,
+        });
+        mesh.vertices.push(egui::epaint::Vertex {
+            pos: rot(r.left_bottom()),
+            uv: pos2(qu0, qv1),
+            color: tint,
+        });
+        mesh.indices
+            .extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+    };
+
     let mut mesh = egui::Mesh::with_texture(tex.id());
-    let base = mesh.vertices.len() as u32;
-    mesh.vertices.push(egui::epaint::Vertex {
-        pos: rot(dest_rect.left_top()),
-        uv: pos2(u0, v0),
-        color: tint,
-    });
-    mesh.vertices.push(egui::epaint::Vertex {
-        pos: rot(dest_rect.right_top()),
-        uv: pos2(u1, v0),
-        color: tint,
-    });
-    mesh.vertices.push(egui::epaint::Vertex {
-        pos: rot(dest_rect.right_bottom()),
-        uv: pos2(u1, v1),
-        color: tint,
-    });
-    mesh.vertices.push(egui::epaint::Vertex {
-        pos: rot(dest_rect.left_bottom()),
-        uv: pos2(u0, v1),
-        color: tint,
-    });
-    mesh.indices
-        .extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+    if mode == TileRenderMode::NineSlice {
+        let [top_px, right_px, bottom_px, left_px] = nine_slice;
+        let sw = src_px.w as f32;
+        let sh = src_px.h as f32;
+        let (sl, sr) = if flip_x {
+            (right_px as f32, left_px as f32)
+        } else {
+            (left_px as f32, right_px as f32)
+        };
+        let (st, sb) = if flip_y {
+            (bottom_px as f32, top_px as f32)
+        } else {
+            (top_px as f32, bottom_px as f32)
+        };
+        let l = sl.min(sw * 0.49);
+        let r = sr.min(sw * 0.49);
+        let t_px = st.min(sh * 0.49);
+        let b = sb.min(sh * 0.49);
+        let dl = (l * zoom).min(dest_rect.width() * 0.49);
+        let dr = (r * zoom).min(dest_rect.width() * 0.49);
+        let dt = (t_px * zoom).min(dest_rect.height() * 0.49);
+        let db = (b * zoom).min(dest_rect.height() * 0.49);
+        let xs = [
+            dest_rect.min.x,
+            dest_rect.min.x + dl,
+            dest_rect.max.x - dr,
+            dest_rect.max.x,
+        ];
+        let ys = [
+            dest_rect.min.y,
+            dest_rect.min.y + dt,
+            dest_rect.max.y - db,
+            dest_rect.max.y,
+        ];
+        let us = if flip_x {
+            [u1, u1 - l / tex_sz.x, u0 + r / tex_sz.x, u0]
+        } else {
+            [u0, u0 + l / tex_sz.x, u1 - r / tex_sz.x, u1]
+        };
+        let vs = if flip_y {
+            [v1, v1 - t_px / tex_sz.y, v0 + b / tex_sz.y, v0]
+        } else {
+            [v0, v0 + t_px / tex_sz.y, v1 - b / tex_sz.y, v1]
+        };
+        for row in 0..3 {
+            for col in 0..3 {
+                let sub_dest =
+                    Rect::from_min_max(pos2(xs[col], ys[row]), pos2(xs[col + 1], ys[row + 1]));
+                if sub_dest.width() <= 0.0 || sub_dest.height() <= 0.0 {
+                    continue;
+                }
+                push_quad(
+                    &mut mesh,
+                    sub_dest,
+                    us[col],
+                    vs[row],
+                    us[col + 1],
+                    vs[row + 1],
+                );
+            }
+        }
+    } else {
+        if flip_x {
+            std::mem::swap(&mut u0, &mut u1);
+        }
+        if flip_y {
+            std::mem::swap(&mut v0, &mut v1);
+        }
+        push_quad(&mut mesh, dest_rect, u0, v0, u1, v1);
+    }
     painter.add(egui::Shape::mesh(mesh));
 }
 

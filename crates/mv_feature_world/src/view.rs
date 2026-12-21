@@ -57,6 +57,32 @@ pub struct LevelResizeDrag {
     pub stroke_id: u64,
 }
 
+/// How levels are rendered inside the World overview canvas.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum WorldRenderMode {
+    /// Solid blocks tinted with each tile's average color (LDtk style, fast on low-end GPUs).
+    #[default]
+    TileColor,
+    /// Solid blocks using raw IntGrid value colors.
+    IntGrid,
+    /// Full textured tiles (heavier when zoomed out).
+    Tiles,
+}
+
+impl WorldRenderMode {
+    /// Human-readable label shown in the toolbar ComboBox.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::TileColor => "Tile Color",
+            Self::IntGrid => "IntGrid",
+            Self::Tiles => "Tiles",
+        }
+    }
+
+    /// All selectable modes in ComboBox display order.
+    pub const ALL: [Self; 3] = [Self::TileColor, Self::IntGrid, Self::Tiles];
+}
+
 /// Transient view state for a world overview tab.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WorldViewState {
@@ -72,6 +98,8 @@ pub struct WorldViewState {
     pub selected_levels: std::collections::BTreeSet<LevelId>,
     /// Whether free-layout drags snap to the world grid.
     pub grid_snap: bool,
+    /// Rendering mode used for levels in World view.
+    pub render_mode: WorldRenderMode,
     /// Active drag gesture, if any.
     pub drag: Option<LevelDrag>,
     /// Active resize gesture, if any.
@@ -95,6 +123,7 @@ impl Default for WorldViewState {
             selected_level: None,
             selected_levels: std::collections::BTreeSet::new(),
             grid_snap: true,
+            render_mode: WorldRenderMode::TileColor,
             drag: None,
             resize: None,
             suppress_open_until: 0.0,

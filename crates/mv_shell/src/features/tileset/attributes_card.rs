@@ -162,6 +162,65 @@ fn render_sp_pd(app: &mut ShellApp, ui: &mut Ui, t: &Tokens, tileset: &TilesetDe
     );
 }
 
+/// Renders the Identifier row for any tileset (atlas or image-collection),
+/// automatically replacing spaces with `_` as the user types.
+pub fn render_identifier_row(app: &mut ShellApp, ui: &mut Ui, t: &Tokens, tileset: &TilesetDef) {
+    def_attribute_row(ui, t, tr(keys::FIELD_IDENTIFIER), |ui| {
+        let buf_id = Id::new(("ts_name_buf", tileset.id));
+        let mut name_buf = ui
+            .ctx()
+            .data(|d| d.get_temp::<String>(buf_id))
+            .unwrap_or_else(|| tileset.name.clone());
+
+        let existing_names: Vec<String> = app
+            .project
+            .defs
+            .tilesets
+            .iter()
+            .filter(|other| other.id != tileset.id)
+            .map(|other| other.name.clone())
+            .collect();
+
+        let sanitized_preview = name_buf.replace(' ', "_");
+        let validation =
+            validate_identifier(&sanitized_preview, &existing_names, Some(&tileset.name));
+        let error_msg = validation.err().map(|e| e.to_string());
+
+        let mut style = FieldStyle::default().with_outline_preset(FieldOutline::Hairline);
+        if let Some(ref err) = error_msg {
+            style = style.with_error(err.as_str());
+        }
+
+        let res = text_field(ui, &mut name_buf, style);
+        if res.changed {
+            let sanitized = name_buf.replace(' ', "_");
+            name_buf = sanitized;
+            ui.ctx()
+                .data_mut(|d| d.insert_temp(buf_id, name_buf.clone()));
+        }
+
+        if res.cancelled {
+            ui.ctx()
+                .data_mut(|d| d.insert_temp(buf_id, tileset.name.clone()));
+        } else if res.committed {
+            let trimmed = name_buf.trim().replace(' ', "_");
+            let commit_validation =
+                validate_identifier(&trimmed, &existing_names, Some(&tileset.name));
+            if commit_validation.is_ok() {
+                if trimmed != tileset.name {
+                    let mut updated = tileset.clone();
+                    updated.name = trimmed.clone();
+                    app.execute_command(Box::new(UpdateTilesetDefCommand::new(updated)));
+                }
+                ui.ctx().data_mut(|d| d.insert_temp(buf_id, trimmed));
+            } else {
+                ui.ctx()
+                    .data_mut(|d| d.insert_temp(buf_id, tileset.name.clone()));
+            }
+        }
+    });
+}
+
 /// Renders the "TILESET IDENTIFIER & ATTRIBUTES" section and the image info line below it.
 pub fn render_attributes_card(
     app: &mut ShellApp,
@@ -285,68 +344,7 @@ pub fn render_attributes_card(
                     ui.add_space(8.0);
 
                     // Row 2: Identifier (text_field + validate_identifier, fills row)
-                    def_attribute_row(ui, t, tr(keys::FIELD_IDENTIFIER), |ui| {
-                        let mut name_buf = ui
-                            .ctx()
-                            .data(|d| d.get_temp::<String>(Id::new(("ts_name_buf", tileset.id))))
-                            .unwrap_or_else(|| tileset.name.clone());
-
-                        let existing_names: Vec<String> = app
-                            .project
-                            .defs
-                            .tilesets
-                            .iter()
-                            .filter(|other| other.id != tileset.id)
-                            .map(|other| other.name.clone())
-                            .collect();
-
-                        let validation =
-                            validate_identifier(&name_buf, &existing_names, Some(&tileset.name));
-                        let error_msg = validation.err().map(|e| e.to_string());
-
-                        let mut style =
-                            FieldStyle::default().with_outline_preset(FieldOutline::Hairline);
-                        if let Some(ref err) = error_msg {
-                            style = style.with_error(err.as_str());
-                        }
-
-                        let res = text_field(ui, &mut name_buf, style);
-                        if res.changed {
-                            ui.ctx().data_mut(|d| {
-                                d.insert_temp(
-                                    Id::new(("ts_name_buf", tileset.id)),
-                                    name_buf.clone(),
-                                )
-                            });
-                        }
-
-                        if res.cancelled {
-                            ui.ctx().data_mut(|d| {
-                                d.insert_temp(
-                                    Id::new(("ts_name_buf", tileset.id)),
-                                    tileset.name.clone(),
-                                )
-                            });
-                        } else if res.committed {
-                            if validation.is_ok() {
-                                let trimmed = name_buf.trim();
-                                if trimmed != tileset.name {
-                                    let mut updated = tileset.clone();
-                                    updated.name = trimmed.to_string();
-                                    app.execute_command(Box::new(UpdateTilesetDefCommand::new(
-                                        updated,
-                                    )));
-                                }
-                            } else {
-                                ui.ctx().data_mut(|d| {
-                                    d.insert_temp(
-                                        Id::new(("ts_name_buf", tileset.id)),
-                                        tileset.name.clone(),
-                                    )
-                                });
-                            }
-                        }
-                    });
+                    render_identifier_row(app, ui, t, tileset);
 
                     ui.add_space(8.0);
 

@@ -225,6 +225,7 @@ fn render_world_settings_group(ui: &mut Ui, cx: &mut EditorCtx, t: &Tokens, worl
             });
 
             table_row(ui, t, "World layout", |ui| {
+                use mv_canvas::widgets::combo_item::ComboUiExt;
                 let label = match layout {
                     WorldLayout::Free => "Free",
                     WorldLayout::GridVania => "GridVania",
@@ -242,39 +243,41 @@ fn render_world_settings_group(ui: &mut Ui, cx: &mut EditorCtx, t: &Tokens, worl
                             (WorldLayout::LinearHorizontal, "LinearHorizontal"),
                             (WorldLayout::LinearVertical, "LinearVertical"),
                         ] {
-                            if ui.selectable_value(&mut layout, opt, text).changed() {
+                            if ui.combo_value(&mut layout, opt, text).changed() {
                                 changed = true;
                             }
                         }
                     });
             });
 
-            table_row(ui, t, "Gridvania grid", |ui| {
-                let mut gx = gv_grid.x.max(16);
-                let mut gy = gv_grid.y.max(16);
-                let (rx, ry) = two_col_or_stack(
-                    ui,
-                    TWO_COL_MIN_W,
-                    |ui, w| {
-                        ui.spacing_mut().interact_size = vec2(w, ROW_H);
-                        ui.add_sized(
-                            [w, ROW_H],
-                            DragValue::new(&mut gx).range(16..=4096).prefix("W: "),
-                        )
-                    },
-                    |ui, w| {
-                        ui.spacing_mut().interact_size = vec2(w, ROW_H);
-                        ui.add_sized(
-                            [w, ROW_H],
-                            DragValue::new(&mut gy).range(16..=4096).prefix("H: "),
-                        )
-                    },
-                );
-                if rx.changed() || ry.changed() {
-                    gv_grid = glam::UVec2::new(gx, gy);
-                    changed = true;
-                }
-            });
+            if layout == WorldLayout::GridVania {
+                table_row(ui, t, "Gridvania grid", |ui| {
+                    let mut gx = gv_grid.x.max(16);
+                    let mut gy = gv_grid.y.max(16);
+                    let (rx, ry) = two_col_or_stack(
+                        ui,
+                        TWO_COL_MIN_W,
+                        |ui, w| {
+                            ui.spacing_mut().interact_size = vec2(w, ROW_H);
+                            ui.add_sized(
+                                [w, ROW_H],
+                                DragValue::new(&mut gx).range(16..=4096).prefix("W: "),
+                            )
+                        },
+                        |ui, w| {
+                            ui.spacing_mut().interact_size = vec2(w, ROW_H);
+                            ui.add_sized(
+                                [w, ROW_H],
+                                DragValue::new(&mut gy).range(16..=4096).prefix("H: "),
+                            )
+                        },
+                    );
+                    if rx.changed() || ry.changed() {
+                        gv_grid = glam::UVec2::new(gx, gy);
+                        changed = true;
+                    }
+                });
+            }
 
             table_row(ui, t, "Default level size", |ui| {
                 let mut lw = new_lvl_size.x.max(16);
@@ -324,8 +327,9 @@ fn render_world_settings_group(ui: &mut Ui, cx: &mut EditorCtx, t: &Tokens, worl
                     .width(ui.available_width())
                     .truncate()
                     .show_ui(ui, |ui| {
+                        use mv_canvas::widgets::combo_item::ComboUiExt;
                         if ui
-                            .selectable_label(biome_enum_id.is_none(), "No biome enum")
+                            .combo_item(biome_enum_id.is_none(), "No biome enum")
                             .clicked()
                         {
                             biome_enum_id = None;
@@ -342,7 +346,7 @@ fn render_world_settings_group(ui: &mut Ui, cx: &mut EditorCtx, t: &Tokens, worl
                             ui.separator();
                             for (eid, ename) in &project_enums {
                                 if ui
-                                    .selectable_label(biome_enum_id == Some(*eid), ename)
+                                    .combo_item(biome_enum_id == Some(*eid), ename)
                                     .clicked()
                                 {
                                     biome_enum_id = Some(*eid);

@@ -150,12 +150,45 @@ pub fn render_world_canvas(
                     state.context_menu_level = None;
                     ui.close();
                 }
+                ui.separator();
+                if ui
+                    .button(egui::RichText::new("Delete Level").color(t.bad))
+                    .clicked()
+                {
+                    let deleted_name = world
+                        .level(ctx_level_id)
+                        .map(|l| l.name.clone())
+                        .unwrap_or_else(|| format!("Level {}", ctx_level_id.0));
+                    cx.exec(WorldScopedCommand::new(
+                        mv_core::commands::RemoveLevelCommand::new(world.id, ctx_level_id),
+                        world.id,
+                    ));
+                    state.selected_levels.remove(&ctx_level_id);
+                    if state.selected_level == Some(ctx_level_id) {
+                        state.selected_level = state.selected_levels.iter().next().copied();
+                    }
+                    if state.selected_level.is_none() {
+                        cx.emit(EditorEvent::SelectionChanged(Selection::None));
+                        cx.emit(EditorEvent::SetActiveLevel(None));
+                    }
+                    cx.emit(EditorEvent::CloseDocument(mv_core::command::DocKind::Level(
+                        ctx_level_id,
+                    )));
+                    cx.emit(EditorEvent::CloseDocument(
+                        mv_core::command::DocKind::IsolatedLevel(ctx_level_id),
+                    ));
+                    cx.emit(EditorEvent::Status(format!(
+                        "Deleted level '{deleted_name}'"
+                    )));
+                    state.context_menu_level = None;
+                    ui.close();
+                }
             });
         } else if let Some(empty_world_pos) = state.context_menu_empty_pos {
             response.context_menu(|ui| {
                 if ui.button("Add Level Here").clicked() {
                     let new_id = crate::helpers::next_level_id(cx.project());
-                    let new_name = format!("Level_{}", new_id.0);
+                    let new_name = world.next_level_name();
                     let size = world.default_new_level_size;
                     let snapped =
                         snap_position(world.layout, grid, empty_world_pos, state.grid_snap);
@@ -167,6 +200,16 @@ pub fn render_world_canvas(
                         world.id,
                     ));
                     select_level(state, cx, new_id);
+                    state.context_menu_empty_pos = None;
+                    ui.close();
+                }
+                if ui.button("Import Level...").clicked() {
+                    let snapped =
+                        snap_position(world.layout, grid, empty_world_pos, state.grid_snap);
+                    cx.emit(EditorEvent::ImportLevel {
+                        world_id: world.id,
+                        world_pos: Some(snapped),
+                    });
                     state.context_menu_empty_pos = None;
                     ui.close();
                 }
@@ -583,54 +626,112 @@ fn draw_levels(
         let fill = if opaque { bg } else { bg.gamma_multiply(0.55) };
         painter.rect_filled(screen_rect, 0.0, fill);
 
-        // Render IntGrid cells inside the level rectangle so level shapes are visible in World Mode.
+        // Render level contents according to `state.render_mode` (batched into 1 Mesh per tileset / 1 untextured Mesh).
         let level_clip = screen_rect.intersect(canvas_rect);
         if level_clip.is_positive() && screen_rect.width() >= 8.0 && screen_rect.height() >= 8.0 {
             let int_painter = painter.with_clip_rect(level_clip);
             let scale_x = screen_rect.width() / level.size_px.x.max(1) as f32;
             let scale_y = screen_rect.height() / level.size_px.y.max(1) as f32;
-            for layer_inst in &level.layers {
-                if !layer_inst.visible {
-                    continue;
-                }
-                let Some(layer_def) = cx.project().defs.layer(layer_inst.def_id) else {
-                    continue;
-                };
-                if !world.layer_renders_in_world(layer_def, &cx.project().defs.layers) {
-                    continue;
-                }
-                if let mv_core::layer::LayerData::IntGrid(grid) = &layer_inst.data {
-                    let cell_w = layer_def.grid_size.x.max(1) as f32 * scale_x;
-                    let cell_h = layer_def.grid_size.y.max(1) as f32 * scale_y;
-                    for gy in 0..grid.height() {
-                        for gx in 0..grid.width() {
-                            let Some(&val) = grid.get(gx, gy) else {
-                                continue;
-                            };
-                            if val == 0 {
-                                continue;
-                            }
-                            let c = layer_def
-                                .int_grid_values
-                                .iter()
-                                .find(|v| v.value == val)
-                                .map(|v| {
+
+            match state.render_mode {
+                crate::view::WorldRenderMode::IntGrid => {
+                    let mut fill_mesh = egui::Mesh::default();
+                    for layer_inst in &level.layers {
+                        if !layer_inst.visible {
+                            continue;
+                        }
+                        let Some(layer_def) = cx.project().defs.layer(layer_inst.def_id) else {
+                            continue;
+                        };
+                        if !world.layer_renders_in_world(layer_def, &cx.project().defs.layers) {
+                            continue;
+                        }
+                        if let mv_core::layer::LayerData::IntGrid(grid) = &layer_inst.data {
+                            let mut color_lut =
+                                std::collections::HashMap::<i32, egui::Color32>::new();
+                            for v in &layer_def.int_grid_values {
+                                color_lut.insert(
+                                    v.value,
                                     egui::Color32::from_rgba_unmultiplied(
                                         v.color[0], v.color[1], v.color[2], v.color[3],
-                                    )
-                                })
-                                .unwrap_or_else(|| egui::Color32::from_rgb(90, 140, 200))
-                                .gamma_multiply(depth_alpha * layer_inst.opacity * 0.85);
-                            let r = Rect::from_min_size(
-                                egui::pos2(
-                                    screen_rect.min.x + gx as f32 * cell_w,
-                                    screen_rect.min.y + gy as f32 * cell_h,
-                                ),
-                                vec2(cell_w.max(1.0), cell_h.max(1.0)),
-                            );
-                            int_painter.rect_filled(r, 0.0, c);
+                                    ),
+                                );
+                            }
+                            let cell_w = layer_def.grid_size.x.max(1) as f32 * scale_x;
+                            let cell_h = layer_def.grid_size.y.max(1) as f32 * scale_y;
+                            let alpha = depth_alpha * layer_inst.opacity * 0.85;
+                            for gy in 0..grid.height() {
+                                for gx in 0..grid.width() {
+                                    let Some(&val) = grid.get(gx, gy) else {
+                                        continue;
+                                    };
+                                    if val == 0 {
+                                        continue;
+                                    }
+                                    let c = color_lut
+                                        .get(&val)
+                                        .copied()
+                                        .unwrap_or_else(|| egui::Color32::from_rgb(90, 140, 200))
+                                        .gamma_multiply(alpha);
+                                    let r = Rect::from_min_size(
+                                        egui::pos2(
+                                            screen_rect.min.x + gx as f32 * cell_w,
+                                            screen_rect.min.y + gy as f32 * cell_h,
+                                        ),
+                                        vec2(cell_w.max(1.0), cell_h.max(1.0)),
+                                    );
+                                    let base = fill_mesh.vertices.len() as u32;
+                                    let uv = egui::Pos2::ZERO;
+                                    fill_mesh.vertices.push(egui::epaint::Vertex {
+                                        pos: r.left_top(),
+                                        uv,
+                                        color: c,
+                                    });
+                                    fill_mesh.vertices.push(egui::epaint::Vertex {
+                                        pos: r.right_top(),
+                                        uv,
+                                        color: c,
+                                    });
+                                    fill_mesh.vertices.push(egui::epaint::Vertex {
+                                        pos: r.right_bottom(),
+                                        uv,
+                                        color: c,
+                                    });
+                                    fill_mesh.vertices.push(egui::epaint::Vertex {
+                                        pos: r.left_bottom(),
+                                        uv,
+                                        color: c,
+                                    });
+                                    fill_mesh.indices.extend_from_slice(&[
+                                        base,
+                                        base + 1,
+                                        base + 2,
+                                        base,
+                                        base + 2,
+                                        base + 3,
+                                    ]);
+                                }
+                            }
                         }
                     }
+                    if !fill_mesh.is_empty() {
+                        int_painter.add(egui::Shape::mesh(fill_mesh));
+                    }
+                }
+                crate::view::WorldRenderMode::TileColor | crate::view::WorldRenderMode::Tiles => {
+                    let flat_color_block =
+                        state.render_mode == crate::view::WorldRenderMode::TileColor;
+                    render_world_level_tiles_batched(
+                        &int_painter,
+                        world,
+                        level,
+                        screen_rect,
+                        scale_x,
+                        scale_y,
+                        depth_alpha,
+                        flat_color_block,
+                        cx,
+                    );
                 }
             }
         }
@@ -888,5 +989,368 @@ fn level_resize_cursor(handle: crate::layout::LevelResizeHandle) -> CursorIcon {
         LevelResizeHandle::TopRight | LevelResizeHandle::BottomLeft => CursorIcon::ResizeNeSw,
         LevelResizeHandle::Top | LevelResizeHandle::Bottom => CursorIcon::ResizeVertical,
         LevelResizeHandle::Left | LevelResizeHandle::Right => CursorIcon::ResizeHorizontal,
+    }
+}
+
+/// Renders a level's `Tiles`, `Auto`, and `IntGrid` layers in World view batched into
+/// one `egui::Mesh` per tileset. When `flat_color_block` is `true` (`TileColor` mode),
+/// each tile samples its center UV so the GPU emits a crisp LDtk-style flat color block.
+#[allow(clippy::too_many_arguments)]
+fn render_world_level_tiles_batched(
+    painter: &egui::Painter,
+    world: &World,
+    level: &Level,
+    screen_rect: Rect,
+    scale_x: f32,
+    scale_y: f32,
+    depth_alpha: f32,
+    flat_color_block: bool,
+    cx: &EditorCtx,
+) {
+    use std::cell::RefCell;
+    use std::collections::{hash_map::DefaultHasher, HashMap};
+    use std::hash::{Hash, Hasher};
+    use std::sync::Arc;
+
+    use mv_core::auto_rules::EvaluatedAutoTile;
+    use mv_core::auto_rules_eval::evaluate_auto_rules_with_excludes;
+    use mv_core::id::{LayerDefId, LevelId, TilesetDefId};
+    use mv_core::layer::{LayerData, LayerKind};
+
+    thread_local! {
+        static WORLD_AUTO_CACHE: RefCell<
+            HashMap<(LevelId, LayerDefId), (u64, Arc<Vec<EvaluatedAutoTile>>)>
+        > = RefCell::new(HashMap::new());
+    }
+
+    struct TexBatch {
+        tex: egui::TextureHandle,
+        tex_size: egui::Vec2,
+        tw: u32,
+        th: u32,
+        padding: u32,
+        stride_x: u32,
+        stride_y: u32,
+        cols: u32,
+        mesh: egui::Mesh,
+    }
+
+    let push_tile = |batches: &mut HashMap<TilesetDefId, Option<TexBatch>>,
+                     draw_order: &mut Vec<TilesetDefId>,
+                     ts_id: TilesetDefId,
+                     tile_id: u32,
+                     flip_x: bool,
+                     flip_y: bool,
+                     r: Rect,
+                     tint: egui::Color32| {
+        let entry = batches.entry(ts_id).or_insert_with(|| {
+            let ts = cx.project().defs.tileset(ts_id)?;
+            let tex = cx.assets().load_texture(painter.ctx(), &ts.path).ok()?;
+            let tex_size = tex.size_vec2();
+            if tex_size.x <= 0.0 || tex_size.y <= 0.0 {
+                return None;
+            }
+            let tw = ts.tile_size.x.max(1);
+            let th = ts.tile_size.y.max(1);
+            let stride_x = tw + ts.spacing;
+            let stride_y = th + ts.spacing;
+            let eff_w = (tex_size.x as u32).saturating_sub(ts.padding * 2);
+            let cols = (eff_w + ts.spacing)
+                .checked_div(stride_x)
+                .unwrap_or(1)
+                .max(1);
+            draw_order.push(ts_id);
+            Some(TexBatch {
+                mesh: egui::Mesh::with_texture(tex.id()),
+                tex,
+                tex_size,
+                tw,
+                th,
+                padding: ts.padding,
+                stride_x,
+                stride_y,
+                cols,
+            })
+        });
+        let Some(b) = entry.as_mut() else {
+            return;
+        };
+        let col = tile_id % b.cols;
+        let row = tile_id / b.cols;
+        let px = (b.padding + col * b.stride_x) as f32;
+        let py = (b.padding + row * b.stride_y) as f32;
+        let mut u0 = px / b.tex_size.x;
+        let mut u1 = (px + b.tw as f32) / b.tex_size.x;
+        let mut v0 = py / b.tex_size.y;
+        let mut v1 = (py + b.th as f32) / b.tex_size.y;
+        if flat_color_block {
+            let uc = (u0 + u1) * 0.5;
+            let vc = (v0 + v1) * 0.5;
+            u0 = uc;
+            u1 = uc;
+            v0 = vc;
+            v1 = vc;
+        } else {
+            if flip_x {
+                std::mem::swap(&mut u0, &mut u1);
+            }
+            if flip_y {
+                std::mem::swap(&mut v0, &mut v1);
+            }
+        }
+        let base = b.mesh.vertices.len() as u32;
+        b.mesh.vertices.push(egui::epaint::Vertex {
+            pos: r.left_top(),
+            uv: egui::pos2(u0, v0),
+            color: tint,
+        });
+        b.mesh.vertices.push(egui::epaint::Vertex {
+            pos: r.right_top(),
+            uv: egui::pos2(u1, v0),
+            color: tint,
+        });
+        b.mesh.vertices.push(egui::epaint::Vertex {
+            pos: r.right_bottom(),
+            uv: egui::pos2(u1, v1),
+            color: tint,
+        });
+        b.mesh.vertices.push(egui::epaint::Vertex {
+            pos: r.left_bottom(),
+            uv: egui::pos2(u0, v1),
+            color: tint,
+        });
+        b.mesh
+            .indices
+            .extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+        let _ = &b.tex;
+    };
+
+    let mut fallback_mesh = egui::Mesh::default();
+    let mut batches: HashMap<TilesetDefId, Option<TexBatch>> = HashMap::new();
+    let mut draw_order: Vec<TilesetDefId> = Vec::new();
+
+    for def in cx.project().defs.layers.iter().rev() {
+        if !world.layer_renders_in_world(def, &cx.project().defs.layers) {
+            continue;
+        }
+        let layer_inst = level.layer(def.id);
+        if let Some(inst) = layer_inst {
+            if !inst.visible {
+                continue;
+            }
+        } else if def.kind != LayerKind::Auto {
+            continue;
+        }
+        let opacity = layer_inst.map_or(1.0, |i| i.opacity.clamp(0.0, 1.0));
+        let alpha = (depth_alpha * opacity).clamp(0.0, 1.0);
+        let tint = egui::Color32::WHITE.gamma_multiply(alpha);
+        let cell_w = def.grid_size.x.max(1) as f32 * scale_x;
+        let cell_h = def.grid_size.y.max(1) as f32 * scale_y;
+
+        match def.kind {
+            LayerKind::Tiles => {
+                if let Some(LayerData::Tiles(grid)) = layer_inst.map(|i| &i.data) {
+                    for gy in 0..grid.height() {
+                        for gx in 0..grid.width() {
+                            if let Some(Some(tr)) = grid.get(gx, gy) {
+                                let r = Rect::from_min_size(
+                                    egui::pos2(
+                                        screen_rect.min.x + gx as f32 * cell_w,
+                                        screen_rect.min.y + gy as f32 * cell_h,
+                                    ),
+                                    vec2(cell_w.max(1.0), cell_h.max(1.0)),
+                                );
+                                push_tile(
+                                    &mut batches,
+                                    &mut draw_order,
+                                    tr.tileset_id,
+                                    tr.tile_id,
+                                    tr.flip_x,
+                                    tr.flip_y,
+                                    r,
+                                    tint,
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+            LayerKind::Auto | LayerKind::IntGrid => {
+                if def.layer_has_auto_rules() {
+                    let (src_grid, src_vals) = if def.kind == LayerKind::Auto {
+                        let Some(src_id) = def.auto_source_layer_def_id else {
+                            continue;
+                        };
+                        let Some(src_def) = cx.project().defs.layer(src_id) else {
+                            continue;
+                        };
+                        let Some(LayerData::IntGrid(g)) = level.layer(src_id).map(|i| &i.data)
+                        else {
+                            continue;
+                        };
+                        (g, src_def.int_grid_values.as_slice())
+                    } else {
+                        let Some(LayerData::IntGrid(g)) = layer_inst.map(|i| &i.data) else {
+                            continue;
+                        };
+                        (g, def.int_grid_values.as_slice())
+                    };
+                    let auto_seed = layer_inst.map_or(0, |i| i.auto_seed);
+                    let mut h = DefaultHasher::new();
+                    level.id.hash(&mut h);
+                    def.id.hash(&mut h);
+                    let seed = h
+                        .finish()
+                        .wrapping_add(auto_seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+                    let mut fp_h = DefaultHasher::new();
+                    seed.hash(&mut fp_h);
+                    src_grid.width().hash(&mut fp_h);
+                    src_grid.height().hash(&mut fp_h);
+                    for y in 0..src_grid.height() {
+                        for x in 0..src_grid.width() {
+                            src_grid.get(x, y).hash(&mut fp_h);
+                        }
+                    }
+                    def.auto_rule_groups.len().hash(&mut fp_h);
+                    for g in &def.auto_rule_groups {
+                        g.id.hash(&mut fp_h);
+                        g.active.hash(&mut fp_h);
+                        g.rules.len().hash(&mut fp_h);
+                        for r in &g.rules {
+                            r.id.hash(&mut fp_h);
+                            r.active.hash(&mut fp_h);
+                            r.pattern.hash(&mut fp_h);
+                            r.exclude_pattern.hash(&mut fp_h);
+                            r.tile_rects.hash(&mut fp_h);
+                            r.chance.to_bits().hash(&mut fp_h);
+                            r.break_on_match.hash(&mut fp_h);
+                        }
+                    }
+                    let fp = fp_h.finish();
+                    let tiles = WORLD_AUTO_CACHE.with(|c| {
+                        let cached = c
+                            .borrow()
+                            .get(&(level.id, def.id))
+                            .filter(|(cfp, _)| *cfp == fp)
+                            .map(|(_, t)| Arc::clone(t));
+                        if let Some(t) = cached {
+                            t
+                        } else {
+                            let biomes: Vec<String> = level.biome.iter().cloned().collect();
+                            let t = Arc::new(evaluate_auto_rules_with_excludes(
+                                src_grid,
+                                src_vals,
+                                &def.auto_rule_groups,
+                                &def.exclude_tiles,
+                                &biomes,
+                                None,
+                                seed,
+                            ));
+                            c.borrow_mut()
+                                .insert((level.id, def.id), (fp, Arc::clone(&t)));
+                            t
+                        }
+                    });
+                    let fallback_ts = def.primary_tileset_id();
+                    for tile in tiles.iter().rev() {
+                        let Some(ts_id) = tile.tileset_id.or(fallback_ts) else {
+                            continue;
+                        };
+                        let r = Rect::from_min_size(
+                            egui::pos2(
+                                screen_rect.min.x + tile.x as f32 * cell_w,
+                                screen_rect.min.y + tile.y as f32 * cell_h,
+                            ),
+                            vec2(cell_w.max(1.0), cell_h.max(1.0)),
+                        );
+                        push_tile(
+                            &mut batches,
+                            &mut draw_order,
+                            ts_id,
+                            tile.tile_id,
+                            tile.flip_x,
+                            tile.flip_y,
+                            r,
+                            egui::Color32::WHITE
+                                .gamma_multiply((tile.alpha * alpha).clamp(0.0, 1.0)),
+                        );
+                    }
+                } else if let Some(LayerData::IntGrid(grid)) = layer_inst.map(|i| &i.data) {
+                    let mut color_lut = HashMap::<i32, egui::Color32>::new();
+                    for v in &def.int_grid_values {
+                        color_lut.insert(
+                            v.value,
+                            egui::Color32::from_rgba_unmultiplied(
+                                v.color[0], v.color[1], v.color[2], v.color[3],
+                            ),
+                        );
+                    }
+                    for gy in 0..grid.height() {
+                        for gx in 0..grid.width() {
+                            let Some(&val) = grid.get(gx, gy) else {
+                                continue;
+                            };
+                            if val == 0 {
+                                continue;
+                            }
+                            let c = color_lut
+                                .get(&val)
+                                .copied()
+                                .unwrap_or_else(|| egui::Color32::from_rgb(90, 140, 200))
+                                .gamma_multiply(alpha * 0.85);
+                            let r = Rect::from_min_size(
+                                egui::pos2(
+                                    screen_rect.min.x + gx as f32 * cell_w,
+                                    screen_rect.min.y + gy as f32 * cell_h,
+                                ),
+                                vec2(cell_w.max(1.0), cell_h.max(1.0)),
+                            );
+                            let base = fallback_mesh.vertices.len() as u32;
+                            let uv = egui::Pos2::ZERO;
+                            fallback_mesh.vertices.push(egui::epaint::Vertex {
+                                pos: r.left_top(),
+                                uv,
+                                color: c,
+                            });
+                            fallback_mesh.vertices.push(egui::epaint::Vertex {
+                                pos: r.right_top(),
+                                uv,
+                                color: c,
+                            });
+                            fallback_mesh.vertices.push(egui::epaint::Vertex {
+                                pos: r.right_bottom(),
+                                uv,
+                                color: c,
+                            });
+                            fallback_mesh.vertices.push(egui::epaint::Vertex {
+                                pos: r.left_bottom(),
+                                uv,
+                                color: c,
+                            });
+                            fallback_mesh.indices.extend_from_slice(&[
+                                base,
+                                base + 1,
+                                base + 2,
+                                base,
+                                base + 2,
+                                base + 3,
+                            ]);
+                        }
+                    }
+                }
+            }
+            LayerKind::Entities => {}
+        }
+    }
+
+    if !fallback_mesh.is_empty() {
+        painter.add(egui::Shape::mesh(fallback_mesh));
+    }
+    for ts_id in draw_order {
+        if let Some(Some(b)) = batches.remove(&ts_id) {
+            if !b.mesh.is_empty() {
+                painter.add(egui::Shape::mesh(b.mesh));
+            }
+        }
     }
 }

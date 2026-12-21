@@ -167,6 +167,17 @@ pub(crate) fn normalize_project_path(path: PathBuf) -> PathBuf {
     }
 }
 
+/// Opens a native file picker for importing a `.mvlevel` file.
+pub(crate) fn pick_level_file(initial_dir: Option<&Path>) -> Option<PathBuf> {
+    let mut dialog = rfd::FileDialog::new()
+        .add_filter("Mapveil Level", &["mvlevel"])
+        .set_title("Import Level");
+    if let Some(dir) = initial_dir {
+        dialog = dialog.set_directory(dir);
+    }
+    dialog.pick_file()
+}
+
 /// Opens a native file picker and returns the picked path relative to `root`
 /// when it lives inside the project, using forward slashes for storage.
 pub(crate) fn pick_file_relative_to(

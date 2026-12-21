@@ -88,6 +88,16 @@ pub fn render_menu_bar(app: &mut ShellApp, ui: &mut Ui) {
                             app.request_open_project_dialog();
                             ui.close();
                         }
+                        if ui
+                            .add_enabled(
+                                app.project_path.is_some(),
+                                egui::Button::new("Refresh Project (F5)"),
+                            )
+                            .clicked()
+                        {
+                            app.reload_project();
+                            ui.close();
+                        }
                         if ui.button("Save (Ctrl+S)").clicked() {
                             app.events.push(EditorEvent::SaveProject);
                             ui.close();
@@ -97,6 +107,19 @@ pub fn render_menu_bar(app: &mut ShellApp, ui: &mut Ui) {
                             ui.close();
                         }
                     });
+                    if app.project_path.is_some() {
+                        ui.add_space(4.0);
+                        let refresh_style = IconButtonStyle {
+                            corner_radius: egui::CornerRadius::same(2),
+                            ..IconButtonStyle::ghost()
+                        };
+                        if icon_button(ui, Icon::Refresh, theme::TOP_BAR_H - 6.0, refresh_style)
+                            .on_hover_text("Refresh Project from Disk (F5)")
+                            .clicked()
+                        {
+                            app.reload_project();
+                        }
+                    }
                 }
 
                 // Centered workspace title in the top bar (elided if narrow)
@@ -222,6 +245,10 @@ pub fn handle_global_shortcuts(app: &mut ShellApp, ctx: &egui::Context) {
     if app.active_mode == AppMode::Settings && app.settings_view_state.capturing_shortcut.is_some()
     {
         return;
+    }
+
+    if !app.launcher.visible && ctx.input_mut(|i| i.key_pressed(egui::Key::F5)) {
+        app.reload_project();
     }
 
     let ctrl_2 = egui::KeyboardShortcut::new(egui::Modifiers::CTRL, egui::Key::Num2);

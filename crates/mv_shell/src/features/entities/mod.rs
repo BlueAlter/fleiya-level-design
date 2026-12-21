@@ -1,6 +1,7 @@
 //! Entity Definitions workspace and floating editor compatibility window.
 
 pub mod attributes_card;
+pub mod collection_picker;
 pub mod field_config_card;
 pub mod field_constraints_card;
 pub mod field_display_card;

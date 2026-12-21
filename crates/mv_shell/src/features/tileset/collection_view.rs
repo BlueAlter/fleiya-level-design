@@ -9,8 +9,13 @@ use mv_core::defs::TilesetDef;
 use mv_feature_tileset::RemoveTilesetImageCommand;
 use mv_ui_api::AssetService;
 
+use super::attributes_card::render_identifier_row;
 use super::file_dialog::TilesetDialogManager;
+use super::i18n::keys;
+use super::tags_row::render_tags_row;
 use crate::features::editor::shell_app::ShellApp;
+use crate::shared::i18n::tr;
+use crate::shared::ui::section_container::SectionContainer;
 use crate::shared::ui::workspace_metrics::WORKSPACE_PADDING;
 
 /// Renders the image-collection tileset editor (header + image list).
@@ -51,6 +56,31 @@ pub fn render_collection_view(
                     }
                 });
             });
+
+            ui.add_space(8.0);
+
+            let mut collapsed = app.tileset_view_state.is_attributes_collapsed;
+            SectionContainer::new(tr(keys::CARD_IDENTIFIER_ATTRIBUTES))
+                .use_outline(true)
+                .use_toggle_collapse(true)
+                .fill(t.panel)
+                .margin(Margin::same(12))
+                .header_height(28.0)
+                .show(
+                    ui,
+                    t,
+                    &mut collapsed,
+                    |_| {},
+                    |ui| {
+                        ui.vertical(|ui| {
+                            ui.spacing_mut().item_spacing.y = 0.0;
+                            render_identifier_row(app, ui, t, tileset);
+                            ui.add_space(8.0);
+                            render_tags_row(app, ui, t, tileset);
+                        });
+                    },
+                );
+            app.tileset_view_state.is_attributes_collapsed = collapsed;
 
             ui.add_space(8.0);
             ui.separator();

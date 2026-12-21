@@ -3,9 +3,9 @@
 use std::collections::hash_map::DefaultHasher;
 use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
-use egui::{pos2, vec2, Color32, Rect};
+use egui::{pos2, vec2, Color32};
 use glam::IVec2;
 use mv_core::auto_rules::{AutoLayerRuleGroup, EvaluatedAutoTile, ExcludeTileDef};
 use mv_core::auto_rules_eval::{evaluate_auto_rules_with_seed_occupancy, TileOccupancyMap};
@@ -22,7 +22,9 @@ use mv_ui_api::viewport::Viewport;
 #[derive(Debug, Clone)]
 struct CachedAutoTiles {
     fingerprint: u64,
-    tiles: Vec<EvaluatedAutoTile>,
+    tiles: Arc<Vec<EvaluatedAutoTile>>,
+    /// Lazily populated occupancy map for cross-layer exclude lookups.
+    occupancy: Option<Arc<TileOccupancyMap>>,
 }
 
 /// Thread-safe cache for evaluated auto-layer tiles keyed by `(LevelId, LayerDefId)`.
@@ -49,7 +51,7 @@ impl AutoTileCache {
         level_biomes: &[String],
         killed_by_grid: Option<&Grid<i32>>,
         seed: u64,
-    ) -> Vec<EvaluatedAutoTile> {
+    ) -> Arc<Vec<EvaluatedAutoTile>> {
         self.get_or_evaluate_with_excludes(
             level_id,
             layer_def_id,
@@ -76,7 +78,7 @@ impl AutoTileCache {
         level_biomes: &[String],
         killed_by_grid: Option<&Grid<i32>>,
         seed: u64,
-    ) -> Vec<EvaluatedAutoTile> {
+    ) -> Arc<Vec<EvaluatedAutoTile>> {
         self.get_or_evaluate_with_occupancy(
             level_id,
             layer_def_id,
@@ -91,6 +93,70 @@ impl AutoTileCache {
         )
     }
 
+    /// Returns `(fingerprint, Arc<TileOccupancyMap>)` for a source layer, caching both
+    /// the evaluated tiles and the derived occupancy map so cross-layer excludes do not
+    /// rebuild a giant `HashMap` every frame.
+    #[allow(clippy::too_many_arguments)]
+    pub fn get_or_build_occupancy(
+        &self,
+        level_id: LevelId,
+        layer_def_id: LayerDefId,
+        source_grid: &Grid<i32>,
+        int_grid_values: &[IntGridValueDef],
+        groups: &[AutoLayerRuleGroup],
+        exclude_defs: &[ExcludeTileDef],
+        fallback_tileset_id: Option<TilesetDefId>,
+        level_biomes: &[String],
+        killed_by_grid: Option<&Grid<i32>>,
+        seed: u64,
+    ) -> (u64, Arc<TileOccupancyMap>) {
+        let fingerprint = compute_fingerprint(
+            source_grid,
+            int_grid_values,
+            groups,
+            exclude_defs,
+            None,
+            level_biomes,
+            killed_by_grid,
+            seed,
+        );
+        if let Ok(guard) = self.entries.lock() {
+            if let Some(cached) = guard.get(&(level_id, layer_def_id)) {
+                if cached.fingerprint == fingerprint {
+                    if let Some(ref occ) = cached.occupancy {
+                        return (fingerprint, Arc::clone(occ));
+                    }
+                }
+            }
+        }
+        let tiles = self.get_or_evaluate_with_excludes(
+            level_id,
+            layer_def_id,
+            source_grid,
+            int_grid_values,
+            groups,
+            exclude_defs,
+            level_biomes,
+            killed_by_grid,
+            seed,
+        );
+        let mut occ = TileOccupancyMap::with_capacity(tiles.len());
+        for tile in tiles.iter() {
+            occ.entry((tile.x, tile.y))
+                .or_default()
+                .push((tile.tileset_id.or(fallback_tileset_id), tile.tile_id));
+        }
+        let occ = Arc::new(occ);
+        if let Ok(mut guard) = self.entries.lock() {
+            if let Some(cached) = guard.get_mut(&(level_id, layer_def_id)) {
+                if cached.fingerprint == fingerprint {
+                    cached.occupancy = Some(Arc::clone(&occ));
+                }
+            }
+        }
+        (fingerprint, occ)
+    }
+
     /// Evaluates auto-rules including `exclude_defs` and optional cross-layer `seed_occupancy`.
     #[allow(clippy::too_many_arguments)]
     pub fn get_or_evaluate_with_occupancy(
@@ -101,17 +167,17 @@ impl AutoTileCache {
         int_grid_values: &[IntGridValueDef],
         groups: &[AutoLayerRuleGroup],
         exclude_defs: &[ExcludeTileDef],
-        seed_occupancy: Option<&TileOccupancyMap>,
+        seed_occupancy: Option<(u64, &TileOccupancyMap)>,
         level_biomes: &[String],
         killed_by_grid: Option<&Grid<i32>>,
         seed: u64,
-    ) -> Vec<EvaluatedAutoTile> {
+    ) -> Arc<Vec<EvaluatedAutoTile>> {
         let fingerprint = compute_fingerprint(
             source_grid,
             int_grid_values,
             groups,
             exclude_defs,
-            seed_occupancy,
+            seed_occupancy.map(|(fp, _)| fp),
             level_biomes,
             killed_by_grid,
             seed,
@@ -120,28 +186,29 @@ impl AutoTileCache {
         if let Ok(guard) = self.entries.lock() {
             if let Some(cached) = guard.get(&(level_id, layer_def_id)) {
                 if cached.fingerprint == fingerprint {
-                    return cached.tiles.clone();
+                    return Arc::clone(&cached.tiles);
                 }
             }
         }
 
-        let tiles = evaluate_auto_rules_with_seed_occupancy(
+        let tiles = Arc::new(evaluate_auto_rules_with_seed_occupancy(
             source_grid,
             int_grid_values,
             groups,
             exclude_defs,
-            seed_occupancy,
+            seed_occupancy.map(|(_, occ)| occ),
             level_biomes,
             killed_by_grid,
             seed,
-        );
+        ));
 
         if let Ok(mut guard) = self.entries.lock() {
             guard.insert(
                 (level_id, layer_def_id),
                 CachedAutoTiles {
                     fingerprint,
-                    tiles: tiles.clone(),
+                    tiles: Arc::clone(&tiles),
+                    occupancy: None,
                 },
             );
         }
@@ -254,8 +321,8 @@ pub fn render_auto_tiles(
             .flat_map(|g| &g.rules)
             .any(|r| !r.exclude_pattern.is_empty());
 
-    let seed_occupancy: Option<TileOccupancyMap> = if needs_cross_layer_occupancy {
-        let mut occ = TileOccupancyMap::new();
+    let seed_occupancy: Option<(u64, Arc<TileOccupancyMap>)> = if needs_cross_layer_occupancy {
+        let mut out = None;
         if let Some(src_id) = layer_def.auto_source_layer_def_id {
             if let (Some(src_def), Some(src_inst)) = (
                 ctx.project.defs.layers.iter().find(|l| l.id == src_id),
@@ -273,26 +340,22 @@ pub fn render_auto_tiles(
                             _ => None,
                         });
                     let src_fallback_ts = src_def.primary_tileset_id();
-                    let src_tiles = cache.get_or_evaluate_with_excludes(
+                    out = Some(cache.get_or_build_occupancy(
                         ctx.level.id,
                         src_def.id,
                         source_grid,
                         int_grid_values,
                         &src_def.auto_rule_groups,
                         &src_def.exclude_tiles,
+                        src_fallback_ts,
                         &src_biomes,
                         src_killed,
                         src_seed,
-                    );
-                    for tile in src_tiles {
-                        occ.entry((tile.x, tile.y))
-                            .or_default()
-                            .push((tile.tileset_id.or(src_fallback_ts), tile.tile_id));
-                    }
+                    ));
                 }
             }
         }
-        Some(occ)
+        out
     } else {
         None
     };
@@ -304,7 +367,9 @@ pub fn render_auto_tiles(
         int_grid_values,
         &layer_def.auto_rule_groups,
         &layer_def.exclude_tiles,
-        seed_occupancy.as_ref(),
+        seed_occupancy
+            .as_ref()
+            .map(|(fp, occ)| (*fp, occ.as_ref())),
         &level_biomes,
         killed_by_grid,
         seed,
@@ -317,107 +382,172 @@ pub fn render_auto_tiles(
     let (min_world, max_world) = ctx.viewport.visible_world_bounds();
     let min_grid = Viewport::world_to_grid(min_world, ctx.level.world_pos, grid_size);
     let max_grid = Viewport::world_to_grid(max_world, ctx.level.world_pos, grid_size);
+    let vis_min_x = min_grid.x - 1;
+    let vis_max_x = max_grid.x + 1;
+    let vis_min_y = min_grid.y - 1;
+    let vis_max_y = max_grid.y + 1;
 
     let fallback_tileset_id = layer_def.primary_tileset_id();
-    let mut covered_cells = HashSet::with_capacity(evaluated.len());
+    // Only `IntGridLayerHandler` reads `covered_cells`, and it only queries visible cells.
+    let mut covered_cells = if !is_auto_layer {
+        Some(HashSet::new())
+    } else {
+        None
+    };
+
+    struct TexBatch<'a> {
+        ts: &'a mv_core::defs::TilesetDef,
+        tex: egui::TextureHandle,
+        tex_size: egui::Vec2,
+        cols: u32,
+        tw: u32,
+        th: u32,
+        stride_x: u32,
+        stride_y: u32,
+        mesh: egui::Mesh,
+    }
+    let mut batches: HashMap<TilesetDefId, Option<TexBatch<'_>>> = HashMap::new();
+    let mut draw_order: Vec<TilesetDefId> = Vec::new();
+    let egui_ctx = ctx.painter.ctx().clone();
 
     // Reverse iteration so top-of-list (higher priority) rules render on top of lower rules.
     for tile in evaluated.iter().rev() {
-        if ctx
-            .erased_cells
-            .is_some_and(|set| set.contains(&(tile.x, tile.y)))
-        {
-            continue;
-        }
-        covered_cells.insert((tile.x, tile.y));
-
         let gx = tile.x;
         let gy = tile.y;
-        if gx < min_grid.x - 1 || gx > max_grid.x + 1 || gy < min_grid.y - 1 || gy > max_grid.y + 1
-        {
+        if gx < vis_min_x || gx > vis_max_x || gy < vis_min_y || gy > vis_max_y {
             continue;
+        }
+        if ctx.erased_cells.is_some_and(|set| set.contains(&(gx, gy))) {
+            continue;
+        }
+        if let Some(set) = covered_cells.as_mut() {
+            set.insert((gx, gy));
         }
 
         let Some(ts_id) = tile.tileset_id.or(fallback_tileset_id) else {
             continue;
         };
-        draw_auto_tile(ctx, tile, ts_id, grid_size);
+        let entry = batches.entry(ts_id).or_insert_with(|| {
+            let ts = ctx.project.defs.tileset(ts_id)?;
+            let tex = ctx.assets.load_texture(&egui_ctx, &ts.path).ok()?;
+            let tex_size = tex.size_vec2();
+            if tex_size.x <= 0.0 || tex_size.y <= 0.0 {
+                return None;
+            }
+            let tw = ts.tile_size.x.max(1);
+            let th = ts.tile_size.y.max(1);
+            let stride_x = tw + ts.spacing;
+            let stride_y = th + ts.spacing;
+            let eff_w = (tex_size.x as u32).saturating_sub(ts.padding * 2);
+            let cols = (eff_w + ts.spacing)
+                .checked_div(stride_x)
+                .unwrap_or(1)
+                .max(1);
+            draw_order.push(ts_id);
+            Some(TexBatch {
+                ts,
+                mesh: egui::Mesh::with_texture(tex.id()),
+                tex,
+                tex_size,
+                cols,
+                tw,
+                th,
+                stride_x,
+                stride_y,
+            })
+        });
+        let Some(batch) = entry.as_mut() else {
+            continue;
+        };
+
+        let resolved_tile_id = if batch.ts.animations.is_empty() {
+            tile.tile_id
+        } else {
+            let cell_seed = ((gy as u64) << 32) | (gx as u64);
+            crate::tile_draw::resolve_animated_tile_id(
+                &egui_ctx,
+                batch.ts,
+                tile.tile_id,
+                cell_seed,
+            )
+        };
+        let col = resolved_tile_id % batch.cols;
+        let row = resolved_tile_id / batch.cols;
+        let px = (batch.ts.padding + col * batch.stride_x) as f32;
+        let py = (batch.ts.padding + row * batch.stride_y) as f32;
+        let mut u0 = px / batch.tex_size.x;
+        let mut u1 = (px + batch.tw as f32) / batch.tex_size.x;
+        let mut v0 = py / batch.tex_size.y;
+        let mut v1 = (py + batch.th as f32) / batch.tex_size.y;
+        if tile.flip_x {
+            std::mem::swap(&mut u0, &mut u1);
+        }
+        if tile.flip_y {
+            std::mem::swap(&mut v0, &mut v1);
+        }
+
+        let base_rect =
+            ctx.viewport
+                .grid_to_screen(IVec2::new(gx, gy), ctx.level.world_pos, grid_size);
+        let scale_x = base_rect.width() / grid_size.x.max(1) as f32;
+        let scale_y = base_rect.height() / grid_size.y.max(1) as f32;
+        let screen_rect = base_rect.translate(vec2(
+            tile.offset_x as f32 * scale_x,
+            tile.offset_y as f32 * scale_y,
+        ));
+        let alpha = (tile.alpha * ctx.opacity).clamp(0.0, 1.0);
+        let tint = Color32::WHITE.gamma_multiply(alpha);
+
+        let base = batch.mesh.vertices.len() as u32;
+        batch.mesh.vertices.push(egui::epaint::Vertex {
+            pos: screen_rect.left_top(),
+            uv: pos2(u0, v0),
+            color: tint,
+        });
+        batch.mesh.vertices.push(egui::epaint::Vertex {
+            pos: screen_rect.right_top(),
+            uv: pos2(u1, v0),
+            color: tint,
+        });
+        batch.mesh.vertices.push(egui::epaint::Vertex {
+            pos: screen_rect.right_bottom(),
+            uv: pos2(u1, v1),
+            color: tint,
+        });
+        batch.mesh.vertices.push(egui::epaint::Vertex {
+            pos: screen_rect.left_bottom(),
+            uv: pos2(u0, v1),
+            color: tint,
+        });
+        batch
+            .mesh
+            .indices
+            .extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+
+        if ctx.show_collisions {
+            crate::tile_draw::draw_tile_collision_shapes(
+                ctx.painter,
+                batch.ts,
+                resolved_tile_id,
+                Some(tile.tile_id),
+                screen_rect,
+                tile.flip_x,
+                tile.flip_y,
+                alpha,
+            );
+        }
+        let _ = &batch.tex;
     }
 
-    Some(covered_cells)
-}
-
-fn draw_auto_tile(
-    ctx: &mut LayerRenderCtx,
-    tile: &EvaluatedAutoTile,
-    tileset_id: TilesetDefId,
-    grid_size: IVec2,
-) {
-    let Some(ts) = ctx.project.defs.tileset(tileset_id) else {
-        return;
-    };
-    let Ok(tex) = ctx.assets.load_texture(ctx.painter.ctx(), &ts.path) else {
-        return;
-    };
-    let tex_size = tex.size_vec2();
-    if tex_size.x <= 0.0 || tex_size.y <= 0.0 {
-        return;
+    for ts_id in draw_order {
+        if let Some(Some(batch)) = batches.remove(&ts_id) {
+            if !batch.mesh.is_empty() {
+                ctx.painter.add(egui::Shape::mesh(batch.mesh));
+            }
+        }
     }
 
-    let tw = ts.tile_size.x.max(1);
-    let th = ts.tile_size.y.max(1);
-    let stride_x = tw + ts.spacing;
-    let stride_y = th + ts.spacing;
-    let eff_w = (tex_size.x as u32).saturating_sub(ts.padding * 2);
-    let cols = (eff_w + ts.spacing)
-        .checked_div(stride_x)
-        .unwrap_or(1)
-        .max(1);
-
-    let cell_seed = ((tile.y as u64) << 32) | (tile.x as u64);
-    let resolved_tile_id =
-        crate::tile_draw::resolve_animated_tile_id(ctx.painter.ctx(), ts, tile.tile_id, cell_seed);
-    let col = resolved_tile_id % cols;
-    let row = resolved_tile_id / cols;
-    let px = (ts.padding + col * stride_x) as f32;
-    let py = (ts.padding + row * stride_y) as f32;
-    let mut u0 = px / tex_size.x;
-    let mut u1 = (px + tw as f32) / tex_size.x;
-    let mut v0 = py / tex_size.y;
-    let mut v1 = (py + th as f32) / tex_size.y;
-    if tile.flip_x {
-        std::mem::swap(&mut u0, &mut u1);
-    }
-    if tile.flip_y {
-        std::mem::swap(&mut v0, &mut v1);
-    }
-    let uv = Rect::from_min_max(pos2(u0, v0), pos2(u1, v1));
-
-    let base_rect =
-        ctx.viewport
-            .grid_to_screen(IVec2::new(tile.x, tile.y), ctx.level.world_pos, grid_size);
-    let scale_x = base_rect.width() / grid_size.x.max(1) as f32;
-    let scale_y = base_rect.height() / grid_size.y.max(1) as f32;
-    let screen_rect = base_rect.translate(vec2(
-        tile.offset_x as f32 * scale_x,
-        tile.offset_y as f32 * scale_y,
-    ));
-
-    let alpha = (tile.alpha * ctx.opacity).clamp(0.0, 1.0);
-    let tint = Color32::WHITE.gamma_multiply(alpha);
-    ctx.painter.image(tex.id(), screen_rect, uv, tint);
-    if ctx.show_collisions {
-        crate::tile_draw::draw_tile_collision_shapes(
-            ctx.painter,
-            ts,
-            resolved_tile_id,
-            Some(tile.tile_id),
-            screen_rect,
-            tile.flip_x,
-            tile.flip_y,
-            alpha,
-        );
-    }
+    covered_cells
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -426,7 +556,7 @@ fn compute_fingerprint(
     int_grid_values: &[IntGridValueDef],
     groups: &[AutoLayerRuleGroup],
     exclude_defs: &[ExcludeTileDef],
-    seed_occupancy: Option<&TileOccupancyMap>,
+    seed_occupancy_fp: Option<u64>,
     level_biomes: &[String],
     killed_by_grid: Option<&Grid<i32>>,
     seed: u64,
@@ -512,20 +642,7 @@ fn compute_fingerprint(
         ex.tiles.hash(&mut hasher);
     }
 
-    if let Some(occ) = seed_occupancy {
-        true.hash(&mut hasher);
-        let mut keys: Vec<&(i32, i32)> = occ.keys().collect();
-        keys.sort_unstable();
-        keys.len().hash(&mut hasher);
-        for k in keys {
-            k.hash(&mut hasher);
-            if let Some(list) = occ.get(k) {
-                list.hash(&mut hasher);
-            }
-        }
-    } else {
-        false.hash(&mut hasher);
-    }
+    seed_occupancy_fp.hash(&mut hasher);
 
     hasher.finish()
 }
@@ -683,14 +800,12 @@ mod tests {
         );
         assert_ne!(with_def, with_def2);
 
-        let mut occ = TileOccupancyMap::new();
-        occ.insert((1, 1), vec![(Some(TilesetDefId::new(1)), 11)]);
         let with_occ = compute_fingerprint(
             &grid,
             &[],
             &groups_with_pat,
             &[ex_def2],
-            Some(&occ),
+            Some(1234u64),
             &[],
             None,
             7,

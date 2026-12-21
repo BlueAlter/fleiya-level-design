@@ -506,12 +506,16 @@ impl InspectorSection for EntityInspectorSection {
                                     let mut field_ctx = field_ctx;
                                     field_ctx.is_pick_active = is_pick_active;
                                     field_ctx.is_add_mode_active = is_add_mode_active;
-                                    editor_resp = field_value_editor(
-                                        ui,
-                                        &mut scratch,
-                                        &field.field_type,
-                                        &field_ctx,
-                                    );
+                                    editor_resp = ui
+                                        .push_id(&field.name, |ui| {
+                                            field_value_editor(
+                                                ui,
+                                                &mut scratch,
+                                                &field.field_type,
+                                                &field_ctx,
+                                            )
+                                        })
+                                        .inner;
                                     let held = editor_resp.keeps_stroke();
                                     if let Some(stroke) = self.strokes.id(
                                         field.name.clone(),

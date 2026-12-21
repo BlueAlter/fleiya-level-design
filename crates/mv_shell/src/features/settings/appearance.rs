@@ -2,7 +2,7 @@
 
 use egui::{ComboBox, Ui};
 use mv_canvas::theme::{ThemeFamily, ThemeMode, Tokens};
-use mv_canvas::widgets::{button, ButtonKind};
+use mv_canvas::widgets::{button, ButtonKind, ComboUiExt};
 
 use super::theme::{
     theme_family_from_pref, theme_family_pref, theme_mode_from_pref, theme_pref_from_mode,
@@ -34,7 +34,7 @@ pub fn render_appearance_section(app: &mut ShellApp, ui: &mut Ui, t: &Tokens) {
                     .show_ui(ui, |ui| {
                         for family in ThemeFamily::ALL {
                             if ui
-                                .selectable_label(active_family == family, family.label())
+                                .combo_item(active_family == family, family.label())
                                 .clicked()
                             {
                                 app.preferences.appearance.theme_family = theme_family_pref(family);
@@ -78,7 +78,7 @@ pub fn render_appearance_section(app: &mut ShellApp, ui: &mut Ui, t: &Tokens) {
                         for &preset in UI_SCALE_PRESETS {
                             let label = format!("{preset:.2}x");
                             let is_selected = (current_scale - preset).abs() < 0.005;
-                            if ui.selectable_label(is_selected, label).clicked() {
+                            if ui.combo_item(is_selected, label).clicked() {
                                 app.preferences.appearance.ui_scale = preset;
                                 changed = true;
                             }
@@ -149,7 +149,7 @@ pub fn render_appearance_section(app: &mut ShellApp, ui: &mut Ui, t: &Tokens) {
                             (mv_io::DocumentationDisplayMode::Dialog, "Dialog"),
                             (mv_io::DocumentationDisplayMode::Disabled, "Disabled"),
                         ] {
-                            if ui.selectable_value(mode, val, label).changed() {
+                            if ui.combo_value(mode, val, label).changed() {
                                 changed = true;
                             }
                         }

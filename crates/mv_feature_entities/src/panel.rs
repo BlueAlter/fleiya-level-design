@@ -248,24 +248,50 @@ fn entity_icon_texture(
         EntityIconSource::Tile(tile) => tile.tileset_id,
     };
     let tileset = cx.project().defs.tileset(tileset_id)?;
-    let texture = cx.assets().load_texture(ui.ctx(), &tileset.path).ok()?;
+    let (texture_path, x, y, w, h, flip_x, flip_y) = match source {
+        EntityIconSource::Rect(rect) => {
+            if tileset.is_collection() || rect.w == 0 || rect.h == 0 {
+                return None;
+            }
+            (
+                tileset.path.as_str(),
+                rect.x,
+                rect.y,
+                rect.w,
+                rect.h,
+                false,
+                false,
+            )
+        }
+        EntityIconSource::Tile(tile) => {
+            if let Some((path, rect)) = tileset.image_source(tile.tile_id) {
+                (
+                    path,
+                    rect.x,
+                    rect.y,
+                    rect.w,
+                    rect.h,
+                    tile.flip_x,
+                    tile.flip_y,
+                )
+            } else if tileset.is_collection() {
+                return None;
+            } else {
+                let texture = cx.assets().load_texture(ui.ctx(), &tileset.path).ok()?;
+                let size = texture.size_vec2();
+                if size.x <= 0.0 || size.y <= 0.0 {
+                    return None;
+                }
+                let (x, y, w, h) = tile_ref_pixel_rect(tileset, tile.tile_id, size)?;
+                (tileset.path.as_str(), x, y, w, h, tile.flip_x, tile.flip_y)
+            }
+        }
+    };
+    let texture = cx.assets().load_texture(ui.ctx(), texture_path).ok()?;
     let size = texture.size_vec2();
     if size.x <= 0.0 || size.y <= 0.0 {
         return None;
     }
-
-    let (x, y, w, h, flip_x, flip_y) = match source {
-        EntityIconSource::Rect(rect) => {
-            if rect.w == 0 || rect.h == 0 {
-                return None;
-            }
-            (rect.x, rect.y, rect.w, rect.h, false, false)
-        }
-        EntityIconSource::Tile(tile) => {
-            let (x, y, w, h) = tile_ref_pixel_rect(tileset, tile.tile_id, size)?;
-            (x, y, w, h, tile.flip_x, tile.flip_y)
-        }
-    };
 
     let mut min = Pos2::new(x as f32 / size.x, y as f32 / size.y);
     let mut max = Pos2::new((x + w) as f32 / size.x, (y + h) as f32 / size.y);

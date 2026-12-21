@@ -2,7 +2,7 @@
 
 use egui::{ComboBox, Ui};
 use mv_canvas::theme::Tokens;
-use mv_canvas::widgets::{button, meta_row, ButtonKind};
+use mv_canvas::widgets::{button, meta_row, ButtonKind, ComboUiExt};
 use mv_io::WorkspaceStartupMode;
 
 use super::state::SettingsViewState;
@@ -32,7 +32,7 @@ pub fn render_general_section(
                     .selected_text(current.label())
                     .show_ui(ui, |ui| {
                         for mode in WorkspaceStartupMode::ALL {
-                            if ui.selectable_label(current == mode, mode.label()).clicked() {
+                            if ui.combo_item(current == mode, mode.label()).clicked() {
                                 app.preferences.general.default_workspace = mode;
                                 changed = true;
                             }
@@ -75,7 +75,7 @@ pub fn render_general_section(
                     .selected_text(current_lang.as_str())
                     .show_ui(ui, |ui| {
                         if ui
-                            .selectable_label(current_lang == "en-US", "English (en-US)")
+                            .combo_item(current_lang == "en-US", "English (en-US)")
                             .clicked()
                         {
                             app.preferences.general.language = "en-US".to_string();

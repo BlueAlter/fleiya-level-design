@@ -107,6 +107,7 @@ pub fn render_entity_view(app: &mut ShellApp, ui: &mut Ui) {
 
     // Tile picker modal (if open)
     render_entity_tile_picker(app, ui, &t, &mut state);
+    super::collection_picker::render_collection_picker(app, ui, &t, &mut state);
 
     app.entity_view_state = state;
 }

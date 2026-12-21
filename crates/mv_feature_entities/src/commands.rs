@@ -87,6 +87,7 @@ pub struct UpdateEntityDefCommand {
     def: EntityDef,
     old_def: Option<EntityDef>,
     old_instance_sizes: Vec<(mv_core::id::EntityId, glam::UVec2)>,
+    sync_instance_sizes: bool,
     stroke_id: Option<u64>,
 }
 
@@ -97,6 +98,20 @@ impl UpdateEntityDefCommand {
             def,
             old_def: None,
             old_instance_sizes: Vec::new(),
+            sync_instance_sizes: false,
+            stroke_id: None,
+        }
+    }
+
+    /// Creates a command that replaces `def` and resizes every existing
+    /// instance of it to the definition's new `size_px`, even when the
+    /// definition is resizable.
+    pub fn with_instance_size_sync(def: EntityDef) -> Self {
+        Self {
+            def,
+            old_def: None,
+            old_instance_sizes: Vec::new(),
+            sync_instance_sizes: true,
             stroke_id: None,
         }
     }
@@ -107,6 +122,7 @@ impl UpdateEntityDefCommand {
             def,
             old_def: None,
             old_instance_sizes: Vec::new(),
+            sync_instance_sizes: false,
             stroke_id: Some(stroke_id),
         }
     }
@@ -140,6 +156,26 @@ impl Command for UpdateEntityDefCommand {
                                     if !self.def.resizable_y {
                                         inst.size_px.y = self.def.size_px.y;
                                     }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if self.sync_instance_sizes {
+            let record_old = self.old_instance_sizes.is_empty();
+            for world in &mut p.worlds {
+                for level in &mut world.levels {
+                    for layer in &mut level.layers {
+                        if let mv_core::layer::LayerData::Entities(entities) = &mut layer.data {
+                            for inst in entities.iter_mut() {
+                                if inst.def_id == self.def.id {
+                                    if record_old {
+                                        self.old_instance_sizes.push((inst.id, inst.size_px));
+                                    }
+                                    inst.size_px = self.def.size_px;
                                 }
                             }
                         }

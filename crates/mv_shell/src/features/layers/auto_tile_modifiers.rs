@@ -86,6 +86,7 @@ pub fn render_intgrid_value_palette(
             }
             if resp.clicked() && interactive {
                 state.pattern_brush_value = val.value;
+                state.sandbox_paint_value = val.value;
                 state.active_exclude_uid = None;
             }
             resp.on_hover_text(format!("#{} {}", val.value, val.name));

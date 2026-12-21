@@ -721,16 +721,26 @@ pub fn neighbor_levels<'a>(
 
 /// Computes, for each layer in `project.defs.layers`, the set of grid cells `(x, y)` erased
 /// by **higher** visible layers whose active auto-rules have `erase_rules_below == true`.
+///
+/// Results are cached per `LevelId` using a content fingerprint so large levels do not
+/// re-evaluate auto-rules every frame when nothing changed.
 fn compute_erased_above_map(
     level: &Level,
     project: &mv_core::project::Project,
     active_world: Option<&mv_core::world::World>,
 ) -> std::collections::HashMap<mv_core::id::LayerDefId, std::collections::HashSet<(i32, i32)>> {
+    use std::cell::RefCell;
     use std::collections::{hash_map::DefaultHasher, HashMap, HashSet};
     use std::hash::{Hash, Hasher};
 
     use mv_core::auto_rules_eval::evaluate_auto_rules_with_excludes;
     use mv_core::layer::{LayerData, LayerKind};
+
+    type ErasedMap = HashMap<mv_core::id::LayerDefId, HashSet<(i32, i32)>>;
+    thread_local! {
+        static ERASED_CACHE: RefCell<HashMap<mv_core::id::LevelId, (u64, ErasedMap)>> =
+            RefCell::new(HashMap::new());
+    }
 
     let any_erase = project.defs.layers.iter().any(|d| {
         d.layer_has_auto_rules()
@@ -744,8 +754,85 @@ fn compute_erased_above_map(
         return HashMap::new();
     }
 
+    // Build a fast fingerprint covering layer order, visibility, seeds, grids, and erase flags.
+    let mut fp_hasher = DefaultHasher::new();
+    level.id.hash(&mut fp_hasher);
+    level.biome.hash(&mut fp_hasher);
+    for def in &project.defs.layers {
+        def.id.hash(&mut fp_hasher);
+        active_world
+            .is_none_or(|w| w.layer_renders_in_world(def, &project.defs.layers))
+            .hash(&mut fp_hasher);
+        if let Some(inst) = level.layer(def.id) {
+            inst.visible.hash(&mut fp_hasher);
+            inst.auto_seed.hash(&mut fp_hasher);
+            if let LayerData::IntGrid(ref g) = inst.data {
+                g.width().hash(&mut fp_hasher);
+                g.height().hash(&mut fp_hasher);
+                for y in 0..g.height() {
+                    for x in 0..g.width() {
+                        g.get(x, y).hash(&mut fp_hasher);
+                    }
+                }
+            }
+        }
+        let has_erase = def
+            .auto_rule_groups
+            .iter()
+            .filter(|g| g.active)
+            .flat_map(|g| &g.rules)
+            .any(|r| r.active && r.erase_rules_below);
+        has_erase.hash(&mut fp_hasher);
+        if has_erase {
+            for g in &def.auto_rule_groups {
+                g.id.hash(&mut fp_hasher);
+                g.active.hash(&mut fp_hasher);
+                for r in &g.rules {
+                    r.id.hash(&mut fp_hasher);
+                    r.active.hash(&mut fp_hasher);
+                    r.erase_rules_below.hash(&mut fp_hasher);
+                    r.pattern.hash(&mut fp_hasher);
+                    r.exclude_pattern.hash(&mut fp_hasher);
+                    r.size.hash(&mut fp_hasher);
+                    r.chance.to_bits().hash(&mut fp_hasher);
+                    r.break_on_match.hash(&mut fp_hasher);
+                    r.flip_x.hash(&mut fp_hasher);
+                    r.flip_y.hash(&mut fp_hasher);
+                    r.x_modulo.hash(&mut fp_hasher);
+                    r.y_modulo.hash(&mut fp_hasher);
+                    r.x_offset.hash(&mut fp_hasher);
+                    r.y_offset.hash(&mut fp_hasher);
+                    r.tile_rects.hash(&mut fp_hasher);
+                    r.tile_mode.hash(&mut fp_hasher);
+                    r.pivot_x.to_bits().hash(&mut fp_hasher);
+                    r.pivot_y.to_bits().hash(&mut fp_hasher);
+                    r.out_of_bounds_value.hash(&mut fp_hasher);
+                    r.perlin_active.hash(&mut fp_hasher);
+                    r.perlin_seed.hash(&mut fp_hasher);
+                    r.perlin_scale.to_bits().hash(&mut fp_hasher);
+                    r.perlin_octaves.hash(&mut fp_hasher);
+                }
+            }
+            for ex in &def.exclude_tiles {
+                ex.uid.hash(&mut fp_hasher);
+                ex.tiles.hash(&mut fp_hasher);
+            }
+        }
+    }
+    let fingerprint = fp_hasher.finish();
+
+    if let Some(hit) = ERASED_CACHE.with(|cache| {
+        cache
+            .borrow()
+            .get(&level.id)
+            .filter(|(fp, _)| *fp == fingerprint)
+            .map(|(_, map)| map.clone())
+    }) {
+        return hit;
+    }
+
     let mut cumulative: HashSet<(i32, i32)> = HashSet::new();
-    let mut out: HashMap<mv_core::id::LayerDefId, HashSet<(i32, i32)>> = HashMap::new();
+    let mut out: ErasedMap = HashMap::new();
 
     // `defs.layers` is ordered top-to-bottom.
     for def in &project.defs.layers {
@@ -817,6 +904,9 @@ fn compute_erased_above_map(
         }
     }
 
+    ERASED_CACHE.with(|cache| {
+        cache.borrow_mut().insert(level.id, (fingerprint, out.clone()));
+    });
     out
 }
 

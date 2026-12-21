@@ -11,12 +11,16 @@ use mv_core::world::{World, WorldLayout};
 /// Gap inserted between consecutive levels in linear layouts (LDtk parity).
 pub const LINEAR_SPACING: i32 = 48;
 
-/// Resolves the effective world grid, falling back to `256x256` for `GridVania`
-/// or `fallback` for `Free`/linear layouts.
+/// Resolves the effective world grid: `GridVania` uses the world's GridVania
+/// cell size (default `256x256`), `Free` always snaps to 1 tile (`fallback`),
+/// and linear layouts use `world.default_grid` falling back to `fallback`.
 pub fn world_grid(world: &World, fallback: UVec2) -> IVec2 {
     let grid = match world.layout {
         WorldLayout::GridVania => world.gridvania_grid_size(),
-        _ => world.default_grid.unwrap_or(fallback),
+        WorldLayout::Free => fallback,
+        WorldLayout::LinearHorizontal | WorldLayout::LinearVertical => {
+            world.default_grid.unwrap_or(fallback)
+        }
     };
     IVec2::new(grid.x.max(1) as i32, grid.y.max(1) as i32)
 }
@@ -497,5 +501,20 @@ mod tests {
             world_bounds(&world),
             Some((IVec2::new(-20, -50), IVec2::new(120, 50)))
         );
+    }
+
+    #[test]
+    fn free_layout_always_snaps_to_one_tile() {
+        let mut world = World {
+            id: mv_core::id::WorldId::new(1),
+            name: "W".to_string(),
+            layout: WorldLayout::Free,
+            default_grid: Some(UVec2::splat(256)),
+            ..Default::default()
+        };
+        assert_eq!(world_grid(&world, UVec2::splat(16)), IVec2::splat(16));
+
+        world.layout = WorldLayout::GridVania;
+        assert_eq!(world_grid(&world, UVec2::splat(16)), IVec2::splat(256));
     }
 }

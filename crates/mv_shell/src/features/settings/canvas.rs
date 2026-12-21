@@ -1,7 +1,8 @@
 //! Canvas settings tab.
 
-use egui::{DragValue, Slider, Ui};
+use egui::{ComboBox, DragValue, Slider, Ui};
 use mv_canvas::theme::Tokens;
+use mv_canvas::widgets::ComboUiExt;
 
 use crate::features::editor::shell_app::ShellApp;
 use crate::shared::ui::checkbox::styled_checkbox;
@@ -67,6 +68,22 @@ pub fn render_canvas_section(app: &mut ShellApp, ui: &mut Ui, t: &Tokens) {
                 {
                     changed = true;
                 }
+            });
+            ui.add_space(6.0);
+
+            ui.horizontal(|ui| {
+                card_label(ui, "World Render", t);
+                let mode = &mut app.preferences.canvas.world_render_mode;
+                ComboBox::from_id_salt("settings_world_render_mode")
+                    .selected_text(mode.label())
+                    .width(140.0)
+                    .show_ui(ui, |ui| {
+                        for val in mv_io::WorldRenderMode::ALL {
+                            if ui.combo_value(mode, val, val.label()).changed() {
+                                changed = true;
+                            }
+                        }
+                    });
             });
             ui.add_space(6.0);
 

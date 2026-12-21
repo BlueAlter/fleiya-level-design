@@ -2,9 +2,12 @@
 
 use crate::selection::Selection;
 use crate::session::{CanvasPickMode, TileSelection};
+use glam::IVec2;
 use mv_core::command::DocKind;
 use mv_core::defs::TilesetRect;
-use mv_core::id::{AutoRuleGroupId, AutoRuleId, EntityId, LayerDefId, LevelId, TilesetDefId};
+use mv_core::id::{
+    AutoRuleGroupId, AutoRuleId, EntityId, LayerDefId, LevelId, TilesetDefId, WorldId,
+};
 
 /// High-level events emitted by document views or panels to the shell loop.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -62,6 +65,11 @@ pub enum EditorEvent {
     },
     /// Requests opening the `LEVEL CUSTOM FIELDS` schema editor modal.
     OpenLevelCustomFieldsModal,
+    /// Requests importing a `.mvlevel` file into `world_id` at an optional position.
+    ImportLevel {
+        world_id: WorldId,
+        world_pos: Option<IVec2>,
+    },
     /// Status bar notification message.
     Status(String),
     /// Request to trigger project save.

@@ -3,6 +3,7 @@
 use egui::Pos2;
 use mv_core::id::EntityDefId;
 
+use super::collection_picker::CollectionPickerState;
 use crate::shared::ui::markdown_document::{new_document_cache, DocumentCache};
 use crate::shared::ui::tile_picker::TilePicker;
 
@@ -38,6 +39,8 @@ pub struct EntityViewState {
     pub pending_delete: Option<(EntityDefId, String, usize)>,
     /// Active tile picker popup, if open.
     pub tile_picker: Option<(EntityDefId, EntityTileSlot, TilePicker)>,
+    /// Active image-collection picker modal, if open.
+    pub collection_picker: Option<(EntityDefId, CollectionPickerState)>,
     /// Error banner message, if any.
     pub error_message: Option<String>,
     /// Cached markdown state for the `DOCUMENT` sub-tab.
@@ -64,6 +67,7 @@ impl Default for EntityViewState {
             field_context_convert: false,
             pending_delete: None,
             tile_picker: None,
+            collection_picker: None,
             error_message: None,
             doc_cache: new_document_cache(),
             doc_scroll: 0.0,

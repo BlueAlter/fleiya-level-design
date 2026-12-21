@@ -76,6 +76,32 @@ const CONFIG_DIR_NAME: &str = "MapveilLevelDesign";
 /// File name of the persisted preferences JSON.
 const PREFERENCES_FILE_NAME: &str = "preferences.json";
 
+/// One persisted central editor document tab for a project session.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavedProjectTab {
+    /// Tab kind: `"level"`, `"isolated_level"`, or `"world"`.
+    pub kind: String,
+    /// Stable level or world ID.
+    pub id: u64,
+    /// For unified tabs, whether World mode was active instead of Level mode.
+    #[serde(default)]
+    pub in_world_mode: bool,
+    /// For unified tabs, the last active level ID inside that world.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active_level_id: Option<u64>,
+}
+
+/// Persisted open tabs and active tab for a single project path.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct ProjectSessionTabs {
+    /// Open document tabs in display order.
+    #[serde(default)]
+    pub tabs: Vec<SavedProjectTab>,
+    /// Index into `tabs` for the currently active tab.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active_index: Option<usize>,
+}
+
 /// Top-level application preferences persisted across sessions.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -92,6 +118,9 @@ pub struct AppPreferences {
     pub system: SystemPreferences,
     /// User-customizable global keyboard shortcuts.
     pub shortcuts: ShortcutMap,
+    /// Per-project open editor tabs and active tab selection, keyed by project path.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub project_sessions: std::collections::BTreeMap<String, ProjectSessionTabs>,
 }
 
 impl Default for AppPreferences {
@@ -103,6 +132,7 @@ impl Default for AppPreferences {
             canvas: CanvasPreferences::default(),
             system: SystemPreferences::default(),
             shortcuts: ShortcutMap::default(),
+            project_sessions: std::collections::BTreeMap::new(),
         }
     }
 }
@@ -287,6 +317,32 @@ impl Default for AppearancePreferences {
     }
 }
 
+/// How levels are rendered inside the World overview canvas.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum WorldRenderMode {
+    /// Solid blocks tinted with each tile's average color (LDtk style, fast on low-end GPUs).
+    #[default]
+    TileColor,
+    /// Solid blocks using raw IntGrid value colors.
+    IntGrid,
+    /// Full textured tiles (heavier when zoomed out).
+    Tiles,
+}
+
+impl WorldRenderMode {
+    /// Human-readable label shown in the toolbar ComboBox.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::TileColor => "Tile Color",
+            Self::IntGrid => "IntGrid",
+            Self::Tiles => "Tiles",
+        }
+    }
+
+    /// All selectable modes in ComboBox display order.
+    pub const ALL: [Self; 3] = [Self::TileColor, Self::IntGrid, Self::Tiles];
+}
+
 /// Canvas and editing interaction defaults.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -295,6 +351,14 @@ pub struct CanvasPreferences {
     pub show_grid_by_default: bool,
     /// Snap entity and tile operations to grid by default.
     pub snap_to_grid_by_default: bool,
+    /// Show translucent IntGrid overlay over auto-tiled cells.
+    pub show_intgrid_overlay: bool,
+    /// Show tile collision shapes overlay.
+    pub show_collisions: bool,
+    /// Evaluate and render auto-layer rules on the canvas.
+    pub show_auto_rules: bool,
+    /// Rendering mode used for levels in World view.
+    pub world_render_mode: WorldRenderMode,
     /// Scroll-wheel zoom multiplier (`0.25` to `3.0`).
     pub zoom_sensitivity: f32,
     /// Pan speed multiplier (`0.25` to `3.0`).
@@ -308,6 +372,10 @@ impl Default for CanvasPreferences {
         Self {
             show_grid_by_default: true,
             snap_to_grid_by_default: true,
+            show_intgrid_overlay: true,
+            show_collisions: false,
+            show_auto_rules: true,
+            world_render_mode: WorldRenderMode::TileColor,
             zoom_sensitivity: 1.0,
             pan_speed: 1.0,
             checkerboard_tile_px: 16,

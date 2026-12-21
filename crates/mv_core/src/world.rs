@@ -99,6 +99,19 @@ impl World {
         self.levels.iter_mut().find(|l| l.id == id)
     }
 
+    /// Returns the default name for a newly created level scoped to this world
+    /// (`Level_1`, `Level_2`, ...), picking the lowest unused number >= 1.
+    pub fn next_level_name(&self) -> String {
+        let mut n: u64 = 1;
+        loop {
+            let candidate = format!("Level_{n}");
+            if !self.levels.iter().any(|l| l.name == candidate) {
+                return candidate;
+            }
+            n = n.saturating_add(1);
+        }
+    }
+
     /// Returns `true` if `def` passes this world's `included_layer_tags` and `excluded_layer_tags` filter.
     pub fn layer_matches(&self, def: &LayerDef) -> bool {
         if self
@@ -217,5 +230,26 @@ mod tests {
         );
         assert!(!world.layer_renders_in_world(&defs[0], &defs));
         assert!(!world.layer_renders_in_world(&defs[1], &defs));
+    }
+
+    #[test]
+    fn next_level_name_is_scoped_per_world() {
+        let mut world1 = World::new(WorldId(1), "World 1");
+        assert_eq!(world1.next_level_name(), "Level_1");
+        world1
+            .levels
+            .push(Level::new(LevelId(1), "Level_1", UVec2::new(16, 16)));
+        assert_eq!(world1.next_level_name(), "Level_2");
+
+        let mut world2 = World::new(WorldId(2), "World 2");
+        assert_eq!(world2.next_level_name(), "Level_1");
+        world2
+            .levels
+            .push(Level::new(LevelId(2), "Level_1", UVec2::new(16, 16)));
+        assert_eq!(world2.next_level_name(), "Level_2");
+        world2
+            .levels
+            .push(Level::new(LevelId(3), "Level_3", UVec2::new(16, 16)));
+        assert_eq!(world2.next_level_name(), "Level_2");
     }
 }

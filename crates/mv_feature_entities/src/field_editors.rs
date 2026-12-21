@@ -29,6 +29,7 @@ pub struct EntityChoice {
 }
 
 /// Ambient data a field editor needs but does not own.
+#[derive(Clone, Copy)]
 pub struct FieldEditorContext<'a> {
     /// Enum definitions available to `Enum` fields.
     pub enum_defs: &'a [EnumDef],
@@ -504,30 +505,32 @@ pub fn field_value_editor(
             let avail_w = ctx.width.min(ui.available_width()).max(48.0);
             let extra_w = if ctx.can_pick_canvas { 42.0 } else { 0.0 }
                 + if current.is_some() { 34.0 } else { 0.0 };
-            let combo_w = (avail_w - extra_w).max(48.0);
-            ui.horizontal_wrapped(|ui| {
-                let response = ComboBox::from_id_salt(ui.id().with("entity_ref_combo"))
+            let stack_buttons = extra_w > 0.0 && (avail_w - extra_w) < 96.0;
+            let combo_w = if stack_buttons {
+                avail_w
+            } else {
+                (avail_w - extra_w).max(60.0)
+            };
+            let draw_combo = |ui: &mut Ui, current: &mut Option<EntityId>, picked: &mut bool| {
+                ComboBox::from_id_salt(ui.id().with("entity_ref_combo"))
                     .width(combo_w)
                     .truncate()
                     .selected_text(selected)
                     .show_ui(ui, |ui| {
-                        if ui.selectable_value(&mut current, None, "None").clicked() {
-                            picked = true;
+                        if ui.selectable_value(current, None, "None").clicked() {
+                            *picked = true;
                         }
                         for choice in ctx.entities {
                             if ui
-                                .selectable_value(&mut current, Some(choice.id), &choice.label)
+                                .selectable_value(current, Some(choice.id), &choice.label)
                                 .clicked()
                             {
-                                picked = true;
+                                *picked = true;
                             }
                         }
-                    });
-                if picked {
-                    *value = FieldValue::EntityRef(current);
-                    out.changed = true;
-                }
-                out.observe(&response.response);
+                    })
+            };
+            let draw_buttons = |ui: &mut Ui, current: Option<EntityId>, out: &mut FieldEditorResponse| {
                 if ctx.can_pick_canvas
                     && uniform_button(ui, "Pick", 38.0, true)
                         .on_hover_text("Pick target entity on canvas")
@@ -543,7 +546,27 @@ pub fn field_value_editor(
                         out.jump_to_entity = Some(target_id);
                     }
                 }
-            });
+            };
+            if stack_buttons {
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 4.0;
+                    let response = draw_combo(ui, &mut current, &mut picked);
+                    out.observe(&response.response);
+                    ui.horizontal(|ui| {
+                        draw_buttons(ui, current, &mut out);
+                    });
+                });
+            } else {
+                ui.horizontal(|ui| {
+                    let response = draw_combo(ui, &mut current, &mut picked);
+                    out.observe(&response.response);
+                    draw_buttons(ui, current, &mut out);
+                });
+            }
+            if picked {
+                *value = FieldValue::EntityRef(current);
+                out.changed = true;
+            }
         }
         FieldType::Array(inner) => {
             let mut items = match value {
@@ -624,7 +647,7 @@ pub fn field_value_editor(
             let mut swap_pair: Option<(usize, usize)> = None;
 
             ui.vertical(|ui| {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     let chevron = if open {
                         Icon::ChevronDown
                     } else {
@@ -663,53 +686,106 @@ pub fn field_value_editor(
                 if open {
                     let count = items.len();
                     for (index, item) in items.iter_mut().enumerate() {
-                        ui.horizontal(|ui| {
-                            ui.label(
-                                RichText::new(format!("[{index}]"))
-                                    .size(10.5)
-                                    .monospace()
-                                    .color(t.faint),
+                        ui.push_id(index, |ui| {
+                            let avail = ui.available_width();
+                            let index_w = 26.0;
+                            let btn_count =
+                                usize::from(index > 0) + usize::from(index + 1 < count) + 1;
+                            let action_w = btn_count as f32 * 26.0;
+                            let is_compound = matches!(
+                                inner.as_ref(),
+                                FieldType::EntityRef
+                                    | FieldType::FilePath
+                                    | FieldType::Tile
+                                    | FieldType::Array(_)
                             );
-                            let response = field_value_editor(ui, item, inner, ctx);
-                            out.changed |= response.changed;
-                            out.has_focus |= response.has_focus;
-                            out.gained_focus |= response.gained_focus;
-                            out.lost_focus |= response.lost_focus;
-                            out.dragging |= response.dragging;
-                            if response.pick_point.is_some() {
-                                out.pick_point = Some(Some(index));
-                            }
-                            if response.pick_entity_ref.is_some() {
-                                out.pick_entity_ref = Some(Some(index));
-                            }
-                            if response.pick_tile.is_some() {
-                                out.pick_tile = Some(Some(index));
-                            }
-                            if response.browse_file.is_some() {
-                                out.browse_file = Some(Some(index));
-                            }
-                            if response.jump_to_entity.is_some() {
-                                out.jump_to_entity = response.jump_to_entity;
-                            }
-                            if index > 0
-                                && uniform_button(ui, "↑", 22.0, true)
-                                    .on_hover_text("Move up")
-                                    .clicked()
-                            {
-                                swap_pair = Some((index, index - 1));
-                            }
-                            if index + 1 < count
-                                && uniform_button(ui, "↓", 22.0, true)
-                                    .on_hover_text("Move down")
-                                    .clicked()
-                            {
-                                swap_pair = Some((index, index + 1));
-                            }
-                            if uniform_button(ui, "-", 22.0, count > min_len)
-                                .on_hover_text("Remove item")
-                                .clicked()
-                            {
-                                removed = Some(index);
+                            let min_inline_editor_w = if is_compound { 160.0 } else { 80.0 };
+                            let stack_actions =
+                                (avail - index_w - action_w) < min_inline_editor_w;
+
+                            let mut apply_response = |response: FieldEditorResponse| {
+                                out.changed |= response.changed;
+                                out.has_focus |= response.has_focus;
+                                out.gained_focus |= response.gained_focus;
+                                out.lost_focus |= response.lost_focus;
+                                out.dragging |= response.dragging;
+                                if response.pick_point.is_some() {
+                                    out.pick_point = Some(Some(index));
+                                }
+                                if response.pick_entity_ref.is_some() {
+                                    out.pick_entity_ref = Some(Some(index));
+                                }
+                                if response.pick_tile.is_some() {
+                                    out.pick_tile = Some(Some(index));
+                                }
+                                if response.browse_file.is_some() {
+                                    out.browse_file = Some(Some(index));
+                                }
+                                if response.jump_to_entity.is_some() {
+                                    out.jump_to_entity = response.jump_to_entity;
+                                }
+                            };
+
+                            let draw_actions =
+                                |ui: &mut Ui,
+                                 swap_pair: &mut Option<(usize, usize)>,
+                                 removed: &mut Option<usize>| {
+                                    if index > 0
+                                        && uniform_button(ui, "↑", 22.0, true)
+                                            .on_hover_text("Move up")
+                                            .clicked()
+                                    {
+                                        *swap_pair = Some((index, index - 1));
+                                    }
+                                    if index + 1 < count
+                                        && uniform_button(ui, "↓", 22.0, true)
+                                            .on_hover_text("Move down")
+                                            .clicked()
+                                    {
+                                        *swap_pair = Some((index, index + 1));
+                                    }
+                                    if uniform_button(ui, "-", 22.0, count > min_len)
+                                        .on_hover_text("Remove item")
+                                        .clicked()
+                                    {
+                                        *removed = Some(index);
+                                    }
+                                };
+
+                            let mut item_ctx = *ctx;
+                            if stack_actions {
+                                item_ctx.width = (avail - index_w).max(60.0);
+                                ui.vertical(|ui| {
+                                    ui.spacing_mut().item_spacing.y = 3.0;
+                                    ui.horizontal(|ui| {
+                                        ui.label(
+                                            RichText::new(format!("[{index}]"))
+                                                .size(10.5)
+                                                .monospace()
+                                                .color(t.faint),
+                                        );
+                                        let response =
+                                            field_value_editor(ui, item, inner, &item_ctx);
+                                        apply_response(response);
+                                    });
+                                    ui.horizontal(|ui| {
+                                        ui.add_space(index_w);
+                                        draw_actions(ui, &mut swap_pair, &mut removed);
+                                    });
+                                });
+                            } else {
+                                item_ctx.width = (avail - index_w - action_w).max(60.0);
+                                ui.horizontal(|ui| {
+                                    ui.label(
+                                        RichText::new(format!("[{index}]"))
+                                            .size(10.5)
+                                            .monospace()
+                                            .color(t.faint),
+                                    );
+                                    let response = field_value_editor(ui, item, inner, &item_ctx);
+                                    apply_response(response);
+                                    draw_actions(ui, &mut swap_pair, &mut removed);
+                                });
                             }
                         });
                     }

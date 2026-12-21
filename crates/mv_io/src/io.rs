@@ -17,6 +17,59 @@ pub const SUPPORTED_VERSION: u32 = 4;
 /// fields to worlds, levels and their instances.
 const WORLD_LEVEL_VERSION: u32 = 2;
 
+/// Loads a single `.mvlevel` file from disk into a [`Level`].
+pub fn load_level(level_path: &Path) -> Result<Level, IoError> {
+    let level_content = fs::read_to_string(level_path).map_err(|e| {
+        tracing::error!(path = %level_path.display(), error = %e, "Failed to read level file");
+        IoError::Fs {
+            path: level_path.to_path_buf(),
+            source: e,
+        }
+    })?;
+
+    let level_file_data: LevelFile = serde_json::from_str(&level_content).map_err(|e| {
+        tracing::error!(path = %level_path.display(), error = %e, "Failed to parse level JSON");
+        IoError::Json {
+            path: level_path.to_path_buf(),
+            source: e,
+        }
+    })?;
+
+    if level_file_data.version > SUPPORTED_VERSION {
+        let err = IoError::UnsupportedVersion {
+            version: level_file_data.version,
+            max_supported: SUPPORTED_VERSION,
+            path: level_path.to_path_buf(),
+        };
+        tracing::error!(%err, "Unsupported level version");
+        return Err(err);
+    }
+
+    if let Some(format) = level_file_data.format.as_deref() {
+        if format != LEVEL_FORMAT {
+            return Err(IoError::Corrupt {
+                path: level_path.to_path_buf(),
+                details: format!("expected format {LEVEL_FORMAT}, found {format}"),
+            });
+        }
+    }
+
+    Ok(Level {
+        id: level_file_data.id,
+        iid: level_file_data.iid,
+        name: level_file_data.name,
+        world_pos: level_file_data.world_pos,
+        world_depth: level_file_data.world_depth,
+        size_px: level_file_data.size_px,
+        layers: level_file_data.layers,
+        fields: level_file_data.fields,
+        use_auto_identifier: false,
+        bg_color: None,
+        bg_rel_path: None,
+        biome: level_file_data.biome,
+    })
+}
+
 /// Loads a multi-file project workspace from disk.
 pub fn load_project(project_file: &Path) -> Result<Project, IoError> {
     let project_dir = project_file.parent().unwrap_or_else(|| Path::new("."));
@@ -120,56 +173,7 @@ pub fn load_project(project_file: &Path) -> Result<Project, IoError> {
         // 3. Load each level in world
         for level_entry in &world_file_data.levels {
             let level_path = world_dir.join(&level_entry.file);
-
-            let level_content = fs::read_to_string(&level_path).map_err(|e| {
-                tracing::error!(path = %level_path.display(), error = %e, "Failed to read level file");
-                IoError::Fs {
-                    path: level_path.clone(),
-                    source: e,
-                }
-            })?;
-
-            let level_file_data: LevelFile = serde_json::from_str(&level_content).map_err(|e| {
-                tracing::error!(path = %level_path.display(), error = %e, "Failed to parse level JSON");
-                IoError::Json {
-                    path: level_path.clone(),
-                    source: e,
-                }
-            })?;
-
-            if level_file_data.version > SUPPORTED_VERSION {
-                let err = IoError::UnsupportedVersion {
-                    version: level_file_data.version,
-                    max_supported: SUPPORTED_VERSION,
-                    path: level_path,
-                };
-                tracing::error!(%err, "Unsupported level version");
-                return Err(err);
-            }
-
-            if let Some(format) = level_file_data.format.as_deref() {
-                if format != LEVEL_FORMAT {
-                    return Err(IoError::Corrupt {
-                        path: level_path,
-                        details: format!("expected format {LEVEL_FORMAT}, found {format}"),
-                    });
-                }
-            }
-
-            levels.push(Level {
-                id: level_file_data.id,
-                iid: level_file_data.iid,
-                name: level_file_data.name,
-                world_pos: level_file_data.world_pos,
-                world_depth: level_file_data.world_depth,
-                size_px: level_file_data.size_px,
-                layers: level_file_data.layers,
-                fields: level_file_data.fields,
-                use_auto_identifier: false,
-                bg_color: None,
-                bg_rel_path: None,
-                biome: level_file_data.biome,
-            });
+            levels.push(load_level(&level_path)?);
         }
 
         worlds.push(World {

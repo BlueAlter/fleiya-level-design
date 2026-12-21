@@ -116,6 +116,8 @@ pub fn evaluate_auto_rules_with_seed_occupancy(
         OccupancyMap::new()
     };
     let mut keyed_out: Vec<KeyedAutoTile> = Vec::new();
+    let mut cell_tiles: Vec<EvaluatedAutoTile> = Vec::with_capacity(16);
+    let mut active_cells: Vec<(i32, i32, i32, u32)> = Vec::with_capacity(49);
 
     for (group_idx, group) in groups.iter().enumerate() {
         if !group.active || !group_matches_biome(group, level_biomes) {
@@ -127,13 +129,36 @@ pub fn evaluate_auto_rules_with_seed_occupancy(
                 continue;
             }
 
+            // Pre-extract non-empty pattern offsets once per rule so sparse 7x7 patterns
+            // only check their active cells instead of scanning all 49 entries per grid cell.
+            let sz = AutoLayerRuleDef::normalized_size(rule.size) as i32;
+            let half = sz / 2;
+            let center_cond = rule.pattern_at(half as u8, half as u8);
+            active_cells.clear();
+            for py in 0..sz {
+                for px in 0..sz {
+                    let cond = rule.pattern_at(px as u8, py as u8);
+                    let excl_uid = rule.exclude_at(px as u8, py as u8);
+                    if cond != 0 || excl_uid != 0 {
+                        active_cells.push((px - half, py - half, cond, excl_uid));
+                    }
+                }
+            }
+
             let mut rule_emitted: Vec<KeyedAutoTile> = Vec::new();
 
             for cy in 0..h {
                 for cx in 0..w {
                     let lock_idx = (cy as usize) * (w as usize) + (cx as usize);
-                    if locked.get(lock_idx).copied().unwrap_or(false) {
+                    if locked[lock_idx] {
                         continue;
+                    }
+                    // Center cell is invariant under flip_x/flip_y; reject mismatches immediately.
+                    if center_cond != 0 {
+                        let cell_val = source_grid.get(cx as u32, cy as u32).copied().unwrap_or(0);
+                        if !cell_satisfies_condition(cell_val, center_cond, int_grid_values) {
+                            continue;
+                        }
                     }
                     if !passes_spatial_filters(rule, cx, cy) {
                         continue;
@@ -147,6 +172,7 @@ pub fn evaluate_auto_rules_with_seed_occupancy(
 
                     let Some((fx, fy)) = match_rule_orientations(
                         rule,
+                        &active_cells,
                         source_grid,
                         int_grid_values,
                         exclude_defs,
@@ -166,9 +192,9 @@ pub fn evaluate_auto_rules_with_seed_occupancy(
                     };
 
                     if let Some(rect) = rule.tile_rects.get(pick_idx) {
-                        let mut cell_tiles = Vec::new();
+                        cell_tiles.clear();
                         emit_tile_rect(rule, rect, cx, cy, fx, fy, seed, &mut cell_tiles);
-                        for (seq, tile) in cell_tiles.into_iter().enumerate() {
+                        for (seq, tile) in cell_tiles.drain(..).enumerate() {
                             rule_emitted.push(((cy, cx, group_idx, rule_idx, seq), tile));
                         }
                     }
@@ -266,6 +292,7 @@ fn passes_spatial_filters(rule: &AutoLayerRuleDef, cx: i32, cy: i32) -> bool {
 #[allow(clippy::too_many_arguments)]
 fn match_rule_orientations(
     rule: &AutoLayerRuleDef,
+    active_cells: &[(i32, i32, i32, u32)],
     grid: &Grid<i32>,
     int_grid_values: &[IntGridValueDef],
     exclude_defs: &[ExcludeTileDef],
@@ -288,6 +315,7 @@ fn match_rule_orientations(
         if allowed
             && pattern_matches(
                 rule,
+                active_cells,
                 grid,
                 int_grid_values,
                 exclude_defs,
@@ -318,6 +346,7 @@ fn match_rule_orientations(
 #[allow(clippy::too_many_arguments)]
 fn pattern_matches(
     rule: &AutoLayerRuleDef,
+    active_cells: &[(i32, i32, i32, u32)],
     grid: &Grid<i32>,
     int_grid_values: &[IntGridValueDef],
     exclude_defs: &[ExcludeTileDef],
@@ -327,50 +356,38 @@ fn pattern_matches(
     flip_x: bool,
     flip_y: bool,
 ) -> bool {
-    let sz = AutoLayerRuleDef::normalized_size(rule.size) as i32;
-    let half = sz / 2;
     let w = grid.width() as i32;
     let h = grid.height() as i32;
 
-    for py in 0..sz {
-        for px in 0..sz {
-            let pat_x = if flip_x { sz - 1 - px } else { px };
-            let pat_y = if flip_y { sz - 1 - py } else { py };
-            let cond = rule.pattern_at(pat_x as u8, pat_y as u8);
-            let excl_uid = rule.exclude_at(pat_x as u8, pat_y as u8);
-            if cond == 0 && excl_uid == 0 {
-                continue;
+    for &(dx, dy, cond, excl_uid) in active_cells {
+        let gx = cx + if flip_x { -dx } else { dx };
+        let gy = cy + if flip_y { -dy } else { dy };
+
+        if cond != 0 {
+            let cell_val = if gx >= 0 && gy >= 0 && gx < w && gy < h {
+                grid.get(gx as u32, gy as u32).copied().unwrap_or(0)
+            } else if let Some(oob) = rule.out_of_bounds_value {
+                oob
+            } else {
+                return false;
+            };
+
+            if !cell_satisfies_condition(cell_val, cond, int_grid_values) {
+                return false;
             }
+        }
 
-            let gx = cx + (px - half);
-            let gy = cy + (py - half);
-
-            if cond != 0 {
-                let cell_val = if gx >= 0 && gy >= 0 && gx < w && gy < h {
-                    grid.get(gx as u32, gy as u32).copied().unwrap_or(0)
-                } else if let Some(oob) = rule.out_of_bounds_value {
-                    oob
-                } else {
-                    return false;
-                };
-
-                if !cell_satisfies_condition(cell_val, cond, int_grid_values) {
-                    return false;
-                }
-            }
-
-            if excl_uid != 0 && !exclude_defs.is_empty() && gx >= 0 && gy >= 0 && gx < w && gy < h {
-                if let Some(def) = exclude_defs.iter().find(|d| d.uid == excl_uid) {
-                    if let Some(placed) = occupancy.get(&(gx, gy)) {
-                        let blocked = placed.iter().any(|(pts, ptid)| {
-                            def.tiles.iter().any(|tref| {
-                                tref.tile_id == *ptid
-                                    && (pts.is_none() || *pts == Some(tref.tileset_id))
-                            })
-                        });
-                        if blocked {
-                            return false;
-                        }
+        if excl_uid != 0 && !exclude_defs.is_empty() && gx >= 0 && gy >= 0 && gx < w && gy < h {
+            if let Some(def) = exclude_defs.iter().find(|d| d.uid == excl_uid) {
+                if let Some(placed) = occupancy.get(&(gx, gy)) {
+                    let blocked = placed.iter().any(|(pts, ptid)| {
+                        def.tiles.iter().any(|tref| {
+                            tref.tile_id == *ptid
+                                && (pts.is_none() || *pts == Some(tref.tileset_id))
+                        })
+                    });
+                    if blocked {
+                        return false;
                     }
                 }
             }

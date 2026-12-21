@@ -307,6 +307,15 @@ fn resolve_entity_card_icon(app: &ShellApp, ui: &Ui, def: &EntityDef) -> DefItem
             ))
         });
 
-    let icon = resolve_tile_icon(app, ui, tile_rect);
+    let icon = resolve_tile_icon(app, ui, tile_rect).or_else(|| {
+        let tr = def.tile?;
+        let ts = app.project.defs.tileset(tr.tileset_id)?;
+        let (path, _rect) = ts.image_source(tr.tile_id)?;
+        let tex = app.assets.load_texture(ui.ctx(), path).ok()?;
+        Some(crate::shared::ui::swatch::TileIconData::new(
+            tex.id(),
+            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+        ))
+    });
     DefItemIcon::with_tile(base_color, def.hollow, icon)
 }

@@ -471,6 +471,12 @@ impl EntityCanvasTool {
         };
         let Some(id) = pick_entity_at_with_defs(cx.project(), level, local, cv.viewport.zoom)
         else {
+            if cv.response.clicked_by(PointerButton::Secondary)
+                && cx.selection().entities().is_some_and(|ids| !ids.is_empty())
+            {
+                cx.emit(EditorEvent::SelectionChanged(Selection::None));
+                cx.status("Deselected entity");
+            }
             return;
         };
         cx.exec(RemoveEntityInstancesCommand::new(level_id, vec![id]));
@@ -967,6 +973,33 @@ impl CanvasTool for EntityCanvasTool {
                 self.just_finished_drag = false;
                 return;
             }
+            let hit_point_owner = cx.project().level(cv.active_level_id).and_then(|level| {
+                let local = local_pos(cv, level)?;
+                let cur_selected = selected_in_level(cx.selection(), level);
+                if cur_selected.len() == 1
+                    && hit_any_entity_point_at(cx.project(), level, cur_selected[0], local)
+                        .is_some()
+                {
+                    return Some(cur_selected[0]);
+                }
+                for layer in &level.layers {
+                    if let mv_core::layer::LayerData::Entities(list) = &layer.data {
+                        for ent in list.iter().rev() {
+                            if hit_any_entity_point_at(cx.project(), level, ent.id, local).is_some()
+                            {
+                                return Some(ent.id);
+                            }
+                        }
+                    }
+                }
+                None
+            });
+            if let Some(owner_id) = hit_point_owner {
+                cx.emit(EditorEvent::SelectionChanged(Selection::Entities(vec![
+                    owner_id,
+                ])));
+                return;
+            }
             let hit_entity = cx
                 .project()
                 .level(cv.active_level_id)
@@ -1263,6 +1296,45 @@ impl CanvasTool for EntityCanvasTool {
         };
         if pick_entity_at_with_defs(cx.project(), level, local, cv.viewport.zoom).is_some() {
             return;
+        }
+        // Hide placement preview when hovering rotation dots, resize handles, or point markers.
+        let cur_selected = selected_in_level(cx.selection(), level);
+        if cur_selected.len() == 1 {
+            if let Some(entity) = level.entity(cur_selected[0]) {
+                if let Some(def) = cx.project().defs.entity(entity.def_id) {
+                    if def.allow_rotation
+                        && hit_rotate_handle(entity, def, local, cv.viewport.zoom)
+                    {
+                        return;
+                    }
+                    if entity.rotation.abs() <= 0.01
+                        && hit_resize_handle(
+                            entity.pos_px,
+                            entity.size_px,
+                            local,
+                            cv.viewport.zoom,
+                            def.resizable_x,
+                            def.resizable_y,
+                        )
+                        .is_some()
+                    {
+                        return;
+                    }
+                }
+                if hit_any_entity_point_at(cx.project(), level, entity.id, local).is_some() {
+                    return;
+                }
+            }
+        }
+        for layer in &level.layers {
+            if let mv_core::layer::LayerData::Entities(list) = &layer.data {
+                if list
+                    .iter()
+                    .any(|ent| hit_any_entity_point_at(cx.project(), level, ent.id, local).is_some())
+                {
+                    return;
+                }
+            }
         }
         let Some(layer_def_id) = active_entities_layer(cx, cv, level) else {
             return;

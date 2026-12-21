@@ -193,11 +193,32 @@ pub fn render_entity_live_preview(
             SmartTileSource::Ref(tr) => tr.tileset_id,
         };
         if let Some(ts) = app.project.defs.tileset(ts_id) {
-            if let Ok(tex) = app.assets.load_texture(ui.ctx(), &ts.path) {
-                let rect_px = match source {
-                    SmartTileSource::Rect(r) => r,
-                    SmartTileSource::Ref(tr) => resolve_tile_ref_rect(tr, ts, Some(&tex)),
-                };
+            let resolved = match source {
+                SmartTileSource::Rect(r) => (!ts.is_collection())
+                    .then(|| {
+                        app.assets
+                            .load_texture(ui.ctx(), &ts.path)
+                            .ok()
+                            .map(|t| (t, r))
+                    })
+                    .flatten(),
+                SmartTileSource::Ref(tr) => {
+                    if let Some((path, rect)) = ts.image_source(tr.tile_id) {
+                        app.assets
+                            .load_texture(ui.ctx(), path)
+                            .ok()
+                            .map(|t| (t, rect))
+                    } else if ts.is_collection() {
+                        None
+                    } else {
+                        app.assets.load_texture(ui.ctx(), &ts.path).ok().map(|t| {
+                            let r = resolve_tile_ref_rect(tr, ts, Some(&t));
+                            (t, r)
+                        })
+                    }
+                }
+            };
+            if let Some((tex, rect_px)) = resolved {
                 paint_entity_tile(
                     &painter,
                     &tex,

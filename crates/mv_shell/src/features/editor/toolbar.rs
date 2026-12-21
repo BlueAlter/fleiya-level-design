@@ -103,6 +103,18 @@ pub fn render_editor_toolbar(app: &mut ShellApp, ui: &mut Ui) {
                                     &mut app.pending_commands,
                                     &*app.assets,
                                 );
+                                unified.world_view.state_mut().render_mode =
+                                    match app.preferences.canvas.world_render_mode {
+                                        mv_io::WorldRenderMode::TileColor => {
+                                            mv_feature_world::view::WorldRenderMode::TileColor
+                                        }
+                                        mv_io::WorldRenderMode::IntGrid => {
+                                            mv_feature_world::view::WorldRenderMode::IntGrid
+                                        }
+                                        mv_io::WorldRenderMode::Tiles => {
+                                            mv_feature_world::view::WorldRenderMode::Tiles
+                                        }
+                                    };
                                 mv_feature_world::view::render_world_toolbar_controls(
                                     ui,
                                     &world,
@@ -230,8 +242,64 @@ fn apply_command(app: &mut ShellApp, command: CanvasViewCommand) {
     let Some(kind) = app.resolve_active_document() else {
         return;
     };
+    let is_toggle = matches!(
+        command,
+        CanvasViewCommand::ToggleGrid
+            | CanvasViewCommand::ToggleSnap
+            | CanvasViewCommand::ToggleIntGridOverlay
+            | CanvasViewCommand::ToggleCollisions
+            | CanvasViewCommand::ToggleAutoRules
+    );
     if let Some(doc) = app.open_documents.get_mut(&kind) {
         doc.handle_canvas_command(command, &app.project);
+        if is_toggle {
+            if let Some(info) = doc.canvas_view() {
+                app.preferences.canvas.show_grid_by_default = info.grid_visible;
+                app.preferences.canvas.snap_to_grid_by_default = info.grid_snap;
+                app.preferences.canvas.show_intgrid_overlay = info.intgrid_overlay;
+                app.preferences.canvas.show_collisions = info.collisions_visible;
+                app.preferences.canvas.show_auto_rules = info.auto_rules_visible;
+            }
+        }
+    }
+    if is_toggle {
+        app.save_preferences();
+        // Sync the toggled state to every other open document so switching tabs never resets it.
+        for (&other_kind, doc) in app.open_documents.iter_mut() {
+            if other_kind == kind {
+                continue;
+            }
+            if let Some(info) = doc.canvas_view() {
+                match command {
+                    CanvasViewCommand::ToggleGrid
+                        if info.grid_visible != app.preferences.canvas.show_grid_by_default =>
+                    {
+                        doc.handle_canvas_command(command, &app.project);
+                    }
+                    CanvasViewCommand::ToggleSnap
+                        if info.grid_snap != app.preferences.canvas.snap_to_grid_by_default =>
+                    {
+                        doc.handle_canvas_command(command, &app.project);
+                    }
+                    CanvasViewCommand::ToggleIntGridOverlay
+                        if info.intgrid_overlay != app.preferences.canvas.show_intgrid_overlay =>
+                    {
+                        doc.handle_canvas_command(command, &app.project);
+                    }
+                    CanvasViewCommand::ToggleCollisions
+                        if info.collisions_visible != app.preferences.canvas.show_collisions =>
+                    {
+                        doc.handle_canvas_command(command, &app.project);
+                    }
+                    CanvasViewCommand::ToggleAutoRules
+                        if info.auto_rules_visible != app.preferences.canvas.show_auto_rules =>
+                    {
+                        doc.handle_canvas_command(command, &app.project);
+                    }
+                    _ => {}
+                }
+            }
+        }
     }
 }
 

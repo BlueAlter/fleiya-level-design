@@ -384,3 +384,13 @@ Headless Xvfb screenshots inspected at `/tmp/opencode/dock_reexpanded.png`,
 - [ ] Without a world Biome enum, `LEVEL PROPERTIES` has no `Biome` row.
 - [ ] Saving and reopening the project keeps both the world Biome enum choice and each level's Biome value.
 - [ ] Auto-tile rule biome conditions use the selected level biome, while legacy `biome_field_id` layers continue to read their legacy level field.
+
+## Image-collection tilesets
+- [ ] New Tileset shows a kind choice; "Tileset" still opens the PNG picker.
+- [ ] "Collection of Images" creates an empty collection and opens the image list.
+- [ ] ADD IMAGE appends a thumbnail; the outside-project copy modal still appears for external files.
+- [ ] Remove clears entity refs to that image and shifts the rest.
+- [ ] A collection does not appear in any layer, IntGrid icon, enum icon or auto-rule tileset combo.
+- [ ] Entity visual tile button on a collection opens the image grid, not the atlas grid.
+- [ ] Picking a 48x64 image sets the entity to 48x64 in the editor and in existing placed instances.
+- [ ] Save, reload: the collection and its images survive, including an empty collection.

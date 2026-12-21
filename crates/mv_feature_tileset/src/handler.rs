@@ -209,7 +209,24 @@ impl LayerHandler for IntGridLayerHandler {
         let covered = render_auto_tiles(ctx, &self.cache, false);
 
         let t = Tokens::get(ctx.painter.ctx());
+        let cell_px = ctx.viewport.zoom * grid_size.x.min(grid_size.y).max(1) as f32;
+        let draw_strokes = cell_px >= 6.0;
         let cell_stroke = Stroke::new(1.0, t.line.gamma_multiply(ctx.opacity));
+
+        // Precompute IntGrid value -> RGBA color once per frame instead of linear scanning per cell.
+        let mut color_lut = std::collections::HashMap::<i32, Color32>::new();
+        if let Some(d) = layer_def {
+            for v in &d.int_grid_values {
+                color_lut.insert(
+                    v.value,
+                    Color32::from_rgba_unmultiplied(v.color[0], v.color[1], v.color[2], v.color[3]),
+                );
+            }
+        }
+
+        // Batch all filled IntGrid cells into a single untextured Mesh (huge win on low-end GPUs/CPUs).
+        let mut fill_mesh = egui::Mesh::default();
+        let show_overlay = ctx.is_active && ctx.show_intgrid_overlay;
 
         for y in min_y..max_y {
             for x in min_x..max_x {
@@ -221,27 +238,18 @@ impl LayerHandler for IntGridLayerHandler {
                     let is_covered_by_auto = covered
                         .as_ref()
                         .is_some_and(|cells| cells.contains(&(x as i32, y as i32)));
-                    if is_covered_by_auto && !(ctx.is_active && ctx.show_intgrid_overlay) {
+                    if is_covered_by_auto && !show_overlay {
                         continue;
                     }
                     let overlay_alpha = if is_covered_by_auto { 0.28 } else { 1.0 };
 
-                    let cell_color = layer_def
-                        .and_then(|d| {
-                            d.int_grid_values.iter().find(|v| v.value == val).map(|v| {
-                                Color32::from_rgba_unmultiplied(
-                                    v.color[0], v.color[1], v.color[2], v.color[3],
-                                )
-                            })
-                        })
-                        .unwrap_or_else(|| {
-                            // Deterministic color from integer value
-                            let r = ((val * 53) % 200 + 55) as u8;
-                            let g = ((val * 97) % 200 + 55) as u8;
-                            let b = ((val * 149) % 200 + 55) as u8;
-                            Color32::from_rgb(r, g, b)
-                        })
-                        .gamma_multiply(ctx.opacity * overlay_alpha);
+                    let base_color = *color_lut.entry(val).or_insert_with(|| {
+                        let r = ((val * 53) % 200 + 55) as u8;
+                        let g = ((val * 97) % 200 + 55) as u8;
+                        let b = ((val * 149) % 200 + 55) as u8;
+                        Color32::from_rgb(r, g, b)
+                    });
+                    let cell_color = base_color.gamma_multiply(ctx.opacity * overlay_alpha);
 
                     let screen_rect = ctx.viewport.grid_to_screen(
                         IVec2::new(x as i32, y as i32),
@@ -249,9 +257,37 @@ impl LayerHandler for IntGridLayerHandler {
                         grid_size,
                     );
 
-                    ctx.painter
-                        .rect_filled(screen_rect, CornerRadius::ZERO, cell_color);
-                    if !is_covered_by_auto {
+                    let base = fill_mesh.vertices.len() as u32;
+                    let uv = egui::Pos2::ZERO;
+                    fill_mesh.vertices.push(egui::epaint::Vertex {
+                        pos: screen_rect.left_top(),
+                        uv,
+                        color: cell_color,
+                    });
+                    fill_mesh.vertices.push(egui::epaint::Vertex {
+                        pos: screen_rect.right_top(),
+                        uv,
+                        color: cell_color,
+                    });
+                    fill_mesh.vertices.push(egui::epaint::Vertex {
+                        pos: screen_rect.right_bottom(),
+                        uv,
+                        color: cell_color,
+                    });
+                    fill_mesh.vertices.push(egui::epaint::Vertex {
+                        pos: screen_rect.left_bottom(),
+                        uv,
+                        color: cell_color,
+                    });
+                    fill_mesh.indices.extend_from_slice(&[
+                        base,
+                        base + 1,
+                        base + 2,
+                        base,
+                        base + 2,
+                        base + 3,
+                    ]);
+                    if draw_strokes && !is_covered_by_auto {
                         ctx.painter.rect_stroke(
                             screen_rect,
                             CornerRadius::ZERO,
@@ -261,6 +297,9 @@ impl LayerHandler for IntGridLayerHandler {
                     }
                 }
             }
+        }
+        if !fill_mesh.is_empty() {
+            ctx.painter.add(egui::Shape::mesh(fill_mesh));
         }
     }
 

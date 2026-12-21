@@ -564,6 +564,33 @@ impl ShellApp {
         mv_ui_api::i18n::set_language(&self.preferences.general.language);
     }
 
+    /// Applies saved toolbar canvas toggles (`preferences.canvas`) to a newly opened document view.
+    pub fn apply_canvas_prefs_to_doc<D: mv_ui_api::view::DocumentView>(
+        prefs: &mv_io::CanvasPreferences,
+        project: &mv_core::project::Project,
+        doc: &mut D,
+    ) {
+        use mv_ui_api::view::CanvasViewCommand;
+        let Some(info) = doc.canvas_view() else {
+            return;
+        };
+        if info.grid_visible != prefs.show_grid_by_default {
+            doc.handle_canvas_command(CanvasViewCommand::ToggleGrid, project);
+        }
+        if info.grid_snap != prefs.snap_to_grid_by_default {
+            doc.handle_canvas_command(CanvasViewCommand::ToggleSnap, project);
+        }
+        if info.intgrid_overlay != prefs.show_intgrid_overlay {
+            doc.handle_canvas_command(CanvasViewCommand::ToggleIntGridOverlay, project);
+        }
+        if info.collisions_visible != prefs.show_collisions {
+            doc.handle_canvas_command(CanvasViewCommand::ToggleCollisions, project);
+        }
+        if info.auto_rules_visible != prefs.show_auto_rules {
+            doc.handle_canvas_command(CanvasViewCommand::ToggleAutoRules, project);
+        }
+    }
+
     /// Persists [`Self::preferences`] to [`Self::preferences_path`] when configured.
     pub fn save_preferences(&mut self) {
         if let Some(ref path) = self.preferences_path {
@@ -574,8 +601,8 @@ impl ShellApp {
         }
     }
 
-    /// Saves `dock_layout` to disk alongside `preferences.json`.
-    pub fn save_editor_layout(&self) {
+    /// Saves `dock_layout` to disk alongside `preferences.json` and records open tabs.
+    pub fn save_editor_layout(&mut self) {
         if let Some(path) = self
             .preferences_path
             .as_deref()
@@ -586,6 +613,159 @@ impl ShellApp {
                 tracing::warn!("Failed to save editor layout: {err}");
             }
         }
+        self.save_project_session_tabs();
+    }
+
+    /// Snapshots open editor tabs and the active tab for the current project into preferences.
+    pub fn save_project_session_tabs(&mut self) {
+        let Some(key) = self
+            .project_path
+            .as_ref()
+            .map(|p| p.display().to_string())
+        else {
+            return;
+        };
+        let active_doc = self.resolve_active_document();
+        let mut tabs = Vec::new();
+        let mut active_index = None;
+        for (_, doc_kind) in self.dock_state.iter_all_tabs() {
+            let (kind_str, id) = match doc_kind {
+                DocKind::Level(lid) => ("level", lid.0),
+                DocKind::IsolatedLevel(lid) => ("isolated_level", lid.0),
+                DocKind::World(wid) => ("world", wid.0),
+                _ => continue,
+            };
+            let (in_world_mode, active_level_id) = self
+                .open_documents
+                .get(doc_kind)
+                .and_then(|v| {
+                    v.as_any().and_then(|a| {
+                        a.downcast_ref::<crate::features::editor::unified_canvas::UnifiedLevelWorldView>()
+                    })
+                })
+                .map(|u| (u.in_world_mode, Some(u.active_level_id.0)))
+                .unwrap_or((matches!(doc_kind, DocKind::World(_)), None));
+            if active_doc == Some(*doc_kind) {
+                active_index = Some(tabs.len());
+            }
+            tabs.push(mv_io::SavedProjectTab {
+                kind: kind_str.to_string(),
+                id,
+                in_world_mode,
+                active_level_id,
+            });
+        }
+        if tabs.is_empty() {
+            self.preferences.project_sessions.remove(&key);
+        } else {
+            self.preferences.project_sessions.insert(
+                key,
+                mv_io::ProjectSessionTabs { tabs, active_index },
+            );
+        }
+        self.save_preferences();
+    }
+
+    /// Restores previously open editor tabs and active tab for the current project.
+    /// Returns `true` if at least one tab was restored.
+    pub fn restore_project_session_tabs(&mut self) -> bool {
+        let Some(key) = self
+            .project_path
+            .as_ref()
+            .map(|p| p.display().to_string())
+        else {
+            return false;
+        };
+        let Some(saved) = self.preferences.project_sessions.get(&key).cloned() else {
+            return false;
+        };
+        let mut restored_kinds: Vec<DocKind> = Vec::new();
+        for entry in &saved.tabs {
+            let doc_kind = match entry.kind.as_str() {
+                "level" => {
+                    let lid = mv_core::id::LevelId::new(entry.id);
+                    if self.project.level(lid).is_some() {
+                        Some(DocKind::Level(lid))
+                    } else {
+                        None
+                    }
+                }
+                "isolated_level" => {
+                    let lid = mv_core::id::LevelId::new(entry.id);
+                    if self.project.level(lid).is_some() {
+                        Some(DocKind::IsolatedLevel(lid))
+                    } else {
+                        None
+                    }
+                }
+                "world" => {
+                    let wid = mv_core::id::WorldId::new(entry.id);
+                    if self.project.world(wid).is_some() {
+                        Some(DocKind::World(wid))
+                    } else {
+                        None
+                    }
+                }
+                _ => None,
+            };
+            let Some(kind) = doc_kind else {
+                continue;
+            };
+            self.open_document(kind);
+            if let Some(doc) = self.open_documents.get_mut(&kind) {
+                if let Some(unified) = doc
+                    .as_any_mut()
+                    .and_then(|a| a.downcast_mut::<crate::features::editor::unified_canvas::UnifiedLevelWorldView>())
+                {
+                    if entry.in_world_mode {
+                        if let Some(lvl_id) = entry
+                            .active_level_id
+                            .map(mv_core::id::LevelId::new)
+                            .filter(|lid| self.project.level(*lid).is_some())
+                        {
+                            unified.active_level_id = lvl_id;
+                        }
+                        if !unified.in_world_mode {
+                            unified.enter_world(&self.project);
+                        }
+                    } else if let Some(lvl_id) = entry
+                        .active_level_id
+                        .map(mv_core::id::LevelId::new)
+                        .filter(|lid| self.project.level(*lid).is_some())
+                    {
+                        if unified.in_world_mode || unified.active_level_id != lvl_id {
+                            let mut cx = mv_ui_api::context::EditorCtx::new(
+                                &self.project,
+                                &self.undo_stack,
+                                &self.session,
+                                &mut self.events,
+                                &mut self.pending_commands,
+                                &*self.assets,
+                            );
+                            unified.enter_level(lvl_id, &mut cx);
+                        }
+                    }
+                }
+            }
+            restored_kinds.push(kind);
+        }
+        if restored_kinds.is_empty() {
+            return false;
+        }
+        let target = saved
+            .active_index
+            .and_then(|i| restored_kinds.get(i).copied())
+            .or_else(|| restored_kinds.last().copied());
+        if let Some(kind) = target {
+            self.focus_document(kind);
+            self.session.active_document = Some(kind);
+            self.session.active_level = if let DocKind::Level(lid) = kind {
+                Some(lid)
+            } else {
+                None
+            };
+        }
+        true
     }
 
     fn load_editor_layout(prefs_path: Option<&std::path::Path>) -> Option<ShellDockLayout> {
@@ -643,7 +823,9 @@ impl ShellApp {
     /// Editor workspace, and closes the launcher.
     pub fn open_recent_project(&mut self, path: &std::path::Path) -> Result<(), mv_io::IoError> {
         self.open_project_from_path(path)?;
-        self.open_first_level();
+        if !self.restore_project_session_tabs() {
+            self.open_first_level();
+        }
         self.active_mode = crate::features::editor::app_mode::AppMode::Editor;
         self.launcher.opened_settings_from_launcher = false;
         self.launcher.close();
@@ -657,14 +839,18 @@ impl ShellApp {
         let Some((project_path, kind)) = mv_io::resolve_project_for_file(path) else {
             self.open_project_from_path(path)?;
             self.active_mode = crate::features::editor::app_mode::AppMode::Editor;
-            self.open_first_level();
+            if !self.restore_project_session_tabs() {
+                self.open_first_level();
+            }
             return Ok(());
         };
         self.open_project_from_path(&project_path)?;
         match kind {
             mv_io::OpenedFileKind::Project => {
                 self.active_mode = crate::features::editor::app_mode::AppMode::Editor;
-                self.open_first_level();
+                if !self.restore_project_session_tabs() {
+                    self.open_first_level();
+                }
             }
             mv_io::OpenedFileKind::Enum => {
                 self.active_mode = crate::features::editor::app_mode::AppMode::Enums;
@@ -726,6 +912,7 @@ impl ShellApp {
     }
 
     pub fn open_project_from_path(&mut self, path: &std::path::Path) -> Result<(), mv_io::IoError> {
+        self.save_project_session_tabs();
         let loaded = mv_io::load_project(path)?;
         self.project = loaded;
         self.enum_saved = self.project.defs.enums.clone();
@@ -782,6 +969,43 @@ impl ShellApp {
         self.status_message = format!("Opened project from {}", path.display());
         tracing::info!(path = %path.display(), "Opened project");
         Ok(())
+    }
+
+    /// Reloads the currently open project from disk while keeping open tabs,
+    /// active workspace, and current selections when they still exist.
+    pub fn reload_project(&mut self) {
+        let Some(path) = self.project_path.clone() else {
+            self.status_message = "No project loaded to refresh".to_string();
+            return;
+        };
+        let prev_mode = self.active_mode;
+        let prev_layer = self.selected_layer_def;
+        let prev_entity = self.selected_entity_def;
+        let prev_tileset = self.selected_tileset_def;
+
+        if let Err(err) = self.open_project_from_path(&path) {
+            tracing::error!(path = %path.display(), error = %err, "Failed to refresh project");
+            self.status_message = format!("Failed to refresh project: {err}");
+            return;
+        }
+
+        self.active_mode = prev_mode;
+        if let Some(id) = prev_layer.filter(|id| self.project.defs.layer(*id).is_some()) {
+            self.selected_layer_def = Some(id);
+            self.layer_view_state.select_layer(id);
+        }
+        if let Some(id) = prev_entity.filter(|id| self.project.defs.entity(*id).is_some()) {
+            self.selected_entity_def = Some(id);
+            self.entity_view_state.select_entity(id);
+        }
+        if let Some(id) = prev_tileset.filter(|id| self.project.defs.tileset(*id).is_some()) {
+            self.selected_tileset_def = Some(id);
+            self.tileset_view_state.select_tileset(id);
+        }
+        if !self.restore_project_session_tabs() {
+            self.open_first_level();
+        }
+        self.status_message = format!("Refreshed project from {}", path.display());
     }
 
     /// Replaces the backend used for native file dialogs.
@@ -1031,10 +1255,11 @@ impl ShellApp {
                     self.focus_document(ek);
                     return;
                 }
-                let view =
+                let mut view =
                     crate::features::editor::unified_canvas::UnifiedLevelWorldView::new_level(
                         world_id, level_id,
                     );
+                Self::apply_canvas_prefs_to_doc(&self.preferences.canvas, &self.project, &mut view);
                 self.open_documents.insert(kind, Box::new(view));
                 self.dock_state.push_to_first_leaf(kind);
                 self.status_message = format!("Opened Level {:?}", level_id.0);
@@ -1044,8 +1269,9 @@ impl ShellApp {
                     self.focus_document(kind);
                     return;
                 }
-                let view =
+                let mut view =
                     crate::features::editor::unified_canvas::build_level_document_view(level_id);
+                Self::apply_canvas_prefs_to_doc(&self.preferences.canvas, &self.project, &mut view);
                 self.open_documents.insert(kind, Box::new(view));
                 self.dock_state.push_to_first_leaf(kind);
                 self.status_message = format!("Opened Isolated Level {:?}", level_id.0);
@@ -1935,6 +2161,23 @@ impl ShellApp {
                 EditorEvent::OpenLevelCustomFieldsModal => {
                     self.level_fields_modal.open = true;
                 }
+                EditorEvent::ImportLevel {
+                    world_id,
+                    world_pos,
+                } => {
+                    let worlds_dir = self
+                        .project_path
+                        .as_deref()
+                        .and_then(|p| p.parent())
+                        .map(|d| d.join("worlds"));
+                    let initial_dir = worlds_dir
+                        .as_deref()
+                        .filter(|d| d.exists())
+                        .or_else(|| self.project_path.as_deref().and_then(|p| p.parent()));
+                    if let Some(path) = crate::shared::file_dialog::pick_level_file(initial_dir) {
+                        self.import_level_from_path(world_id, &path, world_pos);
+                    }
+                }
                 EditorEvent::SaveProject => {
                     if let Some(ref path) = self.project_path {
                         if let Err(e) = mv_io::save_project(&self.project, path) {
@@ -1954,6 +2197,95 @@ impl ShellApp {
             }
         }
         self.session.active_entity_def = self.selected_entity_def;
+    }
+
+    /// Imports a `.mvlevel` file into `world_id`, rejecting levels already owned by that world.
+    pub(crate) fn import_level_from_path(
+        &mut self,
+        world_id: mv_core::id::WorldId,
+        path: &std::path::Path,
+        world_pos: Option<glam::IVec2>,
+    ) {
+        let mut imported = match mv_io::load_level(path) {
+            Ok(level) => level,
+            Err(e) => {
+                tracing::error!(path = %path.display(), error = %e, "Failed to import level");
+                self.status_message = format!("Failed to import level: {e}");
+                return;
+            }
+        };
+
+        let Some(world) = self.project.world(world_id) else {
+            self.status_message = "Target world not found".to_string();
+            return;
+        };
+        let world_name = world.name.clone();
+
+        let owned_by_path = self
+            .project_path
+            .as_deref()
+            .and_then(|p| p.parent())
+            .is_some_and(|project_dir| {
+                let world_levels_dir = project_dir
+                    .join("worlds")
+                    .join(format!("world_{}", world_id.raw()))
+                    .join("levels");
+                let picked_canon = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+                let dir_canon = std::fs::canonicalize(&world_levels_dir).unwrap_or(world_levels_dir);
+                picked_canon.starts_with(&dir_canon)
+            });
+
+        let owned_by_id_or_iid = world.levels.iter().any(|l| {
+            l.id == imported.id
+                || (imported.iid != mv_core::iid::Iid::nil() && l.iid == imported.iid)
+        });
+
+        if owned_by_path || owned_by_id_or_iid {
+            self.status_message = format!(
+                "Cannot import '{}': level is already owned by world '{}'",
+                imported.name, world_name
+            );
+            return;
+        }
+
+        // Keep LevelId globally unique if importing a level from another world/project.
+        let id_used_elsewhere = self
+            .project
+            .worlds
+            .iter()
+            .any(|w| w.id != world_id && w.levels.iter().any(|l| l.id == imported.id));
+        if id_used_elsewhere {
+            let next_id = self
+                .project
+                .worlds
+                .iter()
+                .flat_map(|w| &w.levels)
+                .map(|l| l.id.0)
+                .max()
+                .unwrap_or(0)
+                .saturating_add(1);
+            imported.id = mv_core::id::LevelId(next_id);
+        }
+
+        let iid_used_elsewhere = imported.iid != mv_core::iid::Iid::nil()
+            && self
+                .project
+                .worlds
+                .iter()
+                .any(|w| w.id != world_id && w.levels.iter().any(|l| l.iid == imported.iid));
+        if iid_used_elsewhere {
+            imported.iid = self.project.allocate_iid();
+        }
+
+        if let Some(pos) = world_pos {
+            imported.world_pos = pos;
+        }
+
+        let level_name = imported.name.clone();
+        self.execute_command(Box::new(mv_core::commands::AddLevelCommand::new(
+            world_id, imported,
+        )));
+        self.status_message = format!("Imported level '{level_name}' into '{world_name}'");
     }
 
     /// Renders the shared `TilePicker` modal for entity instance `Tile` / `Array<Tile>` fields.

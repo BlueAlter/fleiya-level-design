@@ -108,12 +108,11 @@ pub fn hit_test_entity_local(
     let pivot = def.map(|d| d.pivot).unwrap_or(Vec2::splat(0.5));
     let pivot_px = entity_pivot_px(entity, pivot);
     let unrot = pivot_px + rotate_vec2_cw(point_px - pivot_px, -entity.rotation.to_radians());
-    let sx = if entity.flip_x { -1.0 } else { 1.0 };
-    let sy = if entity.flip_y { -1.0 } else { 1.0 };
-    let unflip = pivot_px + (unrot - pivot_px) * Vec2::new(sx, sy);
+    // Flip only mirrors rendered UVs in place inside `entity.pos_px..size_px`,
+    // so hit-testing un-rotates around `pivot_px` without mirroring the bounding box.
     let min = entity.pos_px.as_vec2();
     let size = entity.size_px.as_vec2();
-    let local = unflip - min;
+    let local = unrot - min;
     if local.x >= 0.0 && local.y >= 0.0 && local.x < size.x && local.y < size.y {
         Some(local)
     } else {

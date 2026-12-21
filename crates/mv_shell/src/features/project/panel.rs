@@ -431,7 +431,10 @@ impl ProjectPanel {
                         .max()
                         .unwrap_or(0)
                         + 1;
-                    let level_name = format!("Level_{next_id}");
+                    let level_name = project
+                        .world(world_id)
+                        .map(|w| w.next_level_name())
+                        .unwrap_or_else(|| "Level_1".to_string());
                     let level = Level::new(LevelId(next_id), level_name, glam::UVec2::new(32, 32));
                     actions.exec(AddLevelCommand::new(world_id, level));
                 }

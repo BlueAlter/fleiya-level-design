@@ -104,19 +104,49 @@ pub fn render_visuals_and_limits_rows(
                 }
             });
 
-        if draft.render_mode == EntityRenderMode::Tile || draft.tile_rect.is_some() {
+        if draft.render_mode == EntityRenderMode::Tile
+            || draft.tile_rect.is_some()
+            || draft.tile.is_some()
+        {
             ui.add_space(6.0);
-            let tile_icon = resolve_tile_icon(app, ui, draft.tile_rect);
+            let tile_icon = resolve_tile_icon(app, ui, draft.tile_rect).or_else(|| {
+                let tr = draft.tile?;
+                let ts = app.project.defs.tileset(tr.tileset_id)?;
+                let (path, _rect) = ts.image_source(tr.tile_id)?;
+                let tex =
+                    <crate::shared::assets::ShellAssetService as mv_ui_api::AssetService>::load_texture(
+                        &*app.assets,
+                        ui.ctx(),
+                        path,
+                    )
+                    .ok()?;
+                Some(crate::shared::ui::swatch::TileIconData::new(
+                    tex.id(),
+                    egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                ))
+            });
             if tile_icon_button(ui, tile_icon)
                 .on_hover_text("Pick display tile or multi-tile region")
                 .clicked()
             {
-                let seed_rect = draft
-                    .tile_rect
-                    .or_else(|| active_ts_id.map(|ts_id| TilesetRect::new(ts_id, 0, 0, 16, 16)));
-                open_tile_picker(app, state, draft.id, EntityTileSlot::MainTile, seed_rect);
+                let active_is_collection = active_ts_id
+                    .and_then(|id| app.project.defs.tileset(id))
+                    .is_some_and(|ts| ts.is_collection());
+                if active_is_collection {
+                    state.collection_picker = Some((
+                        draft.id,
+                        super::collection_picker::CollectionPickerState {
+                            tileset_id: active_ts_id,
+                        },
+                    ));
+                } else {
+                    let seed_rect = draft.tile_rect.or_else(|| {
+                        active_ts_id.map(|ts_id| TilesetRect::new(ts_id, 0, 0, 16, 16))
+                    });
+                    open_tile_picker(app, state, draft.id, EntityTileSlot::MainTile, seed_rect);
+                }
             }
-            if draft.tile_rect.is_some()
+            if (draft.tile_rect.is_some() || draft.tile.is_some())
                 && icon_button(
                     ui,
                     Icon::Close,

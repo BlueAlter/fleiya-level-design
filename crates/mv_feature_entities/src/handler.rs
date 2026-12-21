@@ -193,26 +193,50 @@ fn render_transformed_entity(
                 mv_core::entity::SmartTileSource::Ref(tr) => tr.tileset_id,
             };
             if let Some(ts) = project.defs.tileset(ts_id) {
-                if let Ok(tex) = assets.load_texture(painter.ctx(), &ts.path) {
-                    let sr = match src {
-                        mv_core::entity::SmartTileSource::Rect(r) => r,
-                        mv_core::entity::SmartTileSource::Ref(tr) => {
-                            let tw = ts.tile_size.x.max(1);
-                            let th = ts.tile_size.y.max(1);
-                            let tex_w = tex.size()[0] as u32;
-                            let eff_w = tex_w.saturating_sub(ts.padding.saturating_mul(2));
-                            let cols = ((eff_w + ts.spacing) / (tw + ts.spacing)).max(1);
-                            let col = tr.tile_id % cols;
-                            let row = tr.tile_id / cols;
-                            TilesetRect::new(
-                                tr.tileset_id,
-                                ts.padding + col * (tw + ts.spacing),
-                                ts.padding + row * (th + ts.spacing),
-                                tw,
-                                th,
-                            )
+                let resolved = match src {
+                    mv_core::entity::SmartTileSource::Rect(r) => {
+                        if ts.is_collection() {
+                            None
+                        } else {
+                            assets
+                                .load_texture(painter.ctx(), &ts.path)
+                                .ok()
+                                .map(|tex| (tex, r))
                         }
-                    };
+                    }
+                    mv_core::entity::SmartTileSource::Ref(tr) => {
+                        if let Some((path, rect)) = ts.image_source(tr.tile_id) {
+                            assets
+                                .load_texture(painter.ctx(), path)
+                                .ok()
+                                .map(|tex| (tex, rect))
+                        } else if ts.is_collection() {
+                            None // image was removed; draw nothing
+                        } else {
+                            assets
+                                .load_texture(painter.ctx(), &ts.path)
+                                .ok()
+                                .map(|tex| {
+                                    let tw = ts.tile_size.x.max(1);
+                                    let th = ts.tile_size.y.max(1);
+                                    let tex_w = tex.size()[0] as u32;
+                                    let eff_w = tex_w.saturating_sub(ts.padding.saturating_mul(2));
+                                    let cols = ((eff_w + ts.spacing) / (tw + ts.spacing)).max(1);
+                                    let col = tr.tile_id % cols;
+                                    let row = tr.tile_id / cols;
+                                    let r = TilesetRect::new(
+                                        tr.tileset_id,
+                                        ts.padding + col * (tw + ts.spacing),
+                                        ts.padding + row * (th + ts.spacing),
+                                        tw,
+                                        th,
+                                    );
+                                    (tex, r)
+                                })
+                        }
+                    }
+                };
+                if let Some((tex, sr)) = resolved {
                     crate::tile_paint::paint_entity_tile_transformed(
                         painter,
                         &tex,
@@ -237,6 +261,7 @@ fn render_transformed_entity(
             Stroke::new(stroke_w, border),
         ));
     }
+    render_pivot_and_label(painter, t, def, screen_rect, zoom, opacity);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -433,35 +458,58 @@ fn render_entity_tile_icon(
     let Some(ts) = project.defs.tileset(tileset_id) else {
         return;
     };
-    let Ok(tex) = assets.load_texture(painter.ctx(), &ts.path) else {
-        return;
-    };
-    let tex_size = tex.size_vec2();
-    if tex_size.x <= 0.0 || tex_size.y <= 0.0 {
-        return;
-    }
-
-    let src_rect = if let Some(r) = pixel_rect_opt {
-        r
+    let (tex, src_rect) = if let Some(r) = pixel_rect_opt {
+        if ts.is_collection() {
+            return;
+        }
+        let Ok(tex) = assets.load_texture(painter.ctx(), &ts.path) else {
+            return;
+        };
+        let tex_size = tex.size_vec2();
+        if tex_size.x <= 0.0 || tex_size.y <= 0.0 {
+            return;
+        }
+        (tex, r)
     } else if let Some(tr) = tile_id_opt {
-        let tw = ts.tile_size.x.max(1);
-        let th = ts.tile_size.y.max(1);
-        let stride_x = tw + ts.spacing;
-        let stride_y = th + ts.spacing;
-        let eff_w = (tex_size.x as u32).saturating_sub(ts.padding * 2);
-        let cols = (eff_w + ts.spacing)
-            .checked_div(stride_x)
-            .unwrap_or(1)
-            .max(1);
-        let col = tr.tile_id % cols;
-        let row = tr.tile_id / cols;
-        TilesetRect::new(
-            tileset_id,
-            ts.padding + col * stride_x,
-            ts.padding + row * stride_y,
-            tw,
-            th,
-        )
+        if let Some((path, rect)) = ts.image_source(tr.tile_id) {
+            let Ok(tex) = assets.load_texture(painter.ctx(), path) else {
+                return;
+            };
+            let tex_size = tex.size_vec2();
+            if tex_size.x <= 0.0 || tex_size.y <= 0.0 {
+                return;
+            }
+            (tex, rect)
+        } else if ts.is_collection() {
+            return; // image was removed; draw nothing
+        } else {
+            let Ok(tex) = assets.load_texture(painter.ctx(), &ts.path) else {
+                return;
+            };
+            let tex_size = tex.size_vec2();
+            if tex_size.x <= 0.0 || tex_size.y <= 0.0 {
+                return;
+            }
+            let tw = ts.tile_size.x.max(1);
+            let th = ts.tile_size.y.max(1);
+            let stride_x = tw + ts.spacing;
+            let stride_y = th + ts.spacing;
+            let eff_w = (tex_size.x as u32).saturating_sub(ts.padding * 2);
+            let cols = (eff_w + ts.spacing)
+                .checked_div(stride_x)
+                .unwrap_or(1)
+                .max(1);
+            let col = tr.tile_id % cols;
+            let row = tr.tile_id / cols;
+            let r = TilesetRect::new(
+                tileset_id,
+                ts.padding + col * stride_x,
+                ts.padding + row * stride_y,
+                tw,
+                th,
+            );
+            (tex, r)
+        }
     } else {
         return;
     };
