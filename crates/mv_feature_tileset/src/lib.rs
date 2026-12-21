@@ -12,6 +12,7 @@ pub mod custom_data_commands;
 mod fill_tools;
 pub mod handler;
 pub mod helpers;
+pub mod image_commands;
 pub mod marking_command;
 pub mod marking_commands;
 pub mod paint_commands;
@@ -40,6 +41,7 @@ pub use helpers::{
     compute_tileset_grid, generate_unique_tileset_name, mode_availability, tileset_usage_counts,
     GridMetrics, ModeEntry,
 };
+pub use image_commands::{AddTilesetImageCommand, RemoveTilesetImageCommand};
 pub use marking_commands::{
     compute_tile_count, AddTilesetTagCommand, PaintTileTagsCommand, PruneTilesetMarkingsCommand,
     RemoveTilesetTagCommand, RenameTilesetTagCommand, SetMarkingSourceCommand,

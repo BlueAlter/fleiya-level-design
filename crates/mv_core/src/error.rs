@@ -50,4 +50,8 @@ pub enum CoreError {
     /// Generic definition lookup failure.
     #[error("Definition not found: {0}")]
     DefNotFound(String),
+
+    /// Operation is not valid for the current data.
+    #[error("Invalid operation: {0}")]
+    InvalidOperation(String),
 }
