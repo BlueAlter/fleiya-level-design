@@ -6,6 +6,7 @@ use egui::{
 };
 use mv_canvas::icons::Icon;
 use mv_canvas::theme::Tokens;
+use mv_canvas::widgets::combo_item::ComboUiExt;
 use mv_core::auto_rules::{AutoLayerRuleDef, AutoLayerRuleGroup, IntGridValueGroupDef};
 use mv_core::defs::{IntGridValueDef, LayerDef, TilesetDef};
 use mv_core::id::{AutoRuleGroupId, AutoRuleId};
@@ -234,10 +235,7 @@ pub fn render_groups_and_rules_col(
                         } else {
                             ts.name.clone()
                         };
-                        if ui
-                            .selectable_label(active_ts_id == Some(ts.id), lbl)
-                            .clicked()
-                            && interactive
+                        if ui.combo_item(active_ts_id == Some(ts.id), lbl).clicked() && interactive
                         {
                             state.active_auto_tileset_id = Some(ts.id);
                         }

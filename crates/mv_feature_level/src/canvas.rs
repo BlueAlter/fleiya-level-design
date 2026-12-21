@@ -905,7 +905,9 @@ fn compute_erased_above_map(
     }
 
     ERASED_CACHE.with(|cache| {
-        cache.borrow_mut().insert(level.id, (fingerprint, out.clone()));
+        cache
+            .borrow_mut()
+            .insert(level.id, (fingerprint, out.clone()));
     });
     out
 }

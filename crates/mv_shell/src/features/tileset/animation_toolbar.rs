@@ -3,6 +3,7 @@
 use egui::{DragValue, RichText, Ui};
 use mv_canvas::icons::Icon;
 use mv_canvas::theme::Tokens;
+use mv_canvas::widgets::combo_item::ComboUiExt;
 use mv_core::defs::{AnimationPlayMode, TilesetDef};
 use mv_feature_tileset::SetTileAnimationCommand;
 
@@ -60,19 +61,19 @@ pub fn render_animation_toolbar(app: &mut ShellApp, ui: &mut Ui, t: &Tokens, til
                 .selected_text(RichText::new(mode_label).size(11.0).color(t.ink_strong))
                 .show_ui(ui, |ui| {
                     if ui
-                        .selectable_value(&mut anim.mode, AnimationPlayMode::Loop, "Loop")
+                        .combo_value(&mut anim.mode, AnimationPlayMode::Loop, "Loop")
                         .clicked()
                     {
                         changed = true;
                     }
                     if ui
-                        .selectable_value(&mut anim.mode, AnimationPlayMode::PingPong, "Ping-Pong")
+                        .combo_value(&mut anim.mode, AnimationPlayMode::PingPong, "Ping-Pong")
                         .clicked()
                     {
                         changed = true;
                     }
                     if ui
-                        .selectable_value(&mut anim.mode, AnimationPlayMode::Once, "Once")
+                        .combo_value(&mut anim.mode, AnimationPlayMode::Once, "Once")
                         .clicked()
                     {
                         changed = true;

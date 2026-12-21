@@ -1302,8 +1302,7 @@ impl CanvasTool for EntityCanvasTool {
         if cur_selected.len() == 1 {
             if let Some(entity) = level.entity(cur_selected[0]) {
                 if let Some(def) = cx.project().defs.entity(entity.def_id) {
-                    if def.allow_rotation
-                        && hit_rotate_handle(entity, def, local, cv.viewport.zoom)
+                    if def.allow_rotation && hit_rotate_handle(entity, def, local, cv.viewport.zoom)
                     {
                         return;
                     }
@@ -1328,10 +1327,9 @@ impl CanvasTool for EntityCanvasTool {
         }
         for layer in &level.layers {
             if let mv_core::layer::LayerData::Entities(list) = &layer.data {
-                if list
-                    .iter()
-                    .any(|ent| hit_any_entity_point_at(cx.project(), level, ent.id, local).is_some())
-                {
+                if list.iter().any(|ent| {
+                    hit_any_entity_point_at(cx.project(), level, ent.id, local).is_some()
+                }) {
                     return;
                 }
             }

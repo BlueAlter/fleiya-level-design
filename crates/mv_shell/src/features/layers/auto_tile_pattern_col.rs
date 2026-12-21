@@ -5,6 +5,7 @@ use egui::{
     RichText, ScrollArea, Sense, Stroke, StrokeKind, TextureHandle, Ui,
 };
 use mv_canvas::theme::Tokens;
+use mv_canvas::widgets::combo_item::ComboUiExt;
 use mv_core::auto_rules::{AutoLayerRuleDef, AutoRuleTileMode, IntGridValueGroupDef};
 use mv_core::defs::{IntGridValueDef, LayerDef, TilesetDef};
 use mv_feature_layers::{UpdateAutoRuleCommand, UpdateAutoRuleGroupCommand};
@@ -163,7 +164,7 @@ pub fn render_pattern_and_output_col(
                                 .width(142.0)
                                 .show_ui(ui, |ui| {
                                     if ui
-                                        .selectable_label(
+                                        .combo_item(
                                             draft.tile_mode == AutoRuleTileMode::Single,
                                             "Individual tiles",
                                         )
@@ -172,7 +173,7 @@ pub fn render_pattern_and_output_col(
                                         next_mode = AutoRuleTileMode::Single;
                                     }
                                     if ui
-                                        .selectable_label(
+                                        .combo_item(
                                             draft.tile_mode == AutoRuleTileMode::Stamp,
                                             "Rectangles of tiles",
                                         )
@@ -212,7 +213,7 @@ pub fn render_pattern_and_output_col(
                                                     ts.name.clone()
                                                 };
                                                 if ui
-                                                    .selectable_label(
+                                                    .combo_item(
                                                         active_ts_id == Some(ts.id),
                                                         lbl,
                                                     )

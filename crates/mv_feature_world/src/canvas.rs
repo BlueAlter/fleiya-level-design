@@ -171,9 +171,9 @@ pub fn render_world_canvas(
                         cx.emit(EditorEvent::SelectionChanged(Selection::None));
                         cx.emit(EditorEvent::SetActiveLevel(None));
                     }
-                    cx.emit(EditorEvent::CloseDocument(mv_core::command::DocKind::Level(
-                        ctx_level_id,
-                    )));
+                    cx.emit(EditorEvent::CloseDocument(
+                        mv_core::command::DocKind::Level(ctx_level_id),
+                    ));
                     cx.emit(EditorEvent::CloseDocument(
                         mv_core::command::DocKind::IsolatedLevel(ctx_level_id),
                     ));

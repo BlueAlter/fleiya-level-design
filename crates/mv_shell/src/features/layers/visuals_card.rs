@@ -3,6 +3,7 @@
 use egui::{vec2, Button, Color32, ComboBox, CornerRadius, DragValue, Id, RichText, Ui};
 use mv_canvas::icons::Icon;
 use mv_canvas::theme::Tokens;
+use mv_canvas::widgets::combo_item::ComboUiExt;
 use mv_core::defs::LayerDef;
 use mv_core::layer::LayerKind;
 use mv_core::marking::known_tags_for_project;
@@ -222,7 +223,7 @@ pub(crate) fn render_autolayer_bindings(
                 .width(240.0)
                 .show_ui(ui, |ui| {
                     if ui
-                        .selectable_label(draft.auto_source_layer_def_id.is_none(), "-- None --")
+                        .combo_item(draft.auto_source_layer_def_id.is_none(), "-- None --")
                         .clicked()
                     {
                         draft.auto_source_layer_def_id = None;
@@ -232,7 +233,7 @@ pub(crate) fn render_autolayer_bindings(
                         if other.id != draft.id
                             && other.kind == LayerKind::IntGrid
                             && ui
-                                .selectable_label(
+                                .combo_item(
                                     draft.auto_source_layer_def_id == Some(other.id),
                                     &other.name,
                                 )
@@ -292,7 +293,7 @@ pub(crate) fn render_autolayer_bindings(
             .width(240.0)
             .show_ui(ui, |ui| {
                 if ui
-                    .selectable_label(draft.auto_tiles_killed_by_other_layer_id.is_none(), "None")
+                    .combo_item(draft.auto_tiles_killed_by_other_layer_id.is_none(), "None")
                     .clicked()
                 {
                     draft.auto_tiles_killed_by_other_layer_id = None;
@@ -302,7 +303,7 @@ pub(crate) fn render_autolayer_bindings(
                     if other.id != draft.id
                         && other.kind == LayerKind::IntGrid
                         && ui
-                            .selectable_label(
+                            .combo_item(
                                 draft.auto_tiles_killed_by_other_layer_id == Some(other.id),
                                 &other.name,
                             )
@@ -343,7 +344,7 @@ pub(crate) fn render_autolayer_bindings(
             .truncate()
             .show_ui(ui, |ui| {
                 if ui
-                    .selectable_label(
+                    .combo_item(
                         draft.biome_enum_id.is_none() && draft.biome_field_id.is_none(),
                         "No biome enum",
                     )
@@ -370,7 +371,7 @@ pub(crate) fn render_autolayer_bindings(
                     );
                     for (eid, ename) in &project_enums {
                         let sel = draft.biome_enum_id == Some(*eid);
-                        if ui.selectable_label(sel, ename).clicked() {
+                        if ui.combo_item(sel, ename).clicked() {
                             draft.biome_enum_id = Some(*eid);
                             draft.biome_field_id = None;
                             *changed = true;

@@ -2,6 +2,7 @@
 
 use egui::{ComboBox, DragValue, RichText, Ui};
 use mv_canvas::theme::Tokens;
+use mv_canvas::widgets::combo_item::ComboUiExt;
 use mv_core::fields::{EditorDisplayMode, EditorDisplayPos, EditorLinkStyle, FieldDef, FieldType};
 
 use super::attributes_card::{attr_row, attr_wrap_row, buffered_singleline};
@@ -80,7 +81,7 @@ pub fn render_editor_display_settings(
             .show_ui(ui, |ui| {
                 for m in &modes {
                     if ui
-                        .selectable_value(&mut draft.editor_display_mode, *m, format!("{m:?}"))
+                        .combo_value(&mut draft.editor_display_mode, *m, format!("{m:?}"))
                         .clicked()
                     {
                         *changed = true;
@@ -99,7 +100,7 @@ pub fn render_editor_display_settings(
                         EditorDisplayPos::Beneath,
                     ] {
                         if ui
-                            .selectable_value(&mut draft.editor_display_pos, p, format!("{p:?}"))
+                            .combo_value(&mut draft.editor_display_pos, p, format!("{p:?}"))
                             .clicked()
                         {
                             *changed = true;
@@ -134,7 +135,7 @@ pub fn render_editor_display_settings(
                     EditorLinkStyle::ZigZag,
                 ] {
                     if ui
-                        .selectable_value(&mut draft.editor_link_style, ls, format!("{ls:?}"))
+                        .combo_value(&mut draft.editor_link_style, ls, format!("{ls:?}"))
                         .clicked()
                     {
                         *changed = true;

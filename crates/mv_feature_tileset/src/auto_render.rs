@@ -367,9 +367,7 @@ pub fn render_auto_tiles(
         int_grid_values,
         &layer_def.auto_rule_groups,
         &layer_def.exclude_tiles,
-        seed_occupancy
-            .as_ref()
-            .map(|(fp, occ)| (*fp, occ.as_ref())),
+        seed_occupancy.as_ref().map(|(fp, occ)| (*fp, occ.as_ref())),
         &level_biomes,
         killed_by_grid,
         seed,
@@ -464,12 +462,7 @@ pub fn render_auto_tiles(
             tile.tile_id
         } else {
             let cell_seed = ((gy as u64) << 32) | (gx as u64);
-            crate::tile_draw::resolve_animated_tile_id(
-                &egui_ctx,
-                batch.ts,
-                tile.tile_id,
-                cell_seed,
-            )
+            crate::tile_draw::resolve_animated_tile_id(&egui_ctx, batch.ts, tile.tile_id, cell_seed)
         };
         let col = resolved_tile_id % batch.cols;
         let row = resolved_tile_id / batch.cols;

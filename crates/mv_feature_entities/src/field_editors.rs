@@ -9,6 +9,7 @@ use egui::{
 };
 use mv_canvas::icons::Icon;
 use mv_canvas::theme::{form_text_edit, Tokens, FORM_CONTROL_H};
+use mv_canvas::widgets::combo_item::ComboUiExt;
 use mv_core::defs::{EnumDef, TilesetDef};
 use mv_core::fields::{FieldDef, FieldType, FieldValue, TextLanguageMode};
 use mv_core::id::{EntityDefId, EntityId, EnumDefId};
@@ -410,11 +411,7 @@ pub fn field_value_editor(
                                     ui.spacing_mut().item_spacing.x = 6.0;
                                     paint_enum_value_badge(ui, ctx, option, 16.0);
                                     if ui
-                                        .selectable_value(
-                                            &mut current,
-                                            option.id.clone(),
-                                            &option.name,
-                                        )
+                                        .combo_value(&mut current, option.id.clone(), &option.name)
                                         .clicked()
                                     {
                                         picked = true;
@@ -517,12 +514,12 @@ pub fn field_value_editor(
                     .truncate()
                     .selected_text(selected)
                     .show_ui(ui, |ui| {
-                        if ui.selectable_value(current, None, "None").clicked() {
+                        if ui.combo_value(current, None, "None").clicked() {
                             *picked = true;
                         }
                         for choice in ctx.entities {
                             if ui
-                                .selectable_value(current, Some(choice.id), &choice.label)
+                                .combo_value(current, Some(choice.id), &choice.label)
                                 .clicked()
                             {
                                 *picked = true;
@@ -530,23 +527,24 @@ pub fn field_value_editor(
                         }
                     })
             };
-            let draw_buttons = |ui: &mut Ui, current: Option<EntityId>, out: &mut FieldEditorResponse| {
-                if ctx.can_pick_canvas
-                    && uniform_button(ui, "Pick", 38.0, true)
-                        .on_hover_text("Pick target entity on canvas")
-                        .clicked()
-                {
-                    out.pick_entity_ref = Some(None);
-                }
-                if let Some(target_id) = current {
-                    if uniform_button(ui, "Go", 30.0, true)
-                        .on_hover_text("Select referenced entity")
-                        .clicked()
+            let draw_buttons =
+                |ui: &mut Ui, current: Option<EntityId>, out: &mut FieldEditorResponse| {
+                    if ctx.can_pick_canvas
+                        && uniform_button(ui, "Pick", 38.0, true)
+                            .on_hover_text("Pick target entity on canvas")
+                            .clicked()
                     {
-                        out.jump_to_entity = Some(target_id);
+                        out.pick_entity_ref = Some(None);
                     }
-                }
-            };
+                    if let Some(target_id) = current {
+                        if uniform_button(ui, "Go", 30.0, true)
+                            .on_hover_text("Select referenced entity")
+                            .clicked()
+                        {
+                            out.jump_to_entity = Some(target_id);
+                        }
+                    }
+                };
             if stack_buttons {
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 4.0;
@@ -700,8 +698,7 @@ pub fn field_value_editor(
                                     | FieldType::Array(_)
                             );
                             let min_inline_editor_w = if is_compound { 160.0 } else { 80.0 };
-                            let stack_actions =
-                                (avail - index_w - action_w) < min_inline_editor_w;
+                            let stack_actions = (avail - index_w - action_w) < min_inline_editor_w;
 
                             let mut apply_response = |response: FieldEditorResponse| {
                                 out.changed |= response.changed;
@@ -840,7 +837,7 @@ pub fn field_type_editor(
                 FieldType::Tile,
             ] {
                 if ui
-                    .selectable_label(selected == candidate, field_type_label(&candidate))
+                    .combo_item(selected == candidate, field_type_label(&candidate))
                     .clicked()
                 {
                     selected = candidate;
@@ -848,7 +845,7 @@ pub fn field_type_editor(
             }
 
             let enum_selected = matches!(selected, FieldType::Enum(_));
-            if ui.selectable_label(enum_selected, "Enum").clicked() && !enum_selected {
+            if ui.combo_item(enum_selected, "Enum").clicked() && !enum_selected {
                 selected = enum_defs
                     .first()
                     .map(|e| FieldType::Enum(e.id))
@@ -856,7 +853,7 @@ pub fn field_type_editor(
             }
 
             let array_selected = matches!(selected, FieldType::Array(_));
-            if ui.selectable_label(array_selected, "Array").clicked() && !array_selected {
+            if ui.combo_item(array_selected, "Array").clicked() && !array_selected {
                 selected = FieldType::Array(Box::new(FieldType::Int));
             }
         });
@@ -872,7 +869,7 @@ pub fn field_type_editor(
                 .selected_text(current_name)
                 .show_ui(ui, |ui| {
                     for def in enum_defs {
-                        ui.selectable_value(enum_id, def.id, &def.name);
+                        ui.combo_value(enum_id, def.id, &def.name);
                     }
                 });
         }

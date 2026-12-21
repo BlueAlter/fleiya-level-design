@@ -10,6 +10,7 @@ use egui::{
 };
 use mv_canvas::icons::Icon;
 use mv_canvas::theme::Tokens;
+use mv_canvas::widgets::combo_item::ComboUiExt;
 use mv_core::auto_rules::{
     AutoLayerRuleGroup, AutoTileRect, BiomeRequirementMode, IntGridValueGroupDef,
     ANY_NON_ZERO_PATTERN, GROUP_PATTERN_BASE,
@@ -372,7 +373,7 @@ pub fn render_group_properties_tab(
                         .truncate()
                         .show_ui(ui, |ui| {
                             if ui
-                                .selectable_label(
+                                .combo_item(
                                     !mixed_oob && current_oob.is_none(),
                                     "Strict (never match outside bounds)",
                                 )
@@ -384,7 +385,7 @@ pub fn render_group_properties_tab(
                                 grp_changed = true;
                             }
                             if ui
-                                .selectable_label(
+                                .combo_item(
                                     !mixed_oob && current_oob == Some(ANY_NON_ZERO_PATTERN),
                                     "Any non-zero value",
                                 )
@@ -396,7 +397,7 @@ pub fn render_group_properties_tab(
                                 grp_changed = true;
                             }
                             if ui
-                                .selectable_label(
+                                .combo_item(
                                     !mixed_oob
                                         && matches!(current_oob, Some(v) if v != ANY_NON_ZERO_PATTERN),
                                     "Treat outside as IntGrid #1",

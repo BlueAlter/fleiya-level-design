@@ -2,6 +2,7 @@
 
 use egui::{vec2, Button, ComboBox, CornerRadius, Id, RichText, Sense, Stroke, StrokeKind, Ui};
 use mv_canvas::theme::Tokens;
+use mv_canvas::widgets::combo_item::ComboUiExt;
 use mv_core::defs::LayerDef;
 use mv_core::id::{LayerDefId, LevelId};
 use mv_core::layer::LayerKind;
@@ -339,7 +340,7 @@ pub(crate) fn render_layer_ops_modals(
                             .width(240.0)
                             .show_ui(ui, |ui| {
                                 for (id, name) in &targets {
-                                    ui.selectable_value(&mut target_id, Some(*id), name);
+                                    ui.combo_value(&mut target_id, Some(*id), name);
                                 }
                             });
                     },

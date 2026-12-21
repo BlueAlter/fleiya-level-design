@@ -3,6 +3,7 @@
 use egui::{Color32, ComboBox, DragValue, RichText, Ui};
 use mv_canvas::icons::Icon;
 use mv_canvas::theme::Tokens;
+use mv_canvas::widgets::combo_item::ComboUiExt;
 use mv_core::defs::{
     EntityDef, EntityLimitBehavior, EntityLimitScope, EntityRenderMode, TileRenderMode, TilesetRect,
 };
@@ -61,7 +62,7 @@ pub fn render_visuals_and_limits_rows(
                     EntityRenderMode::Cross,
                 ] {
                     let selected = draft.render_mode == mode;
-                    if ui.selectable_label(selected, format!("{mode:?}")).clicked() {
+                    if ui.combo_item(selected, format!("{mode:?}")).clicked() {
                         if draft.render_mode == EntityRenderMode::Tile {
                             draft.tile_opacity = 1.0;
                             draft.fill_opacity = 1.0;
@@ -86,7 +87,7 @@ pub fn render_visuals_and_limits_rows(
                     for ts in &app.project.defs.tilesets {
                         let selected = draft.render_mode == EntityRenderMode::Tile
                             && active_ts_id == Some(ts.id);
-                        if ui.selectable_label(selected, &ts.name).clicked() {
+                        if ui.combo_item(selected, &ts.name).clicked() {
                             if draft.render_mode != EntityRenderMode::Tile {
                                 draft.tile_opacity = 1.0;
                                 draft.fill_opacity = 0.08;
@@ -174,11 +175,7 @@ pub fn render_visuals_and_limits_rows(
                         TileRenderMode::NineSlice,
                     ] {
                         if ui
-                            .selectable_value(
-                                &mut draft.tile_render_mode,
-                                mode,
-                                format!("{mode:?}"),
-                            )
+                            .combo_value(&mut draft.tile_render_mode, mode, format!("{mode:?}"))
                             .clicked()
                         {
                             *changed = true;
@@ -335,10 +332,7 @@ pub fn render_limits_row(ui: &mut Ui, t: &Tokens, draft: &mut EntityDef, changed
                     (EntityLimitScope::PerLevel, "per level"),
                     (EntityLimitScope::PerWorld, "per world"),
                 ] {
-                    if ui
-                        .selectable_value(&mut draft.limit_scope, scope, lbl)
-                        .clicked()
-                    {
+                    if ui.combo_value(&mut draft.limit_scope, scope, lbl).clicked() {
                         *changed = true;
                     }
                 }
@@ -357,7 +351,7 @@ pub fn render_limits_row(ui: &mut Ui, t: &Tokens, draft: &mut EntityDef, changed
                     (EntityLimitBehavior::PreventAdding, "prevent adding"),
                 ] {
                     if ui
-                        .selectable_value(&mut draft.limit_behavior, beh, lbl)
+                        .combo_value(&mut draft.limit_behavior, beh, lbl)
                         .clicked()
                     {
                         *changed = true;

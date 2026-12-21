@@ -2,6 +2,7 @@
 
 use egui::{ComboBox, DragValue, RichText, Ui};
 use mv_canvas::theme::Tokens;
+use mv_canvas::widgets::combo_item::ComboUiExt;
 use mv_core::fields::{AllowedRefs, FieldDef, FieldType, TextLanguageMode};
 
 use super::attributes_card::{attr_row, attr_wrap_row, buffered_text_field};
@@ -94,10 +95,7 @@ pub fn render_type_constraints(
                             TextLanguageMode::Xml,
                             TextLanguageMode::Log,
                         ] {
-                            if ui
-                                .selectable_value(&mut lang, m, format!("{m:?}"))
-                                .clicked()
-                            {
+                            if ui.combo_value(&mut lang, m, format!("{m:?}")).clicked() {
                                 draft.text_language_mode = Some(lang);
                                 *changed = true;
                             }
@@ -172,7 +170,7 @@ pub fn render_type_constraints(
                             AllowedRefs::OnlyTags,
                         ] {
                             if ui
-                                .selectable_value(&mut draft.allowed_refs, ar, format!("{ar:?}"))
+                                .combo_value(&mut draft.allowed_refs, ar, format!("{ar:?}"))
                                 .clicked()
                             {
                                 if ar != AllowedRefs::OnlySame {
@@ -196,7 +194,7 @@ pub fn render_type_constraints(
                         .show_ui(ui, |ui| {
                             for ent in &app.project.defs.entities {
                                 if ui
-                                    .selectable_value(
+                                    .combo_value(
                                         &mut draft.allowed_refs_entity_id,
                                         Some(ent.id),
                                         &ent.name,
@@ -257,18 +255,8 @@ pub fn render_type_constraints(
                                 for (tag, is_known) in &all_tags {
                                     let is_selected = next_tags.contains(tag);
                                     let prefix = if is_selected { "✓ " } else { "   " };
-                                    let text = RichText::new(format!("{prefix}{tag}")).color(
-                                        if *is_known {
-                                            if is_selected {
-                                                t.ink_strong
-                                            } else {
-                                                t.ink
-                                            }
-                                        } else {
-                                            t.muted
-                                        },
-                                    );
-                                    let mut resp = ui.selectable_label(is_selected, text);
+                                    let mut resp =
+                                        ui.combo_item(is_selected, format!("{prefix}{tag}"));
                                     if !*is_known {
                                         resp = resp.on_hover_text("Tag not used by any entity");
                                     }

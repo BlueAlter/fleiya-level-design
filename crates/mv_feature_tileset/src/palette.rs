@@ -13,6 +13,7 @@ use mv_ui_api::view::{PanelId, PanelView};
 
 use mv_canvas::grid::draw_checkerboard;
 use mv_canvas::theme::Tokens;
+use mv_canvas::widgets::combo_item::ComboUiExt;
 use mv_canvas::widgets::hud;
 
 /// Dockable panel view for selecting tiles from loaded tilesets.
@@ -125,7 +126,7 @@ impl PanelView for TilePalettePanel {
                             .show_ui(ui, |ui| {
                                 for t_def in cx.project().defs.atlas_tilesets() {
                                     let selected = self.active_tileset_id == Some(t_def.id);
-                                    if ui.selectable_label(selected, &t_def.name).clicked() {
+                                    if ui.combo_item(selected, &t_def.name).clicked() {
                                         self.active_tileset_id = Some(t_def.id);
                                     }
                                 }

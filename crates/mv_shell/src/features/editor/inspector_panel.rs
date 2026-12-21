@@ -11,6 +11,7 @@ use egui::{
 };
 use mv_canvas::theme::{self, Tokens};
 use mv_canvas::widgets::collapsible_group;
+use mv_canvas::widgets::combo_item::ComboUiExt;
 use mv_core::defs::{EnumDef, EnumValueDef};
 use mv_core::fields::{FieldDef, FieldValue};
 use mv_core::level::Level;
@@ -345,10 +346,7 @@ fn render_world_settings_group(ui: &mut Ui, cx: &mut EditorCtx, t: &Tokens, worl
                         } else {
                             ui.separator();
                             for (eid, ename) in &project_enums {
-                                if ui
-                                    .combo_item(biome_enum_id == Some(*eid), ename)
-                                    .clicked()
-                                {
+                                if ui.combo_item(biome_enum_id == Some(*eid), ename).clicked() {
                                     biome_enum_id = Some(*eid);
                                     changed = true;
                                 }
@@ -681,10 +679,7 @@ fn render_level_properties_group(ui: &mut Ui, cx: &mut EditorCtx, t: &Tokens, le
                             .width(ui.available_width())
                             .truncate()
                             .show_ui(ui, |ui| {
-                                if ui
-                                    .selectable_value(&mut snap.biome, None, "No biome")
-                                    .changed()
-                                {
+                                if ui.combo_value(&mut snap.biome, None, "No biome").changed() {
                                     changed = true;
                                 }
                                 ui.separator();
@@ -693,7 +688,7 @@ fn render_level_properties_group(ui: &mut Ui, cx: &mut EditorCtx, t: &Tokens, le
                                         ui.spacing_mut().item_spacing.x = 6.0;
                                         paint_biome_value_badge(ui, cx, enum_def, val, 16.0);
                                         if ui
-                                            .selectable_value(
+                                            .combo_value(
                                                 &mut snap.biome,
                                                 Some(val.id.clone()),
                                                 &val.name,
@@ -802,9 +797,7 @@ fn render_layer_auto_controls(
             .truncate()
             .show_ui(ui, |ui| {
                 for grp in groups {
-                    if ui
-                        .selectable_label(grp.id == next_group_id, &grp.name)
-                        .clicked()
+                    if ui.combo_item(grp.id == next_group_id, &grp.name).clicked()
                         && grp.id != next_group_id
                     {
                         next_group_id = grp.id;
@@ -835,9 +828,7 @@ fn render_layer_auto_controls(
             .show_ui(ui, |ui| {
                 for rule in &active_group.rules {
                     let lbl = format!("Rule #{}", rule.id.0);
-                    if ui
-                        .selectable_label(Some(rule.id) == next_rule_id, lbl)
-                        .clicked()
+                    if ui.combo_item(Some(rule.id) == next_rule_id, lbl).clicked()
                         && Some(rule.id) != next_rule_id
                     {
                         next_rule_id = Some(rule.id);

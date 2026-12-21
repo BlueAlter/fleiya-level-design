@@ -4,6 +4,7 @@ use egui::{vec2, Frame, Margin, Rect, Ui};
 use glam::IVec2;
 use mv_canvas::icons::Icon;
 use mv_canvas::theme::Tokens;
+use mv_canvas::widgets::combo_item::ComboUiExt;
 use mv_canvas::widgets::controls::icon_button;
 use mv_canvas::widgets::hud;
 use mv_core::command::DocKind;
@@ -488,7 +489,7 @@ fn layout_combo(ui: &mut Ui, world: &World, cx: &mut EditorCtx) {
                 WorldLayout::LinearVertical,
             ] {
                 if ui
-                    .selectable_label(current == candidate, layout_label(candidate))
+                    .combo_item(current == candidate, layout_label(candidate))
                     .clicked()
                 {
                     if candidate != current {
@@ -524,7 +525,7 @@ fn depth_combo(ui: &mut Ui, world: &World, state: &mut WorldViewState) {
                     .filter(|level| level.world_depth == depth)
                     .count();
                 if ui
-                    .selectable_label(
+                    .combo_item(
                         depth == state.active_depth,
                         format!("Depth {depth} ({count})"),
                     )

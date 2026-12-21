@@ -2,6 +2,7 @@
 
 use egui::{vec2, CornerRadius, Frame, Id, Margin, Order, RichText, ScrollArea, Sense, Stroke, Ui};
 use mv_canvas::theme::Tokens;
+use mv_canvas::widgets::combo_item::ComboUiExt;
 use mv_core::defs::EntityRenderMode;
 use mv_core::id::{EntityDefId, TilesetDefId};
 use mv_core::layer::TileRef;
@@ -128,7 +129,7 @@ pub fn render_collection_picker(
                     .show_ui(ui, |ui| {
                         for (cid, name) in &collections {
                             if ui
-                                .selectable_label(picker.tileset_id == Some(*cid), name)
+                                .combo_item(picker.tileset_id == Some(*cid), name)
                                 .clicked()
                             {
                                 picker.tileset_id = Some(*cid);

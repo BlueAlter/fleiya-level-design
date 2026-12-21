@@ -9,6 +9,7 @@ use egui::{
     RichText, Sense, Stroke, StrokeKind, TextureHandle, Ui,
 };
 use mv_canvas::theme::Tokens;
+use mv_canvas::widgets::combo_item::ComboUiExt;
 use mv_core::defs::{IntGridValueDef, LayerDef, TilesetDef};
 use mv_core::id::AutoRuleGroupId;
 use mv_feature_layers::{
@@ -254,19 +255,16 @@ fn render_assistant_left_form(
         .truncate()
         .show_ui(ui, |ui| {
             if ui
-                .selectable_label(state.assistant.exclude_uid.is_none(), "None")
+                .combo_item(state.assistant.exclude_uid.is_none(), "None")
                 .clicked()
             {
                 state.assistant.exclude_uid = None;
             }
             for ex in &def.exclude_tiles {
-                let marker_col = super::exclude_tiles_col::exclude_marker_color(ex, t);
+                let _marker_col = super::exclude_tiles_col::exclude_marker_color(ex, t);
                 let sel = state.assistant.exclude_uid == Some(ex.uid);
                 let label = format!("{} {}", mv_canvas::icons::Icon::Prohibit.glyph(), ex.name);
-                if ui
-                    .selectable_label(sel, RichText::new(label).color(marker_col))
-                    .clicked()
-                {
+                if ui.combo_item(sel, label).clicked() {
                     state.assistant.exclude_uid = Some(ex.uid);
                 }
             }
@@ -358,7 +356,7 @@ fn render_assistant_left_form(
         .truncate()
         .show_ui(ui, |ui| {
             if ui
-                .selectable_label(
+                .combo_item(
                     state.assistant.outer_int_grid_value.is_none(),
                     "< Any other IntGrid value >",
                 )
@@ -447,7 +445,7 @@ fn render_assistant_left_form(
                 AutoRuleWizardPreset::PlatformHorizontal,
                 AutoRuleWizardPreset::SimpleFill,
             ] {
-                ui.selectable_value(&mut state.assistant.preset, p, p.label());
+                ui.combo_value(&mut state.assistant.preset, p, p.label());
             }
         });
     ui.add_space(6.0);
@@ -864,7 +862,7 @@ fn render_assistant_tileset_atlas(
                                         } else {
                                             opt_ts.name.clone()
                                         };
-                                        if ui.selectable_label(ts.id == opt_ts.id, lbl).clicked()
+                                        if ui.combo_item(ts.id == opt_ts.id, lbl).clicked()
                                             && interactive
                                         {
                                             state.active_auto_tileset_id = Some(opt_ts.id);

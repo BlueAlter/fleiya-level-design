@@ -7,6 +7,7 @@ use egui::{
 use mv_canvas::grid::draw_checkerboard;
 use mv_canvas::icons::Icon;
 use mv_canvas::theme::Tokens;
+use mv_canvas::widgets::combo_item::ComboUiExt;
 use mv_core::id::TilesetDefId;
 use mv_core::layer::TileRef;
 use mv_core::project::Project;
@@ -293,7 +294,7 @@ pub fn show_tileset_dialog(
                             )
                             .show_ui(ui, |ui| {
                                 for ts in project.defs.atlas_tilesets() {
-                                    ui.selectable_value(
+                                    ui.combo_value(
                                         &mut state.selected_tileset_id,
                                         Some(ts.id),
                                         &ts.name,

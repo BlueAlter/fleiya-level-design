@@ -12,6 +12,7 @@ use mv_ui_api::view::DocumentView;
 
 use crate::commands::UpdateLayerDefCommand;
 use mv_canvas::theme::Tokens;
+use mv_canvas::widgets::combo_item::ComboUiExt;
 use mv_canvas::widgets::{hud, meta_row, page, page_header};
 
 /// Document tab view for editing a `LayerDef` template.
@@ -153,7 +154,7 @@ impl DocumentView for LayerDefDocumentView {
                                 .selected_text(current_kind_label)
                                 .show_ui(ui, |ui| {
                                     if ui
-                                        .selectable_label(
+                                        .combo_item(
                                             self.kind == LayerKind::IntGrid,
                                             "IntGrid (Integer collision/logic)",
                                         )
@@ -163,7 +164,7 @@ impl DocumentView for LayerDefDocumentView {
                                         commit_needed = true;
                                     }
                                     if ui
-                                        .selectable_label(
+                                        .combo_item(
                                             self.kind == LayerKind::Tiles,
                                             "Tiles (Tilemap)",
                                         )
@@ -173,7 +174,7 @@ impl DocumentView for LayerDefDocumentView {
                                         commit_needed = true;
                                     }
                                     if ui
-                                        .selectable_label(
+                                        .combo_item(
                                             self.kind == LayerKind::Entities,
                                             "Entities (Vector placements)",
                                         )
@@ -183,7 +184,7 @@ impl DocumentView for LayerDefDocumentView {
                                         commit_needed = true;
                                     }
                                     if ui
-                                        .selectable_label(
+                                        .combo_item(
                                             self.kind == LayerKind::Auto,
                                             "Auto (Rule-based automatic)",
                                         )
@@ -228,10 +229,7 @@ impl DocumentView for LayerDefDocumentView {
                                 .selected_text(tileset_label)
                                 .show_ui(ui, |ui| {
                                     if ui
-                                        .selectable_label(
-                                            self.tileset_id.is_none(),
-                                            "None (Unlinked)",
-                                        )
+                                        .combo_item(self.tileset_id.is_none(), "None (Unlinked)")
                                         .clicked()
                                     {
                                         self.tileset_id = None;
@@ -239,7 +237,7 @@ impl DocumentView for LayerDefDocumentView {
                                     }
                                     for t_def in cx.project().defs.atlas_tilesets() {
                                         let selected = self.tileset_id == Some(t_def.id);
-                                        if ui.selectable_label(selected, &t_def.name).clicked() {
+                                        if ui.combo_item(selected, &t_def.name).clicked() {
                                             self.tileset_id = Some(t_def.id);
                                             commit_needed = true;
                                         }

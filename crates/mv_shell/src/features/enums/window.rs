@@ -6,6 +6,7 @@ use egui::{Color32, CornerRadius, Frame, Id, Margin, RichText, ScrollArea, Strok
 use egui_extras::{Column, TableBuilder};
 use mv_canvas::icons::Icon;
 use mv_canvas::theme::Tokens;
+use mv_canvas::widgets::combo_item::ComboUiExt;
 use mv_canvas::widgets::{button, ButtonKind};
 use mv_core::defs::{EnumDef, EnumValueDef};
 use mv_core::id::{EnumDefId, TilesetDefId};
@@ -768,7 +769,7 @@ fn render_enum_window_contents(app: &mut ShellApp, ui: &mut Ui, t: &Tokens) {
                                     .show_ui(ui, |ui| {
                                         for ts in tilesets {
                                             let is_sel = state.selected_tileset_id == Some(ts.id);
-                                            if ui.selectable_label(is_sel, &ts.name).clicked() {
+                                            if ui.combo_item(is_sel, &ts.name).clicked() {
                                                 state.selected_tileset_id = Some(ts.id);
                                             }
                                         }

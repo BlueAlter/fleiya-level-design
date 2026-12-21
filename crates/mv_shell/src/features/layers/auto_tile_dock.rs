@@ -3,6 +3,7 @@
 use egui::{vec2, ComboBox, Frame, Id, Margin, RichText, ScrollArea, Sense, Stroke, Ui};
 use mv_canvas::theme::{self, Tokens};
 use mv_canvas::widgets::chevron;
+use mv_canvas::widgets::combo_item::ComboUiExt;
 use mv_core::defs::LayerDef;
 use mv_core::layer::LayerKind;
 use mv_ui_api::view::{PanelId, PanelWorkspaceScope};
@@ -445,7 +446,7 @@ fn render_auto_panel_content(
                         } else {
                             for (lid, lname, lkind) in &auto_layers {
                                 let label = format!("{lname} ({})", layer_kind_label(*lkind));
-                                if ui.selectable_label(def.id == *lid, label).clicked() {
+                                if ui.combo_item(def.id == *lid, label).clicked() {
                                     app.selected_layer_def = Some(*lid);
                                     state.select_layer(*lid);
                                 }

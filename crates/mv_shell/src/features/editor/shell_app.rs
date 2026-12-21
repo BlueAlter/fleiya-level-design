@@ -618,11 +618,7 @@ impl ShellApp {
 
     /// Snapshots open editor tabs and the active tab for the current project into preferences.
     pub fn save_project_session_tabs(&mut self) {
-        let Some(key) = self
-            .project_path
-            .as_ref()
-            .map(|p| p.display().to_string())
-        else {
+        let Some(key) = self.project_path.as_ref().map(|p| p.display().to_string()) else {
             return;
         };
         let active_doc = self.resolve_active_document();
@@ -658,10 +654,9 @@ impl ShellApp {
         if tabs.is_empty() {
             self.preferences.project_sessions.remove(&key);
         } else {
-            self.preferences.project_sessions.insert(
-                key,
-                mv_io::ProjectSessionTabs { tabs, active_index },
-            );
+            self.preferences
+                .project_sessions
+                .insert(key, mv_io::ProjectSessionTabs { tabs, active_index });
         }
         self.save_preferences();
     }
@@ -669,11 +664,7 @@ impl ShellApp {
     /// Restores previously open editor tabs and active tab for the current project.
     /// Returns `true` if at least one tab was restored.
     pub fn restore_project_session_tabs(&mut self) -> bool {
-        let Some(key) = self
-            .project_path
-            .as_ref()
-            .map(|p| p.display().to_string())
-        else {
+        let Some(key) = self.project_path.as_ref().map(|p| p.display().to_string()) else {
             return false;
         };
         let Some(saved) = self.preferences.project_sessions.get(&key).cloned() else {
@@ -2230,8 +2221,10 @@ impl ShellApp {
                     .join("worlds")
                     .join(format!("world_{}", world_id.raw()))
                     .join("levels");
-                let picked_canon = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-                let dir_canon = std::fs::canonicalize(&world_levels_dir).unwrap_or(world_levels_dir);
+                let picked_canon =
+                    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+                let dir_canon =
+                    std::fs::canonicalize(&world_levels_dir).unwrap_or(world_levels_dir);
                 picked_canon.starts_with(&dir_canon)
             });
 

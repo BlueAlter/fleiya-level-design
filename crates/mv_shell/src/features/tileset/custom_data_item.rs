@@ -9,6 +9,7 @@ use egui::{
 };
 use mv_canvas::icons::Icon;
 use mv_canvas::theme::{self, Tokens};
+use mv_canvas::widgets::combo_item::ComboUiExt;
 use mv_canvas::widgets::{form_drag_value, split_row_widths, RowSlot};
 use mv_core::fields::FieldType;
 use mv_core::project::Project;
@@ -649,7 +650,7 @@ fn render_single_value_editor(
                                 ui.label(RichText::new("No enums defined").color(t.muted));
                             } else {
                                 for e in &project.defs.enums {
-                                    if ui.selectable_label(*enum_id == e.id, &e.name).clicked() {
+                                    if ui.combo_item(*enum_id == e.id, &e.name).clicked() {
                                         *enum_id = e.id;
                                         *val = e
                                             .values
@@ -682,7 +683,7 @@ fn render_single_value_editor(
                         .truncate()
                         .show_ui(ui, |ui| {
                             for v in &values {
-                                if ui.selectable_label(val == v, v).clicked() {
+                                if ui.combo_item(val == v, v).clicked() {
                                     *val = v.clone();
                                     changed = true;
                                 }
@@ -704,7 +705,7 @@ fn render_single_value_editor(
                     .truncate()
                     .show_ui(ui, |ui| {
                         for ent in &project.defs.entities {
-                            if ui.selectable_label(val == &ent.name, &ent.name).clicked() {
+                            if ui.combo_item(val == &ent.name, &ent.name).clicked() {
                                 *val = ent.name.clone();
                                 changed = true;
                             }

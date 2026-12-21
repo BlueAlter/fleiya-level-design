@@ -3,6 +3,7 @@
 use egui::{pos2, vec2, Button, Color32, ComboBox, CornerRadius, Id, Rect, RichText, Stroke, Ui};
 use mv_canvas::icons::Icon;
 use mv_canvas::theme::Tokens;
+use mv_canvas::widgets::combo_item::ComboUiExt;
 use mv_core::auto_rules::IntGridValueGroupDef;
 use mv_core::defs::{IntGridValueDef, LayerDef, TilesetRect};
 use mv_feature_layers::{next_int_grid_value_id, UpdateLayerDefCommand};
@@ -636,16 +637,13 @@ fn render_grid_values_inner(
                             .selected_text(grp_label)
                             .width(92.0)
                             .show_ui(ui, |ui| {
-                                if ui
-                                    .selectable_label(val.group_uid.is_none(), "No group")
-                                    .clicked()
-                                {
+                                if ui.combo_item(val.group_uid.is_none(), "No group").clicked() {
                                     val.group_uid = None;
                                     *changed = true;
                                 }
                                 for g in &group_snapshot {
                                     if ui
-                                        .selectable_label(val.group_uid == Some(g.uid), &g.name)
+                                        .combo_item(val.group_uid == Some(g.uid), &g.name)
                                         .clicked()
                                     {
                                         val.group_uid = Some(g.uid);

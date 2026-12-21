@@ -13,6 +13,7 @@ use egui::{
     Pos2, Rect, RichText, Stroke, TextureHandle, TextureOptions,
 };
 use mv_canvas::theme::Tokens;
+use mv_canvas::widgets::combo_item::ComboUiExt;
 use mv_core::defs::TilesetDef;
 use mv_core::id::TilesetDefId;
 
@@ -721,7 +722,7 @@ impl TilePicker {
                                     );
                                     for (tid, name) in &self.available_tilesets {
                                         let sel = self.tileset_id == Some(*tid);
-                                        if ui.selectable_label(sel, name).clicked() {
+                                        if ui.combo_item(sel, name).clicked() {
                                             self.tileset_id = Some(*tid);
                                             self.needs_initial_fit = true;
                                             self.selected_tile_rect = None;
@@ -741,7 +742,7 @@ impl TilePicker {
                                     );
                                     for (tid, name) in &other_project {
                                         let sel = self.tileset_id == Some(*tid);
-                                        if ui.selectable_label(sel, name).clicked() {
+                                        if ui.combo_item(sel, name).clicked() {
                                             self.tileset_id = Some(*tid);
                                             self.needs_initial_fit = true;
                                             self.selected_tile_rect = None;

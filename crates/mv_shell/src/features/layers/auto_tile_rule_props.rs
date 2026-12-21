@@ -9,6 +9,7 @@ use egui::{
 };
 use mv_canvas::icons::Icon;
 use mv_canvas::theme::Tokens;
+use mv_canvas::widgets::combo_item::ComboUiExt;
 use mv_core::auto_rules::{
     AutoLayerRuleDef, AutoLayerRuleGroup, AutoRuleCheckerMode, AutoRuleTileMode,
 };
@@ -236,7 +237,7 @@ fn render_general_section(
                     .truncate()
                     .show_ui(ui, |ui| {
                         if ui
-                            .selectable_label(
+                            .combo_item(
                                 draft.out_of_bounds_value.is_none(),
                                 "Ignore outside bounds (default)",
                             )
@@ -246,7 +247,7 @@ fn render_general_section(
                             *changed = true;
                         }
                         if ui
-                            .selectable_label(draft.out_of_bounds_value == Some(0), "Empty cells")
+                            .combo_item(draft.out_of_bounds_value == Some(0), "Empty cells")
                             .clicked()
                         {
                             draft.out_of_bounds_value = Some(0);
@@ -254,7 +255,7 @@ fn render_general_section(
                         }
                         for v in source_values {
                             if ui
-                                .selectable_label(
+                                .combo_item(
                                     draft.out_of_bounds_value == Some(v.value),
                                     format!("{} - {}", v.value, v.name),
                                 )
@@ -512,7 +513,7 @@ fn render_modulo_section(
                             (AutoRuleCheckerMode::Horizontal, "Horizontal"),
                             (AutoRuleCheckerMode::Vertical, "Vertical"),
                         ] {
-                            if ui.selectable_label(draft.checker == mode, lbl).clicked() {
+                            if ui.combo_item(draft.checker == mode, lbl).clicked() {
                                 draft.checker = mode;
                                 *changed = true;
                             }
