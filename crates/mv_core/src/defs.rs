@@ -43,6 +43,26 @@ pub struct TilesetDef {
     /// Tile collision definitions keyed by tile ID.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub collisions: BTreeMap<u32, TileCollisionDef>,
+    /// `Some` marks an image-collection tileset; `None` is a classic atlas.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collection: Option<ImageCollectionDef>,
+}
+
+/// Payload marking a tileset as an image collection; `None` on [`TilesetDef`] means atlas.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct ImageCollectionDef {
+    /// Images in tile-ID order (tile ID == index).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<TilesetImage>,
+}
+
+/// One image inside an image-collection tileset.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TilesetImage {
+    /// Relative path to the image file from project root.
+    pub path: String,
+    /// Pixel size of the image; the source of truth for entity sizing.
+    pub size: UVec2,
 }
 
 fn default_frame_duration_ms() -> u32 {
@@ -149,6 +169,7 @@ impl Default for TilesetDef {
             custom_data: BTreeMap::new(),
             animations: BTreeMap::new(),
             collisions: BTreeMap::new(),
+            collection: None,
         }
     }
 }
@@ -173,7 +194,45 @@ impl TilesetDef {
             custom_data: BTreeMap::new(),
             animations: BTreeMap::new(),
             collisions: BTreeMap::new(),
+            collection: None,
         }
+    }
+
+    /// Creates an empty image-collection tileset (atlas fields stay at defaults).
+    pub fn new_collection(id: TilesetDefId, name: impl Into<String>) -> Self {
+        let mut def = Self::new(id, name, String::new(), UVec2::splat(16));
+        def.collection = Some(ImageCollectionDef::default());
+        def
+    }
+
+    /// Returns true when this tileset stores individual images instead of an atlas.
+    pub fn is_collection(&self) -> bool {
+        self.collection.is_some()
+    }
+
+    /// Images in tile-ID order; empty for atlases.
+    pub fn images(&self) -> &[TilesetImage] {
+        self.collection
+            .as_ref()
+            .map(|c| c.images.as_slice())
+            .unwrap_or(&[])
+    }
+
+    /// Returns the image addressed by `tile_id` (index into `images`).
+    pub fn image(&self, tile_id: u32) -> Option<&TilesetImage> {
+        self.collection.as_ref()?.images.get(tile_id as usize)
+    }
+
+    /// Full-image pixel rect for a collection tile; `None` for atlases.
+    pub fn image_rect(&self, tile_id: u32) -> Option<TilesetRect> {
+        let image = self.image(tile_id)?;
+        Some(TilesetRect::new(self.id, 0, 0, image.size.x, image.size.y))
+    }
+
+    /// Drawable source for a collection tile: image path plus full-image rect.
+    pub fn image_source(&self, tile_id: u32) -> Option<(&str, TilesetRect)> {
+        let image = self.image(tile_id)?;
+        Some((image.path.as_str(), self.image_rect(tile_id)?))
     }
 
     /// Returns the animation definition for an anchor tile, if one exists.
@@ -639,6 +698,11 @@ impl Definitions {
     /// Looks up a tileset definition by ID.
     pub fn tileset(&self, id: TilesetDefId) -> Option<&TilesetDef> {
         self.tilesets.iter().find(|t| t.id == id)
+    }
+
+    /// Tilesets usable by layers, rules and icon pickers (collections excluded).
+    pub fn atlas_tilesets(&self) -> impl Iterator<Item = &TilesetDef> {
+        self.tilesets.iter().filter(|ts| !ts.is_collection())
     }
 
     /// Looks up a mutable tileset definition by ID.

@@ -18,6 +18,7 @@ fn test_core_model_serde_round_trip() {
         custom_data: Default::default(),
         animations: Default::default(),
         collisions: Default::default(),
+        collection: None,
     };
 
     let enum_id = gen.next_enum_def_id();

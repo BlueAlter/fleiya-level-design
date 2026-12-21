@@ -47,6 +47,7 @@ fn setup_marking_project() -> Project {
         },
         animations: Default::default(),
         collisions: Default::default(),
+        collection: None,
     });
 
     project.defs.enums.push(EnumDef {
