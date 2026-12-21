@@ -54,7 +54,7 @@ pub fn render_left_panel(
     for action in actions {
         match action {
             DefLeftPanelAction::NewClicked => {
-                dialogs.request_new_tileset();
+                app.tileset_view_state.pending_new_kind_choice = true;
             }
             DefLeftPanelAction::MenuClicked => {
                 // Top ⋮ menu button: could open a general menu if needed
@@ -246,6 +246,77 @@ pub fn render_left_panel(
                 app.tileset_view_state.pending_delete_id = None;
             }
             None => {}
+        }
+    }
+
+    // New tileset kind chooser modal
+    if app.tileset_view_state.pending_new_kind_choice {
+        #[derive(Clone, Copy, PartialEq, Eq)]
+        enum NewKindAction {
+            Cancel,
+            Tileset,
+            Collection,
+        }
+
+        let buttons = [
+            ModalButton::new(NewKindAction::Cancel, "Cancel", ModalButtonKind::Normal),
+            ModalButton::new(NewKindAction::Tileset, "Tileset", ModalButtonKind::Normal),
+            ModalButton::new(
+                NewKindAction::Collection,
+                "Collection of Images",
+                ModalButtonKind::Primary,
+            ),
+        ];
+
+        let result = modal(
+            ui.ctx(),
+            "tileset_new_kind_modal",
+            ModalSpec {
+                title: "New Tileset".to_string(),
+                body: |ui| {
+                    ui.label("Choose the tileset kind.");
+                },
+                buttons: &buttons,
+                width: 380.0,
+                default_button: Some(NewKindAction::Tileset),
+            },
+        );
+
+        if let Some(action) = result {
+            app.tileset_view_state.pending_new_kind_choice = false;
+            match action {
+                NewKindAction::Cancel => {}
+                NewKindAction::Tileset => {
+                    dialogs.request_new_tileset();
+                }
+                NewKindAction::Collection => {
+                    let next_id = TilesetDefId(
+                        app.project
+                            .defs
+                            .tilesets
+                            .iter()
+                            .map(|ts| ts.id.0)
+                            .max()
+                            .unwrap_or(0)
+                            + 1,
+                    );
+                    let existing_names: Vec<String> = app
+                        .project
+                        .defs
+                        .tilesets
+                        .iter()
+                        .map(|t| t.name.clone())
+                        .collect();
+                    let name = generate_unique_tileset_name(&existing_names, "collection");
+                    let def = TilesetDef::new_collection(next_id, name);
+                    app.execute_command(Box::new(AddTilesetDefCommand::new(def)));
+                    app.selected_tileset_def = Some(next_id);
+                    app.tileset_view_state.select_tileset(next_id);
+                    app.tileset_view_state
+                        .set_sub_tab(super::view::TILESET_DEF_SUB_TAB);
+                    app.tileset_view_state.error_message = None;
+                }
+            }
         }
     }
 }

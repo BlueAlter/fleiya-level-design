@@ -143,6 +143,10 @@ pub struct TilesetViewState {
     pub is_attributes_collapsed: bool,
     /// Image path pending confirmation modal to copy into project assets.
     pub pending_outside_copy: Option<std::path::PathBuf>,
+    /// Whether the New Tileset kind-choice modal is open.
+    pub pending_new_kind_choice: bool,
+    /// Collection image path pending copy confirmation, keyed by target tileset.
+    pub pending_collection_outside_copy: Option<(TilesetDefId, std::path::PathBuf)>,
     /// Cached neutral repeating page background texture handle.
     pub page_bg: Option<egui::TextureHandle>,
     /// Modal dialog state for editing tile custom data.
@@ -226,6 +230,8 @@ impl Default for TilesetViewState {
             context_menu: None,
             is_attributes_collapsed: false,
             pending_outside_copy: None,
+            pending_new_kind_choice: false,
+            pending_collection_outside_copy: None,
             page_bg: None,
             custom_data_dialog: CustomDataDialogState::default(),
             custom_data_drag: DragListState::default(),

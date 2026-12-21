@@ -13,8 +13,12 @@ use mv_ui_api::AssetService;
 use super::animation_toolbar::render_animation_toolbar;
 use super::atlas_view::render_atlas_view;
 use super::attributes_card::render_attributes_card;
+use super::collection_view::render_collection_view;
 use super::collision_toolbar::render_collision_toolbar;
-use super::creation::{create_tileset_from_png, render_outside_copy_modal, CreateTilesetError};
+use super::creation::{
+    apply_collection_pick, create_tileset_from_png, render_collection_outside_copy_modal,
+    render_outside_copy_modal, CreateTilesetError,
+};
 use super::file_dialog::{TilesetDialogManager, TilesetDialogMessage};
 use super::i18n::{self, keys};
 use super::left_panel::render_left_panel;
@@ -127,6 +131,9 @@ pub fn render_tileset_view(app: &mut ShellApp, ui: &mut Ui) {
                         app.tileset_view_state.error_message = Some(e.to_string());
                     }
                 }
+            }
+            TilesetDialogMessage::NewCollectionImage(ts_id, path) => {
+                apply_collection_pick(app, ts_id, &path);
             }
             TilesetDialogMessage::BrowseSourceImage(ts_id, path) => {
                 let project_root = app
@@ -309,6 +316,7 @@ fn render_detail_area(
 ) {
     // Confirmation modal for copying outside images into project assets
     render_outside_copy_modal(app, ui, t);
+    render_collection_outside_copy_modal(app, ui, t);
 
     // Visible error banner (never fail silently)
     if let Some(err) = app.tileset_view_state.error_message.clone() {
@@ -347,6 +355,11 @@ fn render_detail_area(
     let Some(tileset) = tileset else {
         return;
     };
+
+    if tileset.is_collection() {
+        render_collection_view(app, ui, t, tileset, dialogs.as_ref());
+        return;
+    }
 
     let panel_h = ui.available_height();
     Frame::new()

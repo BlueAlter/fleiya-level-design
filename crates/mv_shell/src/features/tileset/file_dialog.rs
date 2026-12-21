@@ -13,6 +13,8 @@ pub enum TilesetDialogMessage {
     NewTileset(PathBuf),
     /// User picked a PNG image to update the source image of an existing tileset.
     BrowseSourceImage(TilesetDefId, PathBuf),
+    /// User picked a PNG image to append to an image-collection tileset.
+    NewCollectionImage(TilesetDefId, PathBuf),
 }
 
 /// Manages asynchronous file dialog requests for tileset operations.
@@ -60,6 +62,19 @@ impl TilesetDialogManager {
             }
             if let Some(path) = builder.pick_file() {
                 let _ = sender.send(TilesetDialogMessage::BrowseSourceImage(tileset_id, path));
+            }
+        });
+    }
+
+    /// Spawns a background thread to pick a PNG file to append to a collection tileset.
+    pub fn request_new_collection_image(&self, tileset_id: TilesetDefId) {
+        let sender = self.sender.clone();
+        std::thread::spawn(move || {
+            if let Some(path) = rfd::FileDialog::new()
+                .add_filter("Image", &["png"])
+                .pick_file()
+            {
+                let _ = sender.send(TilesetDialogMessage::NewCollectionImage(tileset_id, path));
             }
         });
     }

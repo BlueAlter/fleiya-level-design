@@ -1,6 +1,6 @@
 //! Validated creation of tileset definitions from picked PNG images.
 
-use mv_core::defs::{TileMarking, TilesetDef};
+use mv_core::defs::{TileMarking, TilesetDef, TilesetImage};
 use mv_core::id::TilesetDefId;
 use mv_feature_tileset::generate_unique_tileset_name;
 use std::path::{Path, PathBuf};
@@ -41,6 +41,34 @@ pub fn create_tileset_from_png(
     picked_path: &Path,
     existing_names: &[String],
 ) -> Result<TilesetDef, CreateTilesetError> {
+    let (rel_str, _w, _h) = validate_png(project_root, picked_path)?;
+    let stem = picked_path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("tileset");
+    let unique_name = generate_unique_tileset_name(existing_names, stem);
+
+    Ok(TilesetDef {
+        id: TilesetDefId(0),
+        name: unique_name,
+        path: rel_str,
+        tile_size: glam::UVec2::splat(16),
+        spacing: 0,
+        padding: 0,
+        tags: Vec::new(),
+        marking: TileMarking::EMPTY,
+        custom_data: Default::default(),
+        animations: Default::default(),
+        collisions: Default::default(),
+        collection: None,
+    })
+}
+
+/// Validates a picked PNG and returns its project-relative path and pixel size.
+fn validate_png(
+    project_root: &Path,
+    picked_path: &Path,
+) -> Result<(String, u32, u32), CreateTilesetError> {
     // 1. Extension check
     let is_png = picked_path
         .extension()
@@ -74,26 +102,49 @@ pub fn create_tileset_from_png(
     };
 
     let rel_str = rel.to_string_lossy().replace('\\', "/");
-    let stem = picked_path
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("tileset");
-    let unique_name = generate_unique_tileset_name(existing_names, stem);
+    Ok((rel_str, w, h))
+}
 
-    Ok(TilesetDef {
-        id: TilesetDefId(0),
-        name: unique_name,
-        path: rel_str,
-        tile_size: glam::UVec2::splat(16),
-        spacing: 0,
-        padding: 0,
-        tags: Vec::new(),
-        marking: TileMarking::EMPTY,
-        custom_data: Default::default(),
-        animations: Default::default(),
-        collisions: Default::default(),
-        collection: None,
+/// Validates a picked PNG for an image collection and returns its path plus size.
+pub fn create_collection_image(
+    project_root: &Path,
+    picked_path: &Path,
+) -> Result<TilesetImage, CreateTilesetError> {
+    let (path, width, height) = validate_png(project_root, picked_path)?;
+    Ok(TilesetImage {
+        path,
+        size: glam::UVec2::new(width, height),
     })
+}
+
+/// Adds a picked image to a collection tileset, deferring to the copy modal when
+/// the file is outside the project root.
+pub fn apply_collection_pick(
+    app: &mut crate::ShellApp,
+    tileset_id: TilesetDefId,
+    picked_path: &Path,
+) {
+    let project_root = app
+        .project_path
+        .as_deref()
+        .and_then(|p| p.parent())
+        .unwrap_or(Path::new("."));
+    match create_collection_image(project_root, picked_path) {
+        Ok(image) => {
+            app.execute_command(Box::new(mv_feature_tileset::AddTilesetImageCommand::new(
+                tileset_id, image,
+            )));
+            app.tileset_view_state.error_message = None;
+        }
+        Err(CreateTilesetError::OutsideProject) => {
+            app.tileset_view_state.pending_collection_outside_copy =
+                Some((tileset_id, picked_path.to_path_buf()));
+        }
+        Err(error) => {
+            app.status_message = error.to_string();
+            app.tileset_view_state.error_message = Some(error.to_string());
+        }
+    }
 }
 
 /// Copies an external image into `<project_root>/assets/<file_name>` and returns the destination path.
@@ -188,6 +239,68 @@ pub fn render_outside_copy_modal(
                             app.tileset_view_state.error_message = Some(e.to_string());
                         }
                     }
+                }
+                Err(e) => {
+                    app.tileset_view_state.error_message =
+                        Some(format!("Failed to copy image to assets folder: {e}"));
+                }
+            }
+        }
+    }
+}
+
+/// Renders the copy-confirmation modal for an outside image picked for a collection.
+pub fn render_collection_outside_copy_modal(
+    app: &mut crate::ShellApp,
+    ui: &mut egui::Ui,
+    _t: &mv_canvas::theme::Tokens,
+) {
+    let Some((tileset_id, picked_path)) = app
+        .tileset_view_state
+        .pending_collection_outside_copy
+        .clone()
+    else {
+        return;
+    };
+
+    let buttons = [
+        crate::shared::ui::modal::ModalButton::new(
+            0,
+            "Cancel",
+            crate::shared::ui::modal::ModalButtonKind::Normal,
+        ),
+        crate::shared::ui::modal::ModalButton::new(
+            1,
+            "Copy",
+            crate::shared::ui::modal::ModalButtonKind::Primary,
+        ),
+    ];
+    let spec = crate::shared::ui::modal::ModalSpec {
+        title: "Copy Image to Project?".to_string(),
+        body: |ui: &mut egui::Ui| {
+            ui.label("Copy the image into the project's assets folder?");
+        },
+        buttons: &buttons,
+        width: 380.0,
+        default_button: Some(1),
+    };
+    let res = crate::shared::ui::modal::modal(
+        ui.ctx(),
+        "tileset_collection_copy_outside_confirm_modal",
+        spec,
+    );
+
+    if let Some(btn_idx) = res {
+        app.tileset_view_state.pending_collection_outside_copy = None;
+        if btn_idx == 1 {
+            let project_root = app
+                .project_path
+                .as_deref()
+                .and_then(|p| p.parent())
+                .unwrap_or(Path::new("."));
+            match copy_image_to_assets(project_root, &picked_path) {
+                Ok(copied_path) => {
+                    apply_collection_pick(app, tileset_id, &copied_path);
                 }
                 Err(e) => {
                     app.tileset_view_state.error_message =
