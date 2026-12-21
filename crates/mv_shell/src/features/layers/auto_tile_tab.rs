@@ -655,7 +655,7 @@ fn render_group_icon_picker(
             close = true;
         }
         TilePickerEvent::Closed => close = true,
-        TilePickerEvent::None => {}
+        TilePickerEvent::None | TilePickerEvent::SecondaryClicked(_) => {}
     }
     if !close && picker.is_open {
         state.group_icon_picker = Some((gid, picker));

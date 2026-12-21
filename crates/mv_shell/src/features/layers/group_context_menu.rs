@@ -21,6 +21,7 @@ use crate::shared::ui::context_menu::{
 /// Actions supported on an Auto-Tile rule group in Fleiya's context menu.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GroupMenuAction {
+    EditInAssistant,
     UnlockManual,
     AddRule,
     Rename,
@@ -147,6 +148,13 @@ pub fn build_group_menu_items(
     value_icons: &[MenuCheckIcon],
 ) -> Vec<MenuItem<GroupMenuAction>> {
     let mut items = Vec::new();
+    if grp.uses_wizard {
+        items.push(MenuItem::action(
+            GroupMenuAction::EditInAssistant,
+            "Edit in Assistant",
+            Icon::AutoLayer,
+        ));
+    }
     if grp.uses_wizard && !grp.terrain_locked {
         items.push(MenuItem::action(
             GroupMenuAction::UnlockManual,
@@ -292,12 +300,88 @@ pub fn execute_group_menu_action(
     action: GroupMenuAction,
 ) {
     match action {
+        GroupMenuAction::EditInAssistant => {
+            if let Some(settings) = grp.wizard_settings.as_ref() {
+                let mut asst = super::state::RulesAssistantState::for_layer(
+                    def.id,
+                    settings.int_grid_value,
+                    &grp.name,
+                );
+                asst.editing_group_id = Some(grp.id);
+                asst.outer_int_grid_value = settings.outer_int_grid_value;
+                asst.preset = mv_feature_layers::AutoRuleWizardPreset::from_key(&settings.preset);
+                asst.slot_tiles = settings.slot_tiles.clone();
+                asst.sample_tiles = settings.sample_tiles.clone();
+                asst.allow_stack = settings.allow_stack;
+                asst.exclude_uid = settings.exclude_uid;
+                asst.terrain_locked = grp.terrain_locked;
+                if let Some(ts_id) = settings.tileset_id {
+                    state.active_auto_tileset_id = Some(ts_id);
+                }
+                state.assistant = asst;
+                state.center_auto_mode = super::state::CenterAutoMode::RulesAssistant;
+            } else {
+                // Reconstruct best-effort settings for legacy wizard groups created before `wizard_settings`.
+                let first_rule = grp.rules.first();
+                let main_val = first_rule
+                    .and_then(|r| {
+                        let c = r.size / 2;
+                        let v = r.pattern_at(c, c);
+                        (v > 0).then_some(v)
+                    })
+                    .or_else(|| source_values.first().map(|v| v.value))
+                    .unwrap_or(1);
+                let mut asst =
+                    super::state::RulesAssistantState::for_layer(def.id, main_val, &grp.name);
+                asst.editing_group_id = Some(grp.id);
+                asst.terrain_locked = grp.terrain_locked;
+                asst.allow_stack = first_rule.is_some_and(|r| !r.break_on_match);
+                asst.preset = mv_feature_layers::AutoRuleWizardPreset::AssistantSlots;
+                if let Some(ts_id) = first_rule
+                    .and_then(|r| r.tile_rects.first())
+                    .and_then(|tr| tr.tileset_id)
+                {
+                    state.active_auto_tileset_id = Some(ts_id);
+                }
+                for r in &grp.rules {
+                    let Some(tile_id) = r
+                        .tile_rects
+                        .first()
+                        .and_then(|tr| tr.tiles.first().copied())
+                    else {
+                        continue;
+                    };
+                    let mut rule_coords: Vec<(u8, u8, bool)> = Vec::new();
+                    for py in 0..r.size {
+                        for px in 0..r.size {
+                            let cond = r.pattern_at(px, py);
+                            if cond != 0 {
+                                rule_coords.push((px, py, cond > 0));
+                            }
+                        }
+                    }
+                    if let Some((slot_idx, _)) = mv_feature_layers::AUTOTILE_ASSISTANT_SLOTS
+                        .iter()
+                        .enumerate()
+                        .find(|(_, slot)| {
+                            slot.pattern.len() == rule_coords.len()
+                                && slot.pattern.iter().all(|p| rule_coords.contains(p))
+                        })
+                    {
+                        asst.slot_tiles.entry(slot_idx).or_insert(tile_id);
+                    }
+                }
+                state.assistant = asst;
+                state.center_auto_mode = super::state::CenterAutoMode::RulesAssistant;
+            }
+        }
         GroupMenuAction::UnlockManual => {
             if grp.terrain_locked {
                 return;
             }
             let mut upd = grp.clone();
             upd.uses_wizard = false;
+            upd.wizard_settings = None;
             app.execute_command(Box::new(UpdateAutoRuleGroupCommand::new(def.id, upd)));
             state.selected_group_id = Some(grp.id);
             state.selected_rule_id = grp.rules.first().map(|r| r.id);

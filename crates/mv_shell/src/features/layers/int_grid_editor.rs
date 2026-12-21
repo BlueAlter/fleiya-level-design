@@ -754,7 +754,7 @@ fn render_intgrid_tile_picker(
             keep_open = false;
         }
         TilePickerEvent::Closed => keep_open = false,
-        TilePickerEvent::None => {}
+        TilePickerEvent::None | TilePickerEvent::SecondaryClicked(_) => {}
     }
 
     if keep_open && picker.is_open {

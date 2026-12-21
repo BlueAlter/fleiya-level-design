@@ -126,6 +126,10 @@ mod tests {
             pos_px: IVec2::new(10, 20),
             size_px: UVec2::new(16, 16),
             fields: FieldValues::new(),
+            flip_x: false,
+            flip_y: false,
+            rotation: 0.0,
+            ..Default::default()
         };
 
         let layer = LayerInstance::new(layer_def_id, LayerData::Entities(vec![entity]));

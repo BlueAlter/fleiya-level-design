@@ -1,11 +1,12 @@
 //! Right panel content for managing tile collision shapes and collision custom data.
 
 use egui::{
-    vec2, Align, Align2, CornerRadius, FontFamily, FontId, Frame, Margin, Rect, RichText,
-    ScrollArea, Sense, Stroke, StrokeKind, Ui,
+    vec2, Align2, CornerRadius, FontId, Frame, Margin, RichText, ScrollArea, Sense, Stroke,
+    StrokeKind, Ui,
 };
 use mv_canvas::icons::Icon;
 use mv_canvas::theme::{self, Tokens};
+use mv_canvas::widgets::{split_row_widths, RowSlot};
 use mv_core::collision::{CollisionShapeGeometry, TileCollisionDef};
 use mv_core::defs::TilesetDef;
 use mv_core::id::TilesetDefId;
@@ -26,11 +27,13 @@ use crate::shared::ui::context_menu::MenuItem;
 use crate::shared::ui::icon_button::{icon_button, IconButtonStyle};
 
 /// Renders the resizable collision right panel with separate resizable Shape and Custom Data panels.
+#[allow(clippy::too_many_arguments)]
 pub fn render_collision_panel(
     ui: &mut Ui,
     t: &Tokens,
     tileset: &TilesetDef,
     project: &Project,
+    project_root: Option<&std::path::Path>,
     assets: &dyn AssetService,
     state: &mut TilesetViewState,
     commands: &mut Vec<Box<dyn Command>>,
@@ -98,6 +101,7 @@ pub fn render_collision_panel(
                         t,
                         tileset,
                         project,
+                        project_root,
                         assets,
                         selected_target,
                         state,
@@ -213,239 +217,167 @@ fn render_all_shapes_list(
                     let stroke = if is_selected {
                         Stroke::new(1.5, t.accent)
                     } else {
-                        Stroke::new(1.0, t.line)
+                        Stroke::new(1.5, t.line)
                     };
 
-                    let mut local_tag = shape.tag.clone();
-                    let mut local_one_way = shape.one_way;
-                    let mut local_angle = shape.one_way_angle;
-                    let mut changed = false;
+                    // Margin::symmetric(8, 6) = 16px horizontal + Stroke(1.5) * 2 = 3px.
+                    let card_inner_w = (avail_w - 19.0).max(1.0);
 
                     let card = Frame::new()
                         .fill(bg_color)
                         .stroke(stroke)
-                        .corner_radius(CornerRadius::ZERO)
+                        .corner_radius(CornerRadius::same(4))
                         .inner_margin(Margin::symmetric(8, 6))
                         .show(ui, |ui| {
-                            ui.set_width((avail_w - 18.0).max(1.0));
+                            ui.spacing_mut().interact_size.y = 22.0;
+                            ui.set_min_width(card_inner_w);
+                            ui.set_max_width(card_inner_w);
                             ui.vertical(|ui| {
                                 // Row 1: Clickable header (thumbnail + #tile_id + badge + summary) + delete
-                                ui.horizontal(|ui| {
-                                    ui.spacing_mut().item_spacing.x = 5.0;
+                                // Uses the compact row visual layout without a visible drag handle.
+                                let row_h = 24.0;
+                                let row_gap = 6.0;
+                                let cols = split_row_widths(
+                                    card_inner_w,
+                                    row_gap,
+                                    &[RowSlot::Flex(1.0), RowSlot::Fixed(22.0)],
+                                );
+                                let header_w = cols[0].max(1.0);
+                                let del_w = cols[1].max(1.0);
+                                ui.allocate_ui_with_layout(
+                                    vec2(card_inner_w, row_h),
+                                    egui::Layout::left_to_right(egui::Align::Center),
+                                    |ui| {
+                                        ui.set_min_width(card_inner_w);
+                                        ui.set_max_width(card_inner_w);
+                                        ui.spacing_mut().item_spacing.x = row_gap;
 
-                                    let header_w = (ui.available_width() - 26.0).max(40.0);
-                                    let header_resp = ui
-                                        .allocate_ui(vec2(header_w, 22.0), |ui| {
-                                            ui.horizontal(|ui| {
-                                                ui.spacing_mut().item_spacing.x = 5.0;
-
-                                                let thumb_size = 20.0;
-                                                let (thumb_rect, _) = ui.allocate_exact_size(
-                                                    vec2(thumb_size, thumb_size),
-                                                    Sense::hover(),
-                                                );
-                                                ui.painter().rect_filled(
-                                                    thumb_rect,
-                                                    CornerRadius::ZERO,
-                                                    t.bg,
-                                                );
-                                                ui.painter().rect_stroke(
-                                                    thumb_rect,
-                                                    CornerRadius::ZERO,
-                                                    t.hairline(),
-                                                    StrokeKind::Inside,
-                                                );
-                                                paint_tile_thumbnail(
-                                                    ui.painter(),
-                                                    ui.ctx(),
-                                                    thumb_rect,
-                                                    project,
-                                                    assets,
-                                                    &TileRef::new(tileset.id, tile_id),
-                                                );
-
-                                                ui.label(
-                                                    RichText::new(format!("#{tile_id}"))
-                                                        .size(11.0)
-                                                        .monospace()
-                                                        .strong()
-                                                        .color(t.ink_strong),
-                                                );
-
-                                                let (type_name, summary) = match &shape.geometry {
-                                                    CollisionShapeGeometry::Rectangle {
-                                                        x,
-                                                        y,
-                                                        w,
-                                                        h,
-                                                    } => (
-                                                        "BOX",
-                                                        format!("{w:.0}x{h:.0} @ {x:.0},{y:.0}"),
-                                                    ),
-                                                    CollisionShapeGeometry::Polygon { points } => {
-                                                        ("POLY", format!("{} pts", points.len()))
-                                                    }
-                                                    CollisionShapeGeometry::Circle {
-                                                        radius,
-                                                        ..
-                                                    } => ("CIRCLE", format!("r={radius:.0}")),
-                                                };
-
-                                                let badge_rect = Rect::from_min_size(
-                                                    ui.cursor().min,
-                                                    vec2(38.0, 16.0),
-                                                );
-                                                ui.painter().rect_filled(
-                                                    badge_rect,
-                                                    CornerRadius::ZERO,
-                                                    t.bg,
-                                                );
-                                                ui.painter().rect_stroke(
-                                                    badge_rect,
-                                                    CornerRadius::ZERO,
-                                                    Stroke::new(1.0, t.line),
-                                                    StrokeKind::Inside,
-                                                );
-                                                ui.painter().text(
-                                                    badge_rect.center(),
-                                                    Align2::CENTER_CENTER,
-                                                    type_name,
-                                                    FontId::new(9.5, theme::mono_for(ui.ctx())),
-                                                    t.accent_ink,
-                                                );
-                                                ui.allocate_rect(badge_rect, Sense::hover());
-
-                                                ui.label(
-                                                    RichText::new(summary)
-                                                        .size(10.5)
-                                                        .color(t.muted),
-                                                );
-                                            });
-                                        })
-                                        .response
-                                        .interact(Sense::click());
-
-                                    if header_resp.clicked() {
-                                        select_req = Some((tile_id, shape.id));
-                                    }
-
-                                    ui.with_layout(
-                                        egui::Layout::right_to_left(Align::Center),
-                                        |ui| {
-                                            if icon_button(
-                                                ui,
-                                                Icon::Delete,
-                                                22.0,
-                                                IconButtonStyle::ghost_danger(),
-                                            )
-                                            .on_hover_text("Delete this collision shape")
-                                            .clicked()
-                                            {
-                                                remove_req = Some((tile_id, shape.id));
-                                            }
-                                        },
-                                    );
-                                });
-
-                                ui.add_space(4.0);
-
-                                // Row 2: Tag and 1-Way flag (uniform 22px height)
-                                ui.horizontal(|ui| {
-                                    ui.spacing_mut().item_spacing.x = 6.0;
-                                    ui.label(Icon::Tag.rich(ui.ctx(), 11.0, t.muted));
-                                    let tag_w = (ui.available_width() - 72.0).max(50.0);
-                                    if ui
-                                        .add_sized(
-                                            [tag_w, 22.0],
-                                            egui::TextEdit::singleline(&mut local_tag)
-                                                .id(egui::Id::new((
-                                                    "col_shape_tag",
-                                                    tile_id,
-                                                    shape.id,
-                                                )))
-                                                .hint_text("tag...")
-                                                .desired_width(tag_w)
-                                                .font(FontId::new(11.0, FontFamily::Proportional)),
-                                        )
-                                        .changed()
-                                    {
-                                        changed = true;
-                                    }
-
-                                    if ui
-                                        .checkbox(
-                                            &mut local_one_way,
-                                            RichText::new("1-Way").size(10.5),
-                                        )
-                                        .changed()
-                                    {
-                                        changed = true;
-                                    }
-                                });
-
-                                // Row 3: One-Way direction preset ComboBox + angle input (when 1-Way is enabled)
-                                if local_one_way {
-                                    ui.add_space(4.0);
-                                    ui.horizontal(|ui| {
-                                        ui.spacing_mut().item_spacing.x = 6.0;
-                                        ui.spacing_mut().interact_size.y = 22.0;
-                                        ui.label(RichText::new("Dir:").size(10.5).color(t.muted));
-
-                                        let preset_label = match local_angle.round() as i32 {
-                                            0 | 360 => "Up (0°)".to_string(),
-                                            90 => "Right (90°)".to_string(),
-                                            180 => "Down (180°)".to_string(),
-                                            270 => "Left (270°)".to_string(),
-                                            a => format!("Custom ({a}°)"),
-                                        };
-                                        let combo_w = (ui.available_width() - 100.0).max(76.0);
-                                        ui.allocate_ui(vec2(combo_w, 22.0), |ui| {
-                                            egui::ComboBox::from_id_salt((
-                                                "col_one_way_dir",
-                                                tile_id,
-                                                shape.id,
-                                            ))
-                                            .selected_text(preset_label)
-                                            .width(combo_w)
-                                            .truncate()
-                                            .show_ui(
-                                                ui,
+                                        let header_resp = ui
+                                            .allocate_ui_with_layout(
+                                                vec2(header_w, row_h),
+                                                egui::Layout::left_to_right(egui::Align::Center),
                                                 |ui| {
-                                                    for (lbl, deg) in [
-                                                        ("Up (0°)", 0.0_f32),
-                                                        ("Right (90°)", 90.0_f32),
-                                                        ("Down (180°)", 180.0_f32),
-                                                        ("Left (270°)", 270.0_f32),
-                                                    ] {
-                                                        if ui
-                                                            .selectable_label(
-                                                                (local_angle - deg).abs() < 0.5,
-                                                                lbl,
-                                                            )
-                                                            .clicked()
-                                                        {
-                                                            local_angle = deg;
-                                                            changed = true;
-                                                        }
-                                                    }
-                                                },
-                                            );
-                                        });
+                                                    ui.set_min_width(header_w);
+                                                    ui.set_max_width(header_w);
+                                                    ui.spacing_mut().item_spacing.x = 6.0;
 
-                                        if ui
-                                            .add_sized(
-                                                [62.0, 22.0],
-                                                egui::DragValue::new(&mut local_angle)
-                                                    .range(0.0..=360.0)
-                                                    .speed(1.0)
-                                                    .suffix("°"),
+                                                    let thumb_size = 20.0;
+                                                    let (thumb_rect, _) = ui.allocate_exact_size(
+                                                        vec2(thumb_size, thumb_size),
+                                                        Sense::hover(),
+                                                    );
+                                                    ui.painter().rect_filled(
+                                                        thumb_rect,
+                                                        CornerRadius::same(2),
+                                                        t.bg,
+                                                    );
+                                                    ui.painter().rect_stroke(
+                                                        thumb_rect,
+                                                        CornerRadius::same(2),
+                                                        t.hairline(),
+                                                        StrokeKind::Inside,
+                                                    );
+                                                    paint_tile_thumbnail(
+                                                        ui.painter(),
+                                                        ui.ctx(),
+                                                        thumb_rect,
+                                                        project,
+                                                        assets,
+                                                        &TileRef::new(tileset.id, tile_id),
+                                                    );
+
+                                                    ui.label(
+                                                        RichText::new(format!("#{tile_id}"))
+                                                            .size(11.0)
+                                                            .monospace()
+                                                            .strong()
+                                                            .color(t.ink_strong),
+                                                    );
+
+                                                    let (type_name, summary) = match &shape.geometry
+                                                    {
+                                                        CollisionShapeGeometry::Rectangle {
+                                                            x,
+                                                            y,
+                                                            w,
+                                                            h,
+                                                        } => (
+                                                            "BOX",
+                                                            format!(
+                                                                "{w:.0}x{h:.0} @ {x:.0},{y:.0}"
+                                                            ),
+                                                        ),
+                                                        CollisionShapeGeometry::Polygon {
+                                                            points,
+                                                        } => (
+                                                            "POLY",
+                                                            format!("{} pts", points.len()),
+                                                        ),
+                                                        CollisionShapeGeometry::Circle {
+                                                            radius,
+                                                            ..
+                                                        } => ("CIRCLE", format!("r={radius:.0}")),
+                                                    };
+
+                                                    let (badge_rect, _) = ui.allocate_exact_size(
+                                                        vec2(38.0, 18.0),
+                                                        Sense::hover(),
+                                                    );
+                                                    ui.painter().rect_filled(
+                                                        badge_rect,
+                                                        CornerRadius::same(3),
+                                                        t.bg,
+                                                    );
+                                                    ui.painter().rect_stroke(
+                                                        badge_rect,
+                                                        CornerRadius::same(3),
+                                                        Stroke::new(1.0, t.line),
+                                                        StrokeKind::Inside,
+                                                    );
+                                                    ui.painter().text(
+                                                        badge_rect.center(),
+                                                        Align2::CENTER_CENTER,
+                                                        type_name,
+                                                        FontId::new(9.5, theme::mono_for(ui.ctx())),
+                                                        t.accent_ink,
+                                                    );
+
+                                                    ui.add(
+                                                        egui::Label::new(
+                                                            RichText::new(summary)
+                                                                .size(10.5)
+                                                                .color(t.muted),
+                                                        )
+                                                        .truncate(),
+                                                    );
+                                                },
                                             )
-                                            .changed()
-                                        {
-                                            changed = true;
+                                            .response
+                                            .interact(Sense::click());
+
+                                        if header_resp.clicked() {
+                                            select_req = Some((tile_id, shape.id));
                                         }
-                                    });
-                                }
+
+                                        ui.allocate_ui_with_layout(
+                                            vec2(del_w, row_h),
+                                            egui::Layout::right_to_left(egui::Align::Center),
+                                            |ui| {
+                                                if icon_button(
+                                                    ui,
+                                                    Icon::Delete,
+                                                    18.0,
+                                                    IconButtonStyle::ghost_danger(),
+                                                )
+                                                .on_hover_text("Delete this collision shape")
+                                                .clicked()
+                                                {
+                                                    remove_req = Some((tile_id, shape.id));
+                                                }
+                                            },
+                                        );
+                                    },
+                                );
                             });
                         });
 
@@ -490,16 +422,6 @@ fn render_all_shapes_list(
                         }
                         _ => {}
                     }
-
-                    if changed {
-                        let mut updated = col_def.clone();
-                        if let Some(s) = updated.shapes.iter_mut().find(|s| s.id == shape.id) {
-                            s.tag = local_tag;
-                            s.one_way = local_one_way;
-                            s.one_way_angle = local_angle;
-                        }
-                        modify_req = Some((tile_id, updated));
-                    }
                 }
             }
         });
@@ -538,6 +460,7 @@ fn render_custom_properties_panel(
     t: &Tokens,
     tileset: &TilesetDef,
     project: &Project,
+    project_root: Option<&std::path::Path>,
     assets: &dyn AssetService,
     selected_target: Option<(u32, u32)>,
     state: &mut TilesetViewState,
@@ -591,7 +514,7 @@ fn render_custom_properties_panel(
     let mut dirty = false;
     let mut tile_pick_req: Option<(usize, Option<usize>)> = None;
 
-    // Footer at bottom of Custom Data panel (Value / Array / Clear)
+    // Footer at bottom of Custom Data panel (Value / Array)
     egui::Panel::bottom("tileset_collision_properties_footer")
         .frame(
             Frame::new()
@@ -606,9 +529,12 @@ fn render_custom_properties_panel(
     Frame::new()
         .inner_margin(Margin::symmetric(10, 8))
         .show(ui, |ui| {
-            ui.set_max_width(ui.available_width());
+            let body_w = ui.available_width().max(1.0);
+            ui.set_min_width(body_w);
+            ui.set_max_width(body_w);
+
             if entries.is_empty() {
-                ui.add_space(12.0);
+                ui.add_space(6.0);
                 ui.label(
                     RichText::new("No custom data yet. Use Value or Array below.")
                         .size(11.0)
@@ -633,6 +559,7 @@ fn render_custom_properties_panel(
         "ts_col_prop_tile_picker_dialog",
         tileset.id,
         project,
+        project_root,
         assets,
         tile_pick_req,
         &mut entries,

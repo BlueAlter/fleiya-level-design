@@ -8,6 +8,7 @@ pub mod auto_tile_pattern_col;
 pub mod auto_tile_rule_card;
 pub mod auto_tile_rule_props;
 pub mod auto_tile_tab;
+pub mod exclude_tiles_col;
 pub mod group_context_menu;
 pub mod i18n;
 pub mod int_grid_editor;

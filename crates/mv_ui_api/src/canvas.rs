@@ -70,6 +70,10 @@ pub struct LayerRenderCtx<'a> {
     pub show_intgrid_overlay: bool,
     /// Whether tile collision shapes are rendered on the canvas.
     pub show_collisions: bool,
+    /// Whether auto-layer rules are evaluated and rendered on the canvas.
+    pub show_auto_rules: bool,
+    /// Optional set of grid cells `(x, y)` erased by higher layers with `erase_rules_below`.
+    pub erased_cells: Option<&'a std::collections::HashSet<(i32, i32)>>,
     /// Visual opacity multiplier in `0.0..=1.0`.
     pub opacity: f32,
     /// Asset service for resolving tileset and entity icon textures.

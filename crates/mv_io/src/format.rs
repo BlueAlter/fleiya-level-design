@@ -10,6 +10,18 @@ use serde::{Deserialize, Serialize};
 /// Value written to `format` in the project file.
 pub const PROJECT_FORMAT: &str = "mapveil.project";
 
+/// Value written to `format` in world files (`world.mvw`).
+pub const WORLD_FORMAT: &str = "mapveil.world";
+
+/// Value written to `format` in level files (`levels/level_<id>.mvlevel`).
+pub const LEVEL_FORMAT: &str = "mapveil.level";
+
+/// Default filename for a world file inside `worlds/<world>/`.
+pub const WORLD_FILE: &str = "world.mvw";
+
+/// File extension for level files inside `worlds/<world>/levels/`.
+pub const LEVEL_EXT: &str = "mvlevel";
+
 /// Root file representation: `project.mvproj`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ProjectFile {
@@ -81,13 +93,16 @@ pub struct WorldManifestEntry {
     pub id: WorldId,
     /// World name.
     pub name: String,
-    /// Relative path to `world.json` from project root directory.
+    /// Relative path to `world.mvw` (or legacy `world.json`) from project root directory.
     pub file: String,
 }
 
-/// World file representation: `worlds/<world>/world.json`.
+/// World file representation: `worlds/<world>/world.mvw`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WorldFile {
+    /// File identity. Absent in legacy `world.json` files.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format: Option<String>,
     /// Schema format version.
     pub version: u32,
     /// World identifier.
@@ -114,7 +129,7 @@ pub struct WorldFile {
     pub levels: Vec<LevelManifestEntry>,
 }
 
-/// Level reference entry stored inside `world.json`.
+/// Level reference entry stored inside `world.mvw`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LevelManifestEntry {
     /// Level identifier.
@@ -125,13 +140,16 @@ pub struct LevelManifestEntry {
     pub world_pos: IVec2,
     /// Z-depth ordering in the world.
     pub world_depth: i32,
-    /// Relative path to level JSON from the containing `world.json` directory.
+    /// Relative path to level file from the containing `world.mvw` directory.
     pub file: String,
 }
 
-/// Level file representation: `worlds/<world>/levels/<lvl>.json`.
+/// Level file representation: `worlds/<world>/levels/<lvl>.mvlevel`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LevelFile {
+    /// File identity. Absent in legacy `level_*.json` files.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format: Option<String>,
     /// Schema format version.
     pub version: u32,
     /// Level identifier.

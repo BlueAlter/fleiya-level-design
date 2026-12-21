@@ -71,22 +71,41 @@ impl LayerHandler for EntitiesLayerHandler {
             let base_color = Color32::from_rgba_unmultiplied(rgba[0], rgba[1], rgba[2], rgba[3]);
 
             if !offscreen {
-                render_entity_visual(
-                    ctx.painter,
-                    &t,
-                    ctx.project,
-                    ctx.assets,
-                    def,
-                    &entity.fields,
-                    screen_rect,
-                    base_color,
-                    ctx.viewport.zoom,
-                    ctx.opacity,
-                    ctx.is_active,
-                    is_selected,
-                    None,
-                );
-                if is_selected {
+                let is_transformed = entity.flip_x || entity.flip_y || entity.rotation.abs() > 0.01;
+                if is_transformed {
+                    render_transformed_entity(
+                        ctx.painter,
+                        &t,
+                        ctx.project,
+                        ctx.assets,
+                        def,
+                        entity,
+                        screen_rect,
+                        base_color,
+                        ctx.viewport.zoom,
+                        ctx.opacity,
+                        ctx.is_active,
+                        is_selected,
+                    );
+                } else {
+                    render_entity_visual(
+                        ctx.painter,
+                        &t,
+                        ctx.project,
+                        ctx.assets,
+                        def,
+                        &entity.fields,
+                        screen_rect,
+                        base_color,
+                        ctx.viewport.zoom,
+                        ctx.opacity,
+                        ctx.is_active,
+                        is_selected,
+                        None,
+                    );
+                }
+                // Resize handles are hidden while rotation != 0 (resize operates in axis-aligned space).
+                if is_selected && entity.rotation.abs() <= 0.01 {
                     render_selection_gizmos(ctx, &t, def, screen_rect);
                 }
             }
@@ -99,6 +118,124 @@ impl LayerHandler for EntitiesLayerHandler {
 
     fn tools(&self) -> Vec<Box<dyn CanvasTool>> {
         vec![Box::new(EntityCanvasTool::new())]
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_transformed_entity(
+    painter: &Painter,
+    t: &Tokens,
+    project: &Project,
+    assets: &dyn AssetService,
+    def: Option<&EntityDef>,
+    entity: &mv_core::layer::EntityInstance,
+    screen_rect: Rect,
+    base_color: Color32,
+    zoom: f32,
+    opacity: f32,
+    is_active: bool,
+    is_selected: bool,
+) {
+    let hollow = def.is_some_and(|d| d.hollow);
+    let fill_opacity = def.map_or(0.55, |d| {
+        if hollow {
+            0.0
+        } else {
+            d.fill_opacity.clamp(0.0, 1.0)
+        }
+    });
+    let line_opacity = def.map_or(1.0, |d| d.line_opacity.clamp(0.0, 1.0));
+    let fill = base_color.gamma_multiply(opacity * fill_opacity);
+    let border = if is_selected {
+        t.accent_ink
+    } else if is_active {
+        base_color.gamma_multiply(opacity * line_opacity)
+    } else {
+        t.line.gamma_multiply(opacity * line_opacity)
+    };
+    let stroke_w = if is_selected {
+        2.0
+    } else if is_active {
+        1.5
+    } else {
+        1.0
+    };
+    let pivot = def.map(|d| d.pivot).unwrap_or(glam::Vec2::splat(0.5));
+    let px = pivot.x.clamp(0.0, 1.0);
+    let py = pivot.y.clamp(0.0, 1.0);
+    let piv_s = pos2(
+        screen_rect.min.x + screen_rect.width() * px,
+        screen_rect.min.y + screen_rect.height() * py,
+    );
+    let (s, c) = entity.rotation.to_radians().sin_cos();
+    let rot = |pt: Pos2| -> Pos2 {
+        let dx = pt.x - piv_s.x;
+        let dy = pt.y - piv_s.y;
+        pos2(piv_s.x + dx * c - dy * s, piv_s.y + dx * s + dy * c)
+    };
+    let quad = vec![
+        rot(screen_rect.left_top()),
+        rot(screen_rect.right_top()),
+        rot(screen_rect.right_bottom()),
+        rot(screen_rect.left_bottom()),
+    ];
+    if fill_opacity > 0.0 {
+        painter.add(egui::Shape::convex_polygon(
+            quad.clone(),
+            fill,
+            Stroke::NONE,
+        ));
+    }
+    if let Some(d) = def {
+        if let Some(src) = d.smart_tile(&entity.fields, &project.defs.enums) {
+            let ts_id = match src {
+                mv_core::entity::SmartTileSource::Rect(r) => r.tileset_id,
+                mv_core::entity::SmartTileSource::Ref(tr) => tr.tileset_id,
+            };
+            if let Some(ts) = project.defs.tileset(ts_id) {
+                if let Ok(tex) = assets.load_texture(painter.ctx(), &ts.path) {
+                    let sr = match src {
+                        mv_core::entity::SmartTileSource::Rect(r) => r,
+                        mv_core::entity::SmartTileSource::Ref(tr) => {
+                            let tw = ts.tile_size.x.max(1);
+                            let th = ts.tile_size.y.max(1);
+                            let tex_w = tex.size()[0] as u32;
+                            let eff_w = tex_w.saturating_sub(ts.padding.saturating_mul(2));
+                            let cols = ((eff_w + ts.spacing) / (tw + ts.spacing)).max(1);
+                            let col = tr.tile_id % cols;
+                            let row = tr.tile_id / cols;
+                            TilesetRect::new(
+                                tr.tileset_id,
+                                ts.padding + col * (tw + ts.spacing),
+                                ts.padding + row * (th + ts.spacing),
+                                tw,
+                                th,
+                            )
+                        }
+                    };
+                    crate::tile_paint::paint_entity_tile_transformed(
+                        painter,
+                        &tex,
+                        sr,
+                        screen_rect,
+                        d.tile_render_mode,
+                        d.nine_slice_borders,
+                        opacity * d.tile_opacity,
+                        zoom,
+                        d.pivot,
+                        entity.flip_x,
+                        entity.flip_y,
+                        entity.rotation,
+                    );
+                }
+            }
+        }
+    }
+    if line_opacity > 0.0 || is_selected {
+        painter.add(egui::Shape::closed_line(
+            quad,
+            Stroke::new(stroke_w, border),
+        ));
     }
 }
 

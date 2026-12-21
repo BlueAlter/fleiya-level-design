@@ -1,7 +1,7 @@
 //! LDtk-compatible Auto-Layer Rule data structures and pattern helpers.
 
 use crate::entity::TilesetRect;
-use crate::id::{AutoRuleGroupId, AutoRuleId};
+use crate::id::{AutoRuleGroupId, AutoRuleId, TilesetDefId};
 use serde::{Deserialize, Serialize};
 
 /// Sentinel pattern value matching any non-zero IntGrid value (`-ANY_NON_ZERO_PATTERN` requires empty `0`).
@@ -194,6 +194,37 @@ impl AutoTileRect {
     }
 }
 
+/// Per-layer definition of an excluded tile set for Auto-Layer rule patterns.
+///
+/// A cell carrying `uid` in [`AutoLayerRuleDef::exclude_pattern`] fails to match
+/// when an **earlier** rule (higher group or rule order) already placed any tile
+/// matching one of `tiles` at that cell. Flip flags are ignored when matching.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExcludeTileDef {
+    /// Unique identifier within the owning [`crate::defs::LayerDef`] (`>= 1`).
+    pub uid: u32,
+    /// Display name (default `"Exclude {uid}"`).
+    pub name: String,
+    /// Optional marker color (`⊘`) in the pattern editor; falls back to theme accent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<[u8; 4]>,
+    /// Tiles that block matching when already placed at the pattern cell.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tiles: Vec<crate::layer::TileRef>,
+}
+
+impl ExcludeTileDef {
+    /// Creates a new empty exclude definition with a default name.
+    pub fn new(uid: u32, name: impl Into<String>) -> Self {
+        Self {
+            uid,
+            name: name.into(),
+            color: None,
+            tiles: Vec::new(),
+        }
+    }
+}
+
 /// Definition of a single LDtk-compatible Auto-Layer rule.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AutoLayerRuleDef {
@@ -208,6 +239,10 @@ pub struct AutoLayerRuleDef {
     /// Row-major `size * size` pattern conditions (`0` = ignore, `>0` = require, `<0` = forbid).
     #[serde(default)]
     pub pattern: Vec<i32>,
+    /// Row-major `size * size` exclude tile UIDs (`0` = none, otherwise [`ExcludeTileDef::uid`]).
+    /// Empty means no exclude condition on any cell.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub exclude_pattern: Vec<u32>,
     /// Candidate output tiles or stamps chosen randomly on match.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tile_rects: Vec<AutoTileRect>,
@@ -229,6 +264,10 @@ pub struct AutoLayerRuleDef {
     /// When `true`, stops evaluating subsequent rules for the matched cell.
     #[serde(default = "default_true", skip_serializing_if = "is_true")]
     pub break_on_match: bool,
+    /// When `true`, prevents lower rules (rendered behind this rule) from placing
+    /// tiles at every cell covered by this rule's output (including `Stamp` footprints).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub erase_rules_below: bool,
     /// Allow matching horizontally mirrored pattern variants.
     #[serde(default, skip_serializing_if = "is_false")]
     pub flip_x: bool,
@@ -292,6 +331,7 @@ impl Default for AutoLayerRuleDef {
             active: true,
             size: 3,
             pattern: vec![0; 9],
+            exclude_pattern: Vec::new(),
             tile_rects: Vec::new(),
             tile_mode: AutoRuleTileMode::Single,
             pivot_x: 0.5,
@@ -299,6 +339,7 @@ impl Default for AutoLayerRuleDef {
             alpha: 1.0,
             chance: 1.0,
             break_on_match: true,
+            erase_rules_below: false,
             flip_x: false,
             flip_y: false,
             x_modulo: 1,
@@ -366,18 +407,62 @@ impl AutoLayerRuleDef {
         }
     }
 
+    /// Reads the exclude tile UID at `(px, py)` in `0..self.size` (`0` = none).
+    pub fn exclude_at(&self, px: u8, py: u8) -> u32 {
+        if self.exclude_pattern.is_empty() {
+            return 0;
+        }
+        let sz = Self::normalized_size(self.size) as usize;
+        if (px as usize) >= sz || (py as usize) >= sz {
+            return 0;
+        }
+        let idx = (py as usize) * sz + (px as usize);
+        self.exclude_pattern.get(idx).copied().unwrap_or(0)
+    }
+
+    /// Sets the exclude tile UID at `(px, py)` in `0..self.size` (`0` clears it).
+    /// Lazily allocates `exclude_pattern` when setting a non-zero UID and collapses
+    /// it back to empty when every cell is `0`.
+    pub fn set_exclude_at(&mut self, px: u8, py: u8, uid: u32) {
+        let sz = Self::normalized_size(self.size);
+        self.size = sz;
+        if uid == 0 && self.exclude_pattern.is_empty() {
+            return;
+        }
+        let expected = (sz as usize) * (sz as usize);
+        if self.exclude_pattern.len() != expected {
+            self.exclude_pattern.resize(expected, 0);
+        }
+        if px < sz && py < sz {
+            let idx = (py as usize) * (sz as usize) + (px as usize);
+            if let Some(cell) = self.exclude_pattern.get_mut(idx) {
+                *cell = uid;
+            }
+        }
+        if self.exclude_pattern.iter().all(|&v| v == 0) {
+            self.exclude_pattern.clear();
+        }
+    }
+
     /// Resizes the pattern matrix (`1`, `3`, `5`, or `7`) while preserving center alignment.
     pub fn resize_pattern(&mut self, target_size: u8) {
         let old_sz = Self::normalized_size(self.size) as i32;
         let new_sz = Self::normalized_size(target_size) as i32;
-        if old_sz == new_sz && self.pattern.len() == (new_sz as usize) * (new_sz as usize) {
+        let expected = (new_sz as usize) * (new_sz as usize);
+        let exclude_ok = self.exclude_pattern.is_empty() || self.exclude_pattern.len() == expected;
+        if old_sz == new_sz && self.pattern.len() == expected && exclude_ok {
             self.size = new_sz as u8;
             return;
         }
 
         let old_half = old_sz / 2;
         let new_half = new_sz / 2;
-        let mut next = vec![0i32; (new_sz as usize) * (new_sz as usize)];
+        let mut next = vec![0i32; expected];
+        let mut next_excl = if self.exclude_pattern.is_empty() {
+            Vec::new()
+        } else {
+            vec![0u32; expected]
+        };
 
         for ny in 0..new_sz {
             for nx in 0..new_sz {
@@ -389,13 +474,50 @@ impl AutoLayerRuleDef {
                     if let Some(slot) = next.get_mut(n_idx) {
                         *slot = val;
                     }
+                    if !next_excl.is_empty() {
+                        let ex = self.exclude_at(ox as u8, oy as u8);
+                        if let Some(eslot) = next_excl.get_mut(n_idx) {
+                            *eslot = ex;
+                        }
+                    }
                 }
             }
         }
 
+        if next_excl.iter().all(|&v| v == 0) {
+            next_excl.clear();
+        }
         self.size = new_sz as u8;
         self.pattern = next;
+        self.exclude_pattern = next_excl;
     }
+}
+
+/// Persisted specification used by the Rules Assistant so wizard-generated groups can be reopened and edited.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AutoRuleWizardSettings {
+    /// Main IntGrid value targeted by the generated rules.
+    pub int_grid_value: i32,
+    /// Optional outer IntGrid value (`None` = any other / empty).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outer_int_grid_value: Option<i32>,
+    /// Preset key (`"assistant_slots"`, `"simple_fill"`, `"platform_horizontal"`, `"solid_borders_3x3"`).
+    pub preset: String,
+    /// Mapped tile IDs per assistant slot index.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub slot_tiles: std::collections::BTreeMap<usize, u32>,
+    /// Sample tile IDs for non-slot presets.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sample_tiles: Vec<u32>,
+    /// Whether generated rules allow stacking (`!break_on_match`).
+    #[serde(default)]
+    pub allow_stack: bool,
+    /// Optional tileset bound when the rules were generated.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tileset_id: Option<TilesetDefId>,
+    /// Optional exclude tile UID applied to the center cell of each generated rule.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exclude_uid: Option<u32>,
 }
 
 /// Logical collapsible folder/group of auto-layer rules (`AutoLayerRuleGroup` in LDtk).
@@ -423,6 +545,9 @@ pub struct AutoLayerRuleGroup {
     /// Permanently locks this group (e.g. Terrain preset) so its rules cannot be unlocked/edited manually.
     #[serde(default, skip_serializing_if = "is_false")]
     pub terrain_locked: bool,
+    /// Saved Rules Assistant specification allowing this group to be reopened in the Assistant.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wizard_settings: Option<AutoRuleWizardSettings>,
     /// Biome enum value names controlling when this group executes.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub required_biome_values: Vec<String>,
@@ -445,6 +570,7 @@ impl Default for AutoLayerRuleGroup {
             is_optional: false,
             uses_wizard: false,
             terrain_locked: false,
+            wizard_settings: None,
             required_biome_values: Vec::new(),
             biome_requirement_mode: BiomeRequirementMode::Require,
             rules: Vec::new(),
@@ -496,4 +622,54 @@ pub struct EvaluatedAutoTile {
     pub offset_x: i32,
     /// Pixel Y offset (fixed + deterministic random offset).
     pub offset_y: i32,
+}
+
+#[cfg(test)]
+mod wizard_settings_serde_tests {
+    use super::*;
+
+    #[test]
+    fn old_rule_group_without_wizard_settings_deserializes() {
+        let raw = r#"(id:(1),name:"Legacy",uses_wizard:true)"#;
+        let parsed: Result<AutoLayerRuleGroup, _> = ron::from_str(raw);
+        assert!(matches!(
+            parsed,
+            Ok(g) if g.uses_wizard && g.wizard_settings.is_none()
+        ));
+    }
+
+    #[test]
+    fn exclude_tile_def_and_pattern_round_trip_ron() {
+        let mut ex = ExcludeTileDef::new(2, "NoGrass");
+        ex.color = Some([255, 80, 60, 255]);
+        ex.tiles
+            .push(crate::layer::TileRef::new(TilesetDefId::new(1), 11));
+        ex.tiles
+            .push(crate::layer::TileRef::new(TilesetDefId::new(1), 12));
+
+        let ex_ron = ron::to_string(&ex).expect("serialize ExcludeTileDef");
+        let ex_back: ExcludeTileDef = ron::from_str(&ex_ron).expect("deserialize ExcludeTileDef");
+        assert_eq!(ex, ex_back);
+
+        let mut rule = AutoLayerRuleDef::new(AutoRuleId::new(9));
+        rule.set_exclude_at(1, 1, 2);
+        let rule_ron = ron::to_string(&rule).expect("serialize AutoLayerRuleDef");
+        assert!(rule_ron.contains("exclude_pattern"));
+        let rule_back: AutoLayerRuleDef =
+            ron::from_str(&rule_ron).expect("deserialize AutoLayerRuleDef");
+        assert_eq!(rule_back.exclude_at(1, 1), 2);
+        assert_eq!(rule_back.exclude_pattern, rule.exclude_pattern);
+    }
+
+    #[test]
+    fn rule_without_exclude_pattern_deserializes_empty_and_skips_serializing() {
+        let rule = AutoLayerRuleDef::new(AutoRuleId::new(3));
+        let raw = ron::to_string(&rule).expect("serialize");
+        assert!(!raw.contains("exclude_pattern"));
+
+        let legacy = r#"(id:(3),size:3,pattern:[0,0,0,0,1,0,0,0,0])"#;
+        let parsed: AutoLayerRuleDef = ron::from_str(legacy).expect("deserialize legacy");
+        assert!(parsed.exclude_pattern.is_empty());
+        assert_eq!(parsed.exclude_at(1, 1), 0);
+    }
 }

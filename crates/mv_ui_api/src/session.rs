@@ -2,18 +2,20 @@
 
 use crate::selection::Selection;
 use mv_core::command::DocKind;
-use mv_core::id::{EntityId, LayerDefId, LevelId, TilesetDefId};
+use mv_core::id::{AutoRuleGroupId, AutoRuleId, EntityId, LayerDefId, LevelId, TilesetDefId};
 use mv_core::layer::TileRef;
 
 /// Interactive canvas picking request initiated from the inspector.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CanvasPickMode {
-    /// Pick a grid/pixel coordinate on the level canvas for a `Point` field.
+    /// Pick a grid cell coordinate on the level canvas for a `Point` field.
     Point {
         level_id: LevelId,
         entity_id: EntityId,
         field_name: String,
         array_index: Option<usize>,
+        /// When `true` (array Point `+` mode), stays active across clicks and appends each point.
+        append: bool,
     },
     /// Pick an entity instance on the level canvas for an `EntityRef` field.
     EntityRef {
@@ -87,6 +89,10 @@ pub struct SessionState {
     pub active_world_mode: Option<mv_core::id::WorldId>,
     /// Zoom percentage (10..=80) at or below which scrolling out in Level Mode enters World Mode.
     pub world_zoom_out_threshold_pct: u8,
+    /// Currently selected Auto-Layer rule group (synced between Layers workspace and Inspector).
+    pub selected_auto_rule_group: Option<AutoRuleGroupId>,
+    /// Currently selected Auto-Layer rule (synced between Layers workspace and Inspector).
+    pub selected_auto_rule: Option<AutoRuleId>,
 }
 
 impl Default for SessionState {
@@ -103,6 +109,8 @@ impl Default for SessionState {
             pick_mode: None,
             active_world_mode: None,
             world_zoom_out_threshold_pct: 35,
+            selected_auto_rule_group: None,
+            selected_auto_rule: None,
         }
     }
 }

@@ -107,6 +107,7 @@ impl DocumentView for LevelDocumentView {
             grid_snap: self.state.grid_snap,
             intgrid_overlay: self.state.intgrid_overlay,
             collisions_visible: self.state.collisions_visible,
+            auto_rules_visible: self.state.auto_rules_visible,
         })
     }
 
@@ -132,6 +133,9 @@ impl DocumentView for LevelDocumentView {
             }
             CanvasViewCommand::ToggleCollisions => {
                 self.state.collisions_visible = !self.state.collisions_visible;
+            }
+            CanvasViewCommand::ToggleAutoRules => {
+                self.state.auto_rules_visible = !self.state.auto_rules_visible;
             }
         }
         true

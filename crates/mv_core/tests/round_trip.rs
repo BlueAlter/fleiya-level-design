@@ -269,6 +269,10 @@ fn test_core_model_serde_round_trip() {
         pos_px: IVec2::new(32, 48),
         size_px: UVec2::new(16, 32),
         fields: entity_fields,
+        flip_x: false,
+        flip_y: false,
+        rotation: 0.0,
+        ..Default::default()
     };
     level.layers.push(LayerInstance::new(
         layer_entities_id,

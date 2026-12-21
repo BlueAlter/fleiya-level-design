@@ -4,8 +4,9 @@
 //! report what happened. Callers decide which command to execute, so the same
 //! code serves the entity definition tab and the floating inspector.
 
-use egui::{vec2, Color32, ComboBox, CornerRadius, DragValue, Response, RichText, TextEdit, Ui};
-use glam::IVec2;
+use egui::{
+    vec2, Color32, ComboBox, CornerRadius, DragValue, Response, RichText, Stroke, TextEdit, Ui,
+};
 use mv_canvas::icons::Icon;
 use mv_canvas::theme::{form_text_edit, Tokens, FORM_CONTROL_H};
 use mv_core::defs::{EnumDef, TilesetDef};
@@ -45,6 +46,12 @@ pub struct FieldEditorContext<'a> {
     pub array_max_length: Option<u32>,
     /// Whether canvas `Pick` buttons (`Point` / `EntityRef`) are enabled.
     pub can_pick_canvas: bool,
+    /// Whether this field allows `Null` (LDtk "Is optional").
+    pub can_be_null: bool,
+    /// Whether single-point pick mode is currently active for this field.
+    pub is_pick_active: bool,
+    /// Whether array-point `+` add mode is currently active for this field.
+    pub is_add_mode_active: bool,
     /// Whether the browse button for `FilePath` inputs is enabled.
     pub can_browse_file: bool,
     /// Language mode hint for `Multilines`.
@@ -73,6 +80,9 @@ impl<'a> FieldEditorContext<'a> {
             array_min_length: None,
             array_max_length: None,
             can_pick_canvas: false,
+            can_be_null: false,
+            is_pick_active: false,
+            is_add_mode_active: false,
             can_browse_file: true,
             text_language_mode: None,
             prefix: None,
@@ -89,6 +99,7 @@ impl<'a> FieldEditorContext<'a> {
         self.max = field.max;
         self.array_min_length = field.array_min_length;
         self.array_max_length = field.array_max_length;
+        self.can_be_null = field.can_be_null;
         self.text_language_mode = field.text_language_mode;
         self.prefix = field.editor_text_prefix.as_deref();
         self.suffix = field.editor_text_suffix.as_deref();
@@ -134,6 +145,8 @@ pub struct FieldEditorResponse {
     pub dragging: bool,
     /// User clicked `Pick` on a `Point` field (`None` = single, `Some(idx)` = array element).
     pub pick_point: Option<Option<usize>>,
+    /// User toggled array `Point` `+` add mode on the canvas.
+    pub toggle_add_point: bool,
     /// User clicked `Pick` on an `EntityRef` field (`None` = single, `Some(idx)` = array element).
     pub pick_entity_ref: Option<Option<usize>>,
     /// User clicked `Pick` on a `Tile` field (`None` = single, `Some(idx)` = array element).
@@ -419,26 +432,64 @@ pub fn field_value_editor(
             });
         }
         FieldType::Point => {
-            let mut current = match value {
-                FieldValue::Point(v) => *v,
-                _ => IVec2::ZERO,
+            let t = Tokens::get(ui.ctx());
+            let current = match value {
+                FieldValue::Point(v) => Some(*v),
+                _ => None,
             };
+            let is_required_empty = current.is_none() && !ctx.can_be_null;
             ui.horizontal(|ui| {
-                let x = ui.add(DragValue::new(&mut current.x).speed(1.0).prefix("X:"));
-                let y = ui.add(DragValue::new(&mut current.y).speed(1.0).prefix("Y:"));
-                if x.changed() || y.changed() {
-                    *value = FieldValue::Point(current);
-                }
-                out.observe(&x);
-                out.observe(&y);
-                if ctx.can_pick_canvas
-                    && uniform_button(ui, "Pick", 38.0, true)
-                        .on_hover_text("Pick point on canvas")
-                        .clicked()
+                ui.spacing_mut().item_spacing.x = 4.0;
+                let (label, fg, stroke_col) = match current {
+                    Some(cell) => (
+                        format!("{},{}", cell.x, cell.y),
+                        t.ink_strong,
+                        if ctx.is_pick_active { t.accent } else { t.line },
+                    ),
+                    None => (
+                        "<NO POINT>".to_string(),
+                        if is_required_empty { t.bad } else { t.muted },
+                        if ctx.is_pick_active {
+                            t.accent
+                        } else if is_required_empty {
+                            t.bad
+                        } else {
+                            t.line
+                        },
+                    ),
+                };
+                let box_w = if current.is_some() {
+                    (ctx.width.min(ui.available_width()) - 28.0).max(64.0)
+                } else {
+                    ctx.width.min(ui.available_width()).max(84.0)
+                };
+                let pick_btn = egui::Button::new(RichText::new(label).size(11.0).color(fg))
+                    .fill(t.sunken)
+                    .stroke(Stroke::new(1.0, stroke_col))
+                    .corner_radius(egui::CornerRadius::same(3))
+                    .min_size(vec2(box_w, 24.0));
+                if ui
+                    .add_enabled(ctx.can_pick_canvas, pick_btn)
+                    .on_hover_text("Click to pick a grid cell on the canvas")
+                    .clicked()
                 {
                     out.pick_point = Some(None);
                 }
+                if current.is_some() {
+                    let clr_btn = egui::Button::new(RichText::new("X").size(11.0).color(t.muted))
+                        .fill(t.sunken)
+                        .stroke(Stroke::new(1.0, t.line))
+                        .corner_radius(egui::CornerRadius::same(3))
+                        .min_size(vec2(24.0, 24.0));
+                    if ui.add(clr_btn).on_hover_text("Clear point").clicked() {
+                        *value = FieldValue::Null;
+                        out.changed = true;
+                    }
+                }
             });
+            if is_required_empty {
+                ui.label(RichText::new("<Value required>").size(10.5).color(t.bad));
+            }
         }
         FieldType::EntityRef => {
             let mut current = match value {
@@ -500,6 +551,69 @@ pub fn field_value_editor(
                 _ => Vec::new(),
             };
             let t = Tokens::get(ui.ctx());
+            if matches!(inner.as_ref(), FieldType::Point) {
+                let mut remove_idx: Option<usize> = None;
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 4.0;
+                    if items.is_empty() {
+                        ui.label(
+                            RichText::new("<NO POINTS>")
+                                .size(11.0)
+                                .color(if !ctx.can_be_null { t.bad } else { t.muted }),
+                        );
+                    } else {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
+                            for (index, item) in items.iter().enumerate() {
+                                let label = match item {
+                                    FieldValue::Point(pt) => format!("<{},{}>", pt.x, pt.y),
+                                    _ => "<null>".to_string(),
+                                };
+                                let chip = egui::Button::new(
+                                    RichText::new(label).size(11.0).color(t.ink_strong),
+                                )
+                                .fill(t.sunken)
+                                .stroke(Stroke::new(1.0, t.line))
+                                .corner_radius(egui::CornerRadius::same(3));
+                                let resp =
+                                    ui.add(chip).on_hover_text("Right-click to remove point");
+                                if resp.secondary_clicked() {
+                                    remove_idx = Some(index);
+                                }
+                            }
+                        });
+                    }
+                    if let Some(idx) = remove_idx {
+                        items.remove(idx);
+                        out.changed = true;
+                    }
+                    let active = ctx.is_add_mode_active;
+                    let add_btn = egui::Button::new(
+                        RichText::new("+").size(13.0).strong().color(if active {
+                            t.invert_fg
+                        } else {
+                            t.ink_strong
+                        }),
+                    )
+                    .fill(if active { t.accent } else { t.sunken })
+                    .stroke(Stroke::new(1.0, if active { t.accent } else { t.line }))
+                    .corner_radius(egui::CornerRadius::same(3))
+                    .min_size(vec2(28.0, 24.0));
+                    if ui
+                        .add_enabled(ctx.can_pick_canvas, add_btn)
+                        .on_hover_text(if active {
+                            "Exit point add mode (Esc or click again)"
+                        } else {
+                            "Enter point add mode (click canvas to append points)"
+                        })
+                        .clicked()
+                    {
+                        out.toggle_add_point = true;
+                    }
+                });
+                *value = FieldValue::Array(items);
+                return out;
+            }
             let min_len = ctx.array_min_length.unwrap_or(0) as usize;
             let max_len = ctx.array_max_length.unwrap_or(u32::MAX) as usize;
             let open_id = ui.make_persistent_id(("entity_arr_open", field_type_label(inner)));

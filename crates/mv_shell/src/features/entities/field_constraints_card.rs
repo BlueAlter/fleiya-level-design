@@ -211,26 +211,118 @@ pub fn render_type_constraints(
             } else if draft.allowed_refs == AllowedRefs::OnlyTags {
                 ui.add_space(4.0);
                 attr_row(ui, t, "Target Tags", |ui| {
-                    let external = draft.allowed_ref_tags.join(", ");
-                    let (res, text) = buffered_text_field(
-                        ui,
-                        ("field_ref_tags", host_salt, field_idx),
-                        &external,
-                        FieldStyle::default()
-                            .with_hint("comma-separated tags")
-                            .with_outline_preset(FieldOutline::Hairline),
-                    );
-                    if res.changed || res.committed {
-                        let parsed: Vec<String> = text
-                            .split(',')
-                            .map(|s| s.trim().to_string())
-                            .filter(|s| !s.is_empty())
-                            .collect();
-                        if parsed != draft.allowed_ref_tags {
-                            draft.allowed_ref_tags = parsed;
-                            *changed = true;
+                    let mut known_tags: std::collections::BTreeSet<String> =
+                        std::collections::BTreeSet::new();
+                    for ent in &app.project.defs.entities {
+                        for tag in &ent.tags {
+                            let trimmed = tag.trim();
+                            if !trimmed.is_empty() {
+                                known_tags.insert(trimmed.to_string());
+                            }
                         }
                     }
+                    let mut all_tags: Vec<(String, bool)> =
+                        known_tags.iter().cloned().map(|tag| (tag, true)).collect();
+                    for saved in &draft.allowed_ref_tags {
+                        if !known_tags.contains(saved) {
+                            all_tags.push((saved.clone(), false));
+                        }
+                    }
+
+                    let btn_label = if draft.allowed_ref_tags.is_empty() {
+                        "Select tags...".to_string()
+                    } else {
+                        draft.allowed_ref_tags.join(", ")
+                    };
+
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 4.0;
+                        ComboBox::from_id_salt(("field_ref_tags_combo", host_salt, field_idx))
+                            .selected_text(btn_label)
+                            .width(ui.available_width().max(120.0))
+                            .truncate()
+                            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+                            .show_ui(ui, |ui| {
+                                if all_tags.is_empty() {
+                                    ui.label(
+                                        RichText::new(
+                                            "No tags defined. Add tags in the Entity definition.",
+                                        )
+                                        .size(11.0)
+                                        .color(t.muted),
+                                    );
+                                    return;
+                                }
+                                let mut next_tags = draft.allowed_ref_tags.clone();
+                                for (tag, is_known) in &all_tags {
+                                    let is_selected = next_tags.contains(tag);
+                                    let prefix = if is_selected { "✓ " } else { "   " };
+                                    let text = RichText::new(format!("{prefix}{tag}")).color(
+                                        if *is_known {
+                                            if is_selected {
+                                                t.ink_strong
+                                            } else {
+                                                t.ink
+                                            }
+                                        } else {
+                                            t.muted
+                                        },
+                                    );
+                                    let mut resp = ui.selectable_label(is_selected, text);
+                                    if !*is_known {
+                                        resp = resp.on_hover_text("Tag not used by any entity");
+                                    }
+                                    if resp.clicked() {
+                                        if is_selected {
+                                            next_tags.retain(|existing| existing != tag);
+                                        } else {
+                                            next_tags.push(tag.clone());
+                                            next_tags.sort();
+                                        }
+                                        if next_tags != draft.allowed_ref_tags {
+                                            draft.allowed_ref_tags = next_tags.clone();
+                                            *changed = true;
+                                        }
+                                    }
+                                }
+                            });
+
+                        if !draft.allowed_ref_tags.is_empty() {
+                            let mut remove_tag: Option<String> = None;
+                            ui.horizontal_wrapped(|ui| {
+                                ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
+                                for tag in &draft.allowed_ref_tags {
+                                    let is_known = known_tags.contains(tag);
+                                    let chip = egui::Button::new(
+                                        RichText::new(format!("{tag} ×"))
+                                            .size(10.5)
+                                            .color(if is_known { t.ink_strong } else { t.muted }),
+                                    )
+                                    .fill(t.sunken)
+                                    .stroke(egui::Stroke::new(
+                                        1.0,
+                                        if is_known { t.accent } else { t.line },
+                                    ))
+                                    .corner_radius(egui::CornerRadius::same(3));
+                                    let mut resp = ui.add(chip);
+                                    resp = if is_known {
+                                        resp.on_hover_text("Click to remove tag")
+                                    } else {
+                                        resp.on_hover_text(
+                                            "Tag not used by any entity (click to remove)",
+                                        )
+                                    };
+                                    if resp.clicked() {
+                                        remove_tag = Some(tag.clone());
+                                    }
+                                }
+                            });
+                            if let Some(tag) = remove_tag {
+                                draft.allowed_ref_tags.retain(|existing| existing != &tag);
+                                *changed = true;
+                            }
+                        }
+                    });
                 });
             }
         }

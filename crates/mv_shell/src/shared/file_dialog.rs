@@ -133,13 +133,23 @@ enum DialogRequest {
 }
 
 fn run_dialog(request: DialogRequest) -> FileDialogOutcome {
-    let dialog = rfd::FileDialog::new().add_filter("Mapveil Level Design", &["mvproj", "lcproj"]);
-    let picked = match request {
-        DialogRequest::OpenProject => dialog.set_title("Open Mapveil Level Design").pick_file(),
-        DialogRequest::SaveProjectAs => dialog
+    let dialog = match request {
+        DialogRequest::OpenProject => rfd::FileDialog::new()
+            .add_filter(
+                "Mapveil Files",
+                &[
+                    "mvproj", "mvw", "mvlevel", "mvl", "mvt", "mve", "mvn", "lcproj",
+                ],
+            )
+            .set_title("Open Mapveil Level Design"),
+        DialogRequest::SaveProjectAs => rfd::FileDialog::new()
+            .add_filter("Mapveil Level Design", &["mvproj", "lcproj"])
             .set_title("Save Mapveil Level Design As")
-            .set_file_name("project.mvproj")
-            .save_file(),
+            .set_file_name("project.mvproj"),
+    };
+    let picked = match request {
+        DialogRequest::OpenProject => dialog.pick_file(),
+        DialogRequest::SaveProjectAs => dialog.save_file(),
     };
 
     match picked {

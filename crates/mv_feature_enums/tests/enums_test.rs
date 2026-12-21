@@ -292,6 +292,9 @@ fn test_rename_enum_value_id_cascades_to_instances() {
         pos_px: glam::IVec2::new(10, 10),
         size_px: glam::UVec2::new(16, 16),
         fields,
+        flip_x: false,
+        flip_y: false,
+        rotation: 0.0,
     };
     level.layers.push(LayerInstance {
         iid: Default::default(),
@@ -300,6 +303,7 @@ fn test_rename_enum_value_id_cascades_to_instances() {
         opacity: 1.0,
         px_offset: glam::IVec2::ZERO,
         doc: None,
+        auto_seed: 0,
         data: LayerData::Entities(vec![entity_inst]),
     });
     world.levels.push(level);

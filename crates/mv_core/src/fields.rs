@@ -271,9 +271,12 @@ pub struct FieldDef {
     /// Font/gizmo scale multiplier in `0.1..=4.0`.
     #[serde(default = "default_one_f32", skip_serializing_if = "is_one_f32")]
     pub editor_display_scale: f32,
-    /// Link drawing style for `EntityRef` canvas visualization.
+    /// Link drawing style for `EntityRef` / `Point` canvas visualization.
     #[serde(default, skip_serializing_if = "is_default_link_style")]
     pub editor_link_style: EditorLinkStyle,
+    /// Optional override color `[r, g, b, a]` for canvas link/point/overlay rendering.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub editor_display_color: Option<[u8; 4]>,
     /// Show field in inspector/canvas even when default or empty.
     #[serde(default, skip_serializing_if = "is_false")]
     pub editor_always_show: bool,
@@ -326,6 +329,7 @@ impl Default for FieldDef {
             editor_display_pos: EditorDisplayPos::Above,
             editor_display_scale: 1.0,
             editor_link_style: EditorLinkStyle::StraightArrow,
+            editor_display_color: None,
             editor_always_show: false,
             editor_cut_long_values: true,
             editor_text_prefix: None,
@@ -422,6 +426,11 @@ impl FieldValues {
         self.values.iter()
     }
 
+    /// Iterates mutably over all stored field values.
+    pub fn values_mut(&mut self) -> impl Iterator<Item = &mut FieldValue> {
+        self.values.values_mut()
+    }
+
     /// Rewrites every `EntityRef` value through `map`, recursing into arrays.
     ///
     /// Targets present in `map` are replaced by the mapped id; targets outside
@@ -433,9 +442,51 @@ impl FieldValues {
     }
 }
 
+/// Converts a level-local pixel coordinate to a grid cell coordinate using Euclidean division.
+pub fn px_to_cell(px: IVec2, grid_size: IVec2) -> IVec2 {
+    let gx = grid_size.x.max(1);
+    let gy = grid_size.y.max(1);
+    IVec2::new(px.x.div_euclid(gx), px.y.div_euclid(gy))
+}
+
+/// Converts a grid cell coordinate to the center of that cell in level-local pixels.
+pub fn cell_to_px_center(cell: IVec2, grid_size: IVec2) -> glam::Vec2 {
+    let gx = grid_size.x.max(1) as f32;
+    let gy = grid_size.y.max(1) as f32;
+    glam::Vec2::new((cell.x as f32 + 0.5) * gx, (cell.y as f32 + 0.5) * gy)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn px_to_cell_and_center_handles_negative_and_non_16_grid() {
+        let g16 = IVec2::new(16, 16);
+        assert_eq!(px_to_cell(IVec2::ZERO, g16), IVec2::ZERO);
+        assert_eq!(px_to_cell(IVec2::new(31, 47), g16), IVec2::new(1, 2));
+        assert_eq!(px_to_cell(IVec2::new(-1, -1), g16), IVec2::new(-1, -1));
+        assert_eq!(px_to_cell(IVec2::new(-17, -16), g16), IVec2::new(-2, -1));
+        assert_eq!(
+            cell_to_px_center(IVec2::new(1, 2), g16),
+            glam::Vec2::new(24.0, 40.0)
+        );
+
+        let g24x12 = IVec2::new(24, 12);
+        assert_eq!(px_to_cell(IVec2::new(48, 30), g24x12), IVec2::new(2, 2));
+        assert_eq!(px_to_cell(IVec2::new(-1, -13), g24x12), IVec2::new(-1, -2));
+        assert_eq!(
+            cell_to_px_center(IVec2::new(2, 2), g24x12),
+            glam::Vec2::new(60.0, 30.0)
+        );
+    }
+
+    #[test]
+    fn editor_display_color_defaults_to_none_for_old_ron() {
+        let raw = r#"(id:(1),name:"target",field_type:Point)"#;
+        let def: Result<FieldDef, _> = ron::from_str(raw);
+        assert!(matches!(def, Ok(d) if d.editor_display_color.is_none()));
+    }
 
     #[test]
     fn remap_entity_refs_remaps_inside_and_clears_outside_map() {

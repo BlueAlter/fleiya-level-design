@@ -10,7 +10,7 @@ use mv_core::defs::{
     EntityDef, EntityRenderMode, SmartTileSource, TileRenderMode, TilesetDef, TilesetRect,
 };
 use mv_core::fields::{EditorDisplayMode, FieldValue, FieldValues};
-use mv_feature_entities::{effective_preview_values, paint_diamond_marker, paint_link_line};
+use mv_feature_entities::{effective_preview_values, paint_diamond_marker};
 use mv_ui_api::AssetService;
 
 use super::preview_badges::{paint_ellipse, paint_preview_field_badges, resolve_tile_ref_rect};
@@ -400,41 +400,56 @@ fn paint_preview_spatial_overlays(
                 if pts.is_empty() {
                     continue;
                 }
-                let stroke = Stroke::new(1.5, base_color.gamma_multiply(0.9));
+                let link_color = field
+                    .editor_display_color
+                    .map(|[r, g, b, a]| Color32::from_rgba_unmultiplied(r, g, b, a))
+                    .unwrap_or(base_color)
+                    .gamma_multiply(0.9);
+                let metrics = mv_feature_entities::LinkMetrics::for_zoom(scale * 0.5);
+                let stroke = Stroke::new(metrics.line_width, link_color);
                 match field.editor_display_mode {
                     EditorDisplayMode::PointStar => {
                         for &pt in &pts {
-                            paint_link_line(
+                            mv_feature_entities::paint_link_line_scaled(
                                 painter,
                                 pivot_pos,
                                 pt,
                                 field.editor_link_style,
                                 stroke,
+                                metrics.head_len,
                             );
                         }
                     }
                     EditorDisplayMode::PointPath | EditorDisplayMode::PointPathLoop => {
                         let mut prev = pivot_pos;
                         for &pt in &pts {
-                            paint_link_line(painter, prev, pt, field.editor_link_style, stroke);
+                            mv_feature_entities::paint_link_line_scaled(
+                                painter,
+                                prev,
+                                pt,
+                                field.editor_link_style,
+                                stroke,
+                                metrics.head_len,
+                            );
                             prev = pt;
                         }
                         if field.editor_display_mode == EditorDisplayMode::PointPathLoop
                             && pts.len() >= 2
                         {
-                            paint_link_line(
+                            mv_feature_entities::paint_link_line_scaled(
                                 painter,
                                 prev,
                                 pivot_pos,
                                 field.editor_link_style,
                                 stroke,
+                                metrics.head_len,
                             );
                         }
                     }
                     _ => {}
                 }
                 for pt in pts {
-                    paint_diamond_marker(painter, pt, 4.0, base_color);
+                    paint_diamond_marker(painter, pt, metrics.diamond_size, link_color);
                 }
             }
             EditorDisplayMode::RefLinkBetweenPivots | EditorDisplayMode::RefLinkBetweenCenters => {
@@ -451,7 +466,13 @@ fn paint_preview_spatial_overlays(
                 } else {
                     ent_rect.center()
                 };
-                let stroke = Stroke::new(1.5, base_color.gamma_multiply(0.9));
+                let link_color = field
+                    .editor_display_color
+                    .map(|[r, g, b, a]| Color32::from_rgba_unmultiplied(r, g, b, a))
+                    .unwrap_or(base_color)
+                    .gamma_multiply(0.9);
+                let metrics = mv_feature_entities::LinkMetrics::for_zoom(scale * 0.5);
+                let stroke = Stroke::new(metrics.line_width, link_color);
                 for idx in 0..count.min(3) {
                     let target_center = pos2(
                         (canvas_rect.max.x - 24.0).max(ent_rect.max.x + 20.0),
@@ -476,7 +497,14 @@ fn paint_preview_spatial_overlays(
                     } else {
                         target_rect.center()
                     };
-                    paint_link_line(painter, from, to, field.editor_link_style, stroke);
+                    mv_feature_entities::paint_link_line_scaled(
+                        painter,
+                        from,
+                        to,
+                        field.editor_link_style,
+                        stroke,
+                        metrics.head_len,
+                    );
                 }
             }
             _ => {}

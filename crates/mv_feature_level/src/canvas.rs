@@ -27,6 +27,7 @@ pub struct LevelCanvasState {
     pub grid_visible: bool,
     pub intgrid_overlay: bool,
     pub collisions_visible: bool,
+    pub auto_rules_visible: bool,
     /// Whether initial auto-fit has completed.
     pub initialized: bool,
 }
@@ -41,6 +42,7 @@ impl Default for LevelCanvasState {
             grid_visible: true,
             intgrid_overlay: true,
             collisions_visible: false,
+            auto_rules_visible: true,
             initialized: false,
         }
     }
@@ -145,7 +147,24 @@ pub fn render_level_canvas(
 
     // 2. Draw Neighbor Levels (same world & same world_depth, dimmed like LDtk)
     let mut clicked_neighbor: Option<mv_core::id::LevelId> = None;
-    let pointer_activated = response.double_clicked() && !is_panning;
+    let mut pointer_over_neighbor = false;
+    let active_min = state.viewport.world_to_screen(level.world_pos);
+    let active_max = state.viewport.world_to_screen(
+        level.world_pos + IVec2::new(level.size_px.x as i32, level.size_px.y as i32),
+    );
+    let active_rect = Rect::from_two_pos(active_min, active_max);
+    let active_ref_pick = cx
+        .pick_mode()
+        .and_then(|pm| crate::ref_pick_overlay::resolve_active_ref_pick(cx.project(), pm));
+    let is_entity_ref_pick = matches!(active_ref_pick, Some(Ok(_)));
+    if matches!(active_ref_pick, Some(Err(()))) {
+        cx.emit(mv_ui_api::events::EditorEvent::SetCanvasPickMode(None));
+        cx.status("Source entity no longer exists");
+    }
+
+    let pointer_activated = (response.double_clicked()
+        || (is_entity_ref_pick && response.clicked_by(egui::PointerButton::Primary)))
+        && !is_panning;
     let pointer_pos = response
         .interact_pointer_pos()
         .or_else(|| ui.ctx().input(|i| i.pointer.interact_pos()));
@@ -186,6 +205,8 @@ pub fn render_level_canvas(
                         is_active: false,
                         show_intgrid_overlay: false,
                         show_collisions: false,
+                        show_auto_rules: state.auto_rules_visible,
+                        erased_cells: None,
                         opacity: (layer_inst.opacity * 0.45).clamp(0.0, 1.0),
                         assets: cx.assets(),
                     };
@@ -196,16 +217,36 @@ pub fn render_level_canvas(
         // Dim neighbor level so the active level remains clearly in focus.
         painter.rect_filled(n_clipped, 0.0, t.sunken.gamma_multiply(0.55));
         painter.rect_stroke(n_rect, 0.0, t.hairline(), egui::StrokeKind::Inside);
+        let neighbor_label = if let Some(Ok(ref pick)) = active_ref_pick {
+            let n = crate::ref_pick_overlay::count_candidates_in_level(
+                cx.project(),
+                neighbor,
+                pick.owner_def_id,
+                pick.field_def.as_ref(),
+            );
+            if n > 0 {
+                format!(
+                    "{} \u{00b7} {n} candidate{}",
+                    neighbor.name,
+                    if n == 1 { "" } else { "s" }
+                )
+            } else {
+                neighbor.name.clone()
+            }
+        } else {
+            neighbor.name.clone()
+        };
         painter.text(
             n_rect.min + vec2(6.0, 4.0),
             egui::Align2::LEFT_TOP,
-            &neighbor.name,
+            neighbor_label,
             egui::FontId::proportional(11.0),
             t.muted,
         );
-        if pointer_activated {
-            if let Some(pos) = pointer_pos {
-                if n_clipped.contains(pos) {
+        if let Some(pos) = pointer_pos {
+            if n_clipped.contains(pos) && !active_rect.contains(pos) {
+                pointer_over_neighbor = true;
+                if pointer_activated {
                     clicked_neighbor = Some(neighbor.id);
                 }
             }
@@ -213,16 +254,9 @@ pub fn render_level_canvas(
     }
 
     if let Some(nid) = clicked_neighbor {
-        let active_min = state.viewport.world_to_screen(level.world_pos);
-        let active_max = state.viewport.world_to_screen(
-            level.world_pos + IVec2::new(level.size_px.x as i32, level.size_px.y as i32),
-        );
-        let active_rect = Rect::from_two_pos(active_min, active_max);
-        if !pointer_pos.is_some_and(|p| active_rect.contains(p)) {
-            cx.emit(mv_ui_api::events::EditorEvent::OpenDocument(
-                mv_core::command::DocKind::Level(nid),
-            ));
-        }
+        cx.emit(mv_ui_api::events::EditorEvent::OpenDocument(
+            mv_core::command::DocKind::Level(nid),
+        ));
     }
 
     // 3. Draw Active Level Bounds with theme-matched surface & shadow
@@ -262,18 +296,7 @@ pub fn render_level_canvas(
         StrokeKind::Outside,
     );
 
-    // 3. Grid Drawing (strictly inside level bounds, never outside)
-    if state.grid_visible && clipped_level_rect.is_positive() {
-        draw_grid(
-            &painter,
-            clipped_level_rect,
-            &state.viewport,
-            active_grid_size.x.max(1),
-            &t,
-        );
-    }
-
-    // 4. Layer Render Loop with Viewport Culling
+    // 3. Layer Render Loop with Viewport Culling
     let (vis_min, vis_max) = state.viewport.visible_world_bounds();
     let level_offscreen = level_max_world.x < vis_min.x
         || level_min_world.x > vis_max.x
@@ -282,6 +305,11 @@ pub fn render_level_canvas(
 
     if !level_offscreen {
         let active_world = cx.project().level_and_world(level.id).map(|(w, _)| w);
+        let erased_above = if state.auto_rules_visible {
+            compute_erased_above_map(level, cx.project(), active_world)
+        } else {
+            std::collections::HashMap::new()
+        };
         // Render layers in `defs.layers` bottom-to-top order (`rev()`) so the topmost
         // layer in the Layers panel always renders on top of lower layers (including
         // `Auto` layers interleaved with `IntGrid` / `Tiles` / `Entities` layers).
@@ -327,12 +355,25 @@ pub fn render_level_canvas(
                     is_active,
                     show_intgrid_overlay: state.intgrid_overlay,
                     show_collisions: state.collisions_visible,
+                    show_auto_rules: state.auto_rules_visible,
+                    erased_cells: erased_above.get(&def.id),
                     opacity: layer.opacity.clamp(0.0, 1.0),
                     assets: cx.assets(),
                 };
                 handler.render(&mut layer_ctx);
             }
         }
+    }
+
+    // 4. Grid Drawing (always on top of tiles, strictly inside level bounds)
+    if state.grid_visible && clipped_level_rect.is_positive() {
+        draw_grid(
+            &painter,
+            clipped_level_rect,
+            &state.viewport,
+            active_grid_size.x.max(1),
+            &t,
+        );
     }
 
     // 4a. Level custom field overlays & smart-color border
@@ -562,8 +603,36 @@ pub fn render_level_canvas(
             };
 
             tool.render_overlay(&painter, &cv, cx, clipped_level_rect);
-            tool.on_input(&mut cv, cx);
+            if !pointer_over_neighbor && !is_entity_ref_pick {
+                tool.on_input(&mut cv, cx);
+            }
         }
+    }
+
+    // 5b. Cross-level EntityRef pick overlay & banner (works with any active tool/layer)
+    if let Some(Ok(ref pick)) = active_ref_pick {
+        let primary_clicked = response.clicked_by(egui::PointerButton::Primary) && !is_panning;
+        crate::ref_pick_overlay::render_entity_ref_pick_overlay(
+            ui,
+            &painter,
+            &state.viewport,
+            level,
+            available_rect,
+            pointer_pos,
+            pointer_over_neighbor,
+            primary_clicked,
+            pick,
+            cx,
+            &t,
+        );
+        crate::ref_pick_overlay::render_entity_ref_pick_banner(
+            ui,
+            available_rect,
+            Some(level.id),
+            pick,
+            cx,
+            &t,
+        );
     }
 
     // 6. Floating Properties Window (if enabled)
@@ -648,6 +717,107 @@ pub fn neighbor_levels<'a>(
         .iter()
         .filter(|l| l.id != active.id && l.world_depth == active.world_depth)
         .collect()
+}
+
+/// Computes, for each layer in `project.defs.layers`, the set of grid cells `(x, y)` erased
+/// by **higher** visible layers whose active auto-rules have `erase_rules_below == true`.
+fn compute_erased_above_map(
+    level: &Level,
+    project: &mv_core::project::Project,
+    active_world: Option<&mv_core::world::World>,
+) -> std::collections::HashMap<mv_core::id::LayerDefId, std::collections::HashSet<(i32, i32)>> {
+    use std::collections::{hash_map::DefaultHasher, HashMap, HashSet};
+    use std::hash::{Hash, Hasher};
+
+    use mv_core::auto_rules_eval::evaluate_auto_rules_with_excludes;
+    use mv_core::layer::{LayerData, LayerKind};
+
+    let any_erase = project.defs.layers.iter().any(|d| {
+        d.layer_has_auto_rules()
+            && d.auto_rule_groups
+                .iter()
+                .filter(|g| g.active)
+                .flat_map(|g| &g.rules)
+                .any(|r| r.active && r.erase_rules_below)
+    });
+    if !any_erase {
+        return HashMap::new();
+    }
+
+    let mut cumulative: HashSet<(i32, i32)> = HashSet::new();
+    let mut out: HashMap<mv_core::id::LayerDefId, HashSet<(i32, i32)>> = HashMap::new();
+
+    // `defs.layers` is ordered top-to-bottom.
+    for def in &project.defs.layers {
+        if !cumulative.is_empty() {
+            out.insert(def.id, cumulative.clone());
+        }
+        if !active_world.is_none_or(|w| w.layer_renders_in_world(def, &project.defs.layers)) {
+            continue;
+        }
+        let Some(inst) = level.layer(def.id) else {
+            continue;
+        };
+        if !inst.visible || !def.layer_has_auto_rules() {
+            continue;
+        }
+        let erase_rule_ids: HashSet<mv_core::id::AutoRuleId> = def
+            .auto_rule_groups
+            .iter()
+            .filter(|g| g.active)
+            .flat_map(|g| &g.rules)
+            .filter(|r| r.active && r.erase_rules_below)
+            .map(|r| r.id)
+            .collect();
+        if erase_rule_ids.is_empty() {
+            continue;
+        }
+
+        let (src_grid, src_vals) = if def.kind == LayerKind::Auto {
+            let Some(src_id) = def.auto_source_layer_def_id else {
+                continue;
+            };
+            let Some(src_def) = project.defs.layers.iter().find(|l| l.id == src_id) else {
+                continue;
+            };
+            let Some(src_inst) = level.layer(src_id) else {
+                continue;
+            };
+            let LayerData::IntGrid(ref g) = src_inst.data else {
+                continue;
+            };
+            (g, src_def.int_grid_values.as_slice())
+        } else {
+            let LayerData::IntGrid(ref g) = inst.data else {
+                continue;
+            };
+            (g, def.int_grid_values.as_slice())
+        };
+
+        let mut hasher = DefaultHasher::new();
+        level.id.hash(&mut hasher);
+        def.id.hash(&mut hasher);
+        let seed = hasher
+            .finish()
+            .wrapping_add(inst.auto_seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+        let biomes: Vec<String> = level.biome.iter().cloned().collect();
+        let tiles = evaluate_auto_rules_with_excludes(
+            src_grid,
+            src_vals,
+            &def.auto_rule_groups,
+            &def.exclude_tiles,
+            &biomes,
+            None,
+            seed,
+        );
+        for tile in tiles {
+            if erase_rule_ids.contains(&tile.rule_id) {
+                cumulative.insert((tile.x, tile.y));
+            }
+        }
+    }
+
+    out
 }
 
 #[cfg(test)]

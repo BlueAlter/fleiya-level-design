@@ -48,6 +48,7 @@ pub fn render_animation_panel(
         .resizable(true)
         .frame(Frame::new().fill(t.panel))
         .show(ui, |ui| {
+            theme::apply_form_style(ui, t);
             let panel_w = ui.available_width();
             ui.set_max_width(panel_w);
 
@@ -179,15 +180,20 @@ fn render_anchors_list(
                 } else {
                     t.bg
                 };
-                ui.painter().rect_filled(row_rect, CornerRadius::ZERO, fill);
+                ui.painter()
+                    .rect_filled(row_rect, CornerRadius::same(3), fill);
 
                 let stroke = if is_selected {
                     Stroke::new(1.5, t.accent)
                 } else {
                     t.hairline()
                 };
-                ui.painter()
-                    .rect_stroke(row_rect, CornerRadius::ZERO, stroke, StrokeKind::Inside);
+                ui.painter().rect_stroke(
+                    row_rect,
+                    CornerRadius::same(3),
+                    stroke,
+                    StrokeKind::Inside,
+                );
 
                 // Thumbnail box
                 let thumb_size = 22.0;
@@ -430,10 +436,10 @@ fn render_frames_list(
 
                         let bg_fill = if idx % 2 == 0 { t.bg } else { t.sunken };
                         ui.painter()
-                            .rect_filled(row_rect, CornerRadius::ZERO, bg_fill);
+                            .rect_filled(row_rect, CornerRadius::same(3), bg_fill);
                         ui.painter().rect_stroke(
                             row_rect,
-                            CornerRadius::ZERO,
+                            CornerRadius::same(3),
                             t.hairline(),
                             StrokeKind::Inside,
                         );
@@ -554,8 +560,13 @@ fn draw_thumb(
     tileset_id: mv_core::id::TilesetDefId,
     tile_id: u32,
 ) {
-    painter.rect_filled(rect, CornerRadius::ZERO, t.sunken);
-    painter.rect_stroke(rect, CornerRadius::ZERO, t.hairline(), StrokeKind::Inside);
+    painter.rect_filled(rect, CornerRadius::same(2), t.sunken);
+    painter.rect_stroke(
+        rect,
+        CornerRadius::same(2),
+        t.hairline(),
+        StrokeKind::Inside,
+    );
     let tr = TileRef {
         tileset_id,
         tile_id,

@@ -421,6 +421,9 @@ pub struct LayerDef {
     /// Ordered Auto-Layer rule groups (used when `uses_auto_rules()` is true).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub auto_rule_groups: Vec<AutoLayerRuleGroup>,
+    /// Per-layer exclude tile definitions referenced by rule `exclude_pattern` matrices.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub exclude_tiles: Vec<crate::auto_rules::ExcludeTileDef>,
     /// Required entity tags whitelist (for `LayerKind::Entities`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub required_tags: Vec<String>,
@@ -463,6 +466,7 @@ impl Default for LayerDef {
             biome_field_id: None,
             biome_enum_id: None,
             auto_rule_groups: Vec::new(),
+            exclude_tiles: Vec::new(),
             required_tags: Vec::new(),
             excluded_tags: Vec::new(),
         }
@@ -484,6 +488,11 @@ impl LayerDef {
     pub fn uses_auto_rules(&self) -> bool {
         matches!(self.kind, LayerKind::Auto)
             || (matches!(self.kind, LayerKind::IntGrid) && self.has_any_tileset())
+    }
+
+    /// Returns `true` if this layer has at least one auto-rule group and at least one bound tileset.
+    pub fn layer_has_auto_rules(&self) -> bool {
+        !self.auto_rule_groups.is_empty() && self.has_any_tileset()
     }
 
     /// Returns all unique tileset IDs bound to this layer (`tileset_id` first, then `tileset_ids`).
@@ -756,6 +765,23 @@ mod tests {
         assert_eq!(layer.biome_enum_id, None);
         layer.biome_enum_id = Some(EnumDefId(42));
         assert_eq!(layer.biome_enum_id, Some(EnumDefId(42)));
+    }
+
+    #[test]
+    fn test_layer_has_auto_rules() {
+        let mut layer = LayerDef::new(LayerDefId(1), "Props", LayerKind::Auto);
+        assert!(!layer.layer_has_auto_rules());
+
+        layer
+            .auto_rule_groups
+            .push(AutoLayerRuleGroup::new(AutoRuleGroupId(1), "Default"));
+        assert!(!layer.layer_has_auto_rules());
+
+        layer.tileset_id = Some(TilesetDefId(7));
+        assert!(layer.layer_has_auto_rules());
+
+        layer.auto_rule_groups.clear();
+        assert!(!layer.layer_has_auto_rules());
     }
 
     #[test]

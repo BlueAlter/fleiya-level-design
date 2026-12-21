@@ -164,6 +164,7 @@ fn test_remove_tileset_def_command_cascade_and_revert() {
         opacity: 1.0,
         px_offset: glam::IVec2::ZERO,
         doc: None,
+        auto_seed: 0,
         data: LayerData::Tiles(tile_grid),
     });
 

@@ -109,6 +109,6 @@ pub fn render_tile_picker_modal(app: &mut ShellApp, ctx: &Context, state: &mut E
             state.tile_picker.target = None;
             state.tile_picker.target_val_id = None;
         }
-        TilePickerEvent::None => {}
+        TilePickerEvent::None | TilePickerEvent::SecondaryClicked(_) => {}
     }
 }

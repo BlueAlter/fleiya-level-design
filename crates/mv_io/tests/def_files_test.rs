@@ -84,7 +84,7 @@ fn save_writes_one_file_per_kind_and_refs_in_order() {
     let raw = fs::read_to_string(&project_file).expect("read project file");
     let value: serde_json::Value = serde_json::from_str(&raw).expect("parse project");
     assert_eq!(value["format"], "mapveil.project");
-    assert_eq!(value["version"], 3);
+    assert_eq!(value["version"], 4);
     assert!(value.get("defs").is_none(), "inline defs must be gone");
     assert_eq!(value["def_refs"]["layers"][0]["id"], 5);
     assert_eq!(value["def_refs"]["layers"][1]["id"], 6);
@@ -103,7 +103,7 @@ fn save_writes_one_file_per_kind_and_refs_in_order() {
     assert_eq!(loaded.defs.enums, project.defs.enums);
     assert_eq!(loaded.defs.entities, project.defs.entities);
     assert_eq!(loaded.defs.layers, project.defs.layers);
-    assert_eq!(loaded.version, 3);
+    assert_eq!(loaded.version, 4);
     assert_eq!(loaded.iid, project.iid);
     assert_eq!(loaded.iid_seed, project.iid_seed);
     assert_eq!(loaded.next_iid, project.next_iid);
@@ -124,7 +124,9 @@ fn seeded_project_iid_metadata_survives_round_trip() {
     assert!(loaded.iid.is_valid());
     assert_eq!(loaded.iid_seed, 0xDEAD_BEEF);
     assert_eq!(loaded.next_iid, project.next_iid);
-    assert_eq!(loaded, project);
+    let mut expected = project;
+    expected.version = mv_io::SUPPORTED_VERSION;
+    assert_eq!(loaded, expected);
 
     let _ = fs::remove_dir_all(&dir);
 }
@@ -237,7 +239,7 @@ fn legacy_v2_project_without_iids_loads_fills_and_saves_version_three() {
     }
 
     let loaded = load_project(&project_file).expect("legacy project loads");
-    assert_eq!(loaded.version, 3);
+    assert_eq!(loaded.version, 4);
     assert!(loaded.iid.is_valid());
     let loaded_world = loaded.world(WorldId(2)).expect("world loaded");
     assert!(loaded_world.iid.is_valid());
@@ -268,7 +270,7 @@ fn legacy_v2_project_without_iids_loads_fills_and_saves_version_three() {
     let saved_project: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(&project_file).expect("read saved project"))
             .expect("parse saved project");
-    assert_eq!(saved_project["version"], 3);
+    assert_eq!(saved_project["version"], 4);
     assert_eq!(saved_project["iid"], loaded.iid.as_str());
     assert_eq!(saved_project["iid_seed"], 0);
     assert_eq!(saved_project["next_iid"], 6);
@@ -329,13 +331,13 @@ fn version_one_inline_defs_load_and_convert_on_save() {
 
     let loaded = load_project(&project_file).expect("v1 project loads");
     assert_eq!(loaded.defs, project.defs);
-    assert_eq!(loaded.version, 3);
+    assert_eq!(loaded.version, 4);
 
     save_project(&loaded, &project_file).expect("converting save succeeds");
 
     let raw = fs::read_to_string(&project_file).expect("read converted project");
     let value: serde_json::Value = serde_json::from_str(&raw).expect("parse converted project");
-    assert_eq!(value["version"], 3);
+    assert_eq!(value["version"], 4);
     assert!(value.get("defs").is_none());
     assert!(value["def_refs"]["tilesets"].is_array());
     assert!(dir.join("tilesets/Dungeon.mvt").exists());

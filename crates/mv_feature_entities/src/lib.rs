@@ -21,6 +21,7 @@ pub mod stroke;
 pub mod tile_paint;
 pub mod tool_helpers;
 pub mod tools;
+pub mod transform;
 pub mod view;
 pub mod visual_effects;
 
@@ -44,7 +45,8 @@ pub use field_instance_commands::{EntityFieldUpdate, SetEntityFieldValuesCommand
 pub use handler::EntitiesLayerHandler;
 pub use helpers::{
     count_entity_def_instances, filter_entity_choices, find_entity_def_instances,
-    find_entity_location, next_entity_id, EntityLocation,
+    find_entity_location, next_entity_id, ref_candidates_by_level, target_label_for_field,
+    EntityLocation,
 };
 pub use inspector::EntityInspectorSection;
 pub use instance_commands::{
@@ -55,13 +57,18 @@ pub use limits::{
     can_place_with_limits, instances_in_limit_scope, PlaceEntityWithLimitsCommand,
     ScopedEntityLocation,
 };
-pub use overlays::{paint_diamond_marker, paint_link_line};
+pub use overlays::{paint_diamond_marker, paint_link_line, paint_link_line_scaled, LinkMetrics};
 pub use panel::EntitiesPanel;
 pub use stroke::{next_stroke_id, FocusStrokeTracker, StrokeTracker};
 pub use tile_paint::paint_entity_tile;
 pub use tools::{
     active_entities_layer, clamp_position, grid_size, local_pos, pick_entity_at, placement_def_id,
     selected_in_level, snap_to_grid, EntityCanvasTool,
+};
+pub use transform::{
+    entity_corners_px, entity_pivot_px, entity_rotated_quad_px, flip_horizontal, flip_vertical,
+    hit_test_entity_local, normalize_rotation, rotate_by, EntityTransformUpdate,
+    SetEntityTransformCommand,
 };
 pub use view::EntityDefDocumentView;
 pub use visual_effects::{

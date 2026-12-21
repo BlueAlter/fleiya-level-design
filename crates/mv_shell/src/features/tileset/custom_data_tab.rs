@@ -18,7 +18,6 @@ use super::custom_data_item::{
     icon_for_type, join_array_values, render_custom_data_card, split_array_values,
     TileCustomDataEntry,
 };
-use super::dialog::{show_tileset_dialog, TilesetDialogState};
 use super::entry_menu::entries_context_menu;
 use super::state::TilesetViewState;
 use crate::shared::ui::drag_list::{paint_placeholder, DragOutcome, DragTheme};
@@ -134,6 +133,7 @@ pub(super) fn render_entries_scroll(
         .auto_shrink([false, false])
         .show(ui, |ui| {
             let avail_w = ui.available_width().max(1.0);
+            ui.set_min_width(avail_w);
             ui.set_max_width(avail_w);
             ui.spacing_mut().item_spacing.y = 6.0;
             let display_slots = drag.layout(entries.len());
@@ -141,7 +141,9 @@ pub(super) fn render_entries_scroll(
             for slot in display_slots {
                 match slot {
                     DragSlot::Placeholder => {
-                        let ph_h = drag.row_size().map_or(62.0, |s| s.y);
+                        let ph_h = drag
+                            .row_size()
+                            .map_or(mv_canvas::theme::FORM_CONTROL_H * 2.0, |s| s.y);
                         let (ph_rect, _) =
                             ui.allocate_exact_size(vec2(avail_w, ph_h), Sense::hover());
                         paint_placeholder(ui.painter(), ph_rect, &drag_theme);
@@ -237,18 +239,20 @@ pub(super) fn render_entries_footer(
     entries: &mut Vec<TileCustomDataEntry>,
     dirty: &mut bool,
 ) {
-    let avail_w = ui.available_width().max(160.0);
-    let btns_w = avail_w.max(120.0);
+    let avail_w = ui.available_width().max(1.0);
+    let footer_h = mv_canvas::theme::FORM_CONTROL_H;
 
     ui.horizontal(|ui| {
+        ui.set_min_width(avail_w);
+        ui.set_max_width(avail_w);
         ui.spacing_mut().item_spacing.x = 6.0;
-        ui.allocate_ui(vec2(btns_w, 26.0), |ui| {
+        ui.allocate_ui(vec2(avail_w, footer_h), |ui| {
             if let Some(ft) =
                 crate::features::entities::field_type_grid::render_add_field_buttons_for_enums(
                     ui,
                     &project.defs.enums,
                     t,
-                    btns_w,
+                    avail_w,
                     "ts_cd_grid",
                     false,
                     false,
@@ -266,61 +270,105 @@ pub(super) fn render_entries_footer(
     });
 }
 
-/// Handles the tile-picker modal for `Tile` / `Array(Tile)` entries.
+/// Computes tile grid columns for `tileset` given an optional texture width in pixels.
+fn tileset_cols(tileset: &TilesetDef, tex_width: Option<f32>) -> u32 {
+    let Some(w) = tex_width else {
+        return 1;
+    };
+    let tw = tileset.tile_size.x.max(1);
+    let eff_w = (w as u32).saturating_sub(tileset.padding * 2);
+    ((eff_w + tileset.spacing) / (tw + tileset.spacing)).max(1)
+}
+
+/// Handles the shared `TilePicker` modal for `Tile` / `Array(Tile)` entries.
+/// Used by both Custom Data and Collision Custom Data panels.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn handle_entries_tile_picker(
     ctx: &egui::Context,
     dialog_salt: &str,
     tileset_id: mv_core::id::TilesetDefId,
     project: &Project,
+    project_root: Option<&std::path::Path>,
     assets: &dyn AssetService,
     tile_pick_req: Option<(usize, Option<usize>)>,
     entries: &mut [TileCustomDataEntry],
     dirty: &mut bool,
 ) {
-    let dialog_id = egui::Id::new(dialog_salt);
-    let mut dialog = ctx.data_mut(|d| {
-        d.get_temp::<TilesetDialogState>(dialog_id)
-            .unwrap_or_default()
-    });
+    use crate::shared::ui::tile_picker::{TilePicker, TilePickerEvent, TilesetData};
+
+    let picker_id = egui::Id::new(("shared_tile_picker", dialog_salt));
+    let mut picker = ctx.data_mut(|d| d.get_temp::<TilePicker>(picker_id).unwrap_or_default());
+    picker.set_project_root(project_root);
+
+    let Some(tileset_def) = project.defs.tileset(tileset_id) else {
+        ctx.data_mut(|d| d.insert_temp(picker_id, picker));
+        return;
+    };
+    let tex_width = assets
+        .load_texture(ctx, &tileset_def.path)
+        .ok()
+        .map(|tex| tex.size_vec2().x);
+    let cols = tileset_cols(tileset_def, tex_width);
+
     if let Some((entry_idx, elem_opt)) = tile_pick_req {
         let target_key = match elem_opt {
             Some(e_idx) => format!("{entry_idx}:{e_idx}"),
             None => format!("{entry_idx}"),
         };
-        dialog.open(target_key, Some(tileset_id), None);
+        let existing_tile_id = entries.get(entry_idx).and_then(|entry| match elem_opt {
+            Some(e_idx) => split_array_values(&entry.value)
+                .get(e_idx)
+                .and_then(|s| s.trim().parse::<u32>().ok()),
+            None => entry.value.trim().parse::<u32>().ok(),
+        });
+        picker.open_tile_id(Some(target_key), Some(tileset_id), existing_tile_id, cols);
     }
-    if let Some((target_key, tile_ref_opt)) = show_tileset_dialog(ctx, &mut dialog, project, assets)
-    {
-        let mut parts = target_key.split(':');
-        if let Some(Ok(entry_idx)) = parts.next().map(str::parse::<usize>) {
-            if let Some(entry) = entries.get_mut(entry_idx) {
-                let new_val = tile_ref_opt
-                    .map(|tr| tr.tile_id.to_string())
-                    .unwrap_or_default();
-                if let Some(Ok(e_idx)) = parts.next().map(str::parse::<usize>) {
-                    let mut elems = split_array_values(&entry.value);
-                    if let Some(el) = elems.get_mut(e_idx) {
-                        *el = new_val;
-                        entry.value = join_array_values(&elems);
-                        *dirty = true;
+
+    if picker.is_open {
+        let ts_data = TilesetData::from(tileset_def);
+        let current_sel = picker.selected_tile_rect;
+        match picker.show(ctx, &ts_data, current_sel) {
+            TilePickerEvent::Selected(tile_rect) => {
+                if let Some(target_key) = picker.target_val_id.clone() {
+                    let tile_id = tile_rect.row * cols + tile_rect.col;
+                    let mut parts = target_key.split(':');
+                    if let Some(Ok(entry_idx)) = parts.next().map(str::parse::<usize>) {
+                        if let Some(entry) = entries.get_mut(entry_idx) {
+                            let new_val = tile_id.to_string();
+                            if let Some(Ok(e_idx)) = parts.next().map(str::parse::<usize>) {
+                                let mut elems = split_array_values(&entry.value);
+                                if let Some(el) = elems.get_mut(e_idx) {
+                                    *el = new_val;
+                                    entry.value = join_array_values(&elems);
+                                    *dirty = true;
+                                }
+                            } else {
+                                entry.value = new_val;
+                                *dirty = true;
+                            }
+                        }
                     }
-                } else {
-                    entry.value = new_val;
-                    *dirty = true;
                 }
+                picker.close();
             }
+            TilePickerEvent::Closed => {
+                picker.close();
+            }
+            TilePickerEvent::None | TilePickerEvent::SecondaryClicked(_) => {}
         }
     }
-    ctx.data_mut(|d| d.insert_temp(dialog_id, dialog));
+
+    ctx.data_mut(|d| d.insert_temp(picker_id, picker));
 }
 
 /// Renders the resizable Custom Data right panel using [`SidePanelShell`].
+#[allow(clippy::too_many_arguments)]
 pub fn render_custom_data_panel(
     ui: &mut Ui,
     t: &Tokens,
     tileset: &TilesetDef,
     project: &Project,
+    project_root: Option<&std::path::Path>,
     assets: &dyn AssetService,
     state: &mut TilesetViewState,
     commands: &mut Vec<Box<dyn Command>>,
@@ -413,6 +461,7 @@ pub fn render_custom_data_panel(
         "ts_cd_tile_picker_dialog",
         tileset.id,
         project,
+        project_root,
         assets,
         tile_pick_req.into_inner(),
         &mut entries,

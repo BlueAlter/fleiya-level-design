@@ -12,6 +12,7 @@ use crate::ShellApp;
 /// Renders the animation toolbar row adjacent to the TILE ATLAS mode selector.
 pub fn render_animation_toolbar(app: &mut ShellApp, ui: &mut Ui, t: &Tokens, tileset: &TilesetDef) {
     ui.horizontal(|ui| {
+        mv_canvas::theme::apply_form_style(ui, t);
         ui.spacing_mut().item_spacing.x = 6.0;
 
         // 1. Play / Pause button

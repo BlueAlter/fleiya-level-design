@@ -4,7 +4,7 @@ use crate::selection::Selection;
 use crate::session::{CanvasPickMode, TileSelection};
 use mv_core::command::DocKind;
 use mv_core::defs::TilesetRect;
-use mv_core::id::{EntityId, LayerDefId, LevelId, TilesetDefId};
+use mv_core::id::{AutoRuleGroupId, AutoRuleId, EntityId, LayerDefId, LevelId, TilesetDefId};
 
 /// High-level events emitted by document views or panels to the shell loop.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,6 +21,11 @@ pub enum EditorEvent {
     SetActiveLevel(Option<LevelId>),
     /// Updates the currently active layer definition ID.
     SetActiveLayer(Option<LayerDefId>),
+    /// Updates the selected Auto-Layer rule group and rule (synced between Layers workspace and Inspector).
+    SetSelectedAutoRule {
+        group_id: Option<AutoRuleGroupId>,
+        rule_id: Option<AutoRuleId>,
+    },
     /// Updates the currently active tool name.
     SetActiveTool(String),
     /// Updates the tile palette selection.
@@ -29,6 +34,15 @@ pub enum EditorEvent {
     SetActiveIntGridValue(Option<i32>),
     /// Starts or cancels an interactive canvas pick mode (e.g. Point or EntityRef).
     SetCanvasPickMode(Option<CanvasPickMode>),
+    /// Commits a cross-level `EntityRef` pick from the level canvas regardless of active tool.
+    PickEntityRef {
+        source_level_id: LevelId,
+        source_entity_id: EntityId,
+        field_name: String,
+        array_index: Option<usize>,
+        target_level_id: LevelId,
+        target_entity_id: EntityId,
+    },
     /// Requests opening the shared TilePicker for an entity instance field.
     OpenEntityFieldTilePicker {
         level_id: LevelId,

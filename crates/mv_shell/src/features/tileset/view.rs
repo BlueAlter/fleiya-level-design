@@ -221,11 +221,13 @@ pub fn render_tileset_view(app: &mut ShellApp, ui: &mut Ui) {
     if app.tileset_view_state.active_sub_tab == CUSTOM_DATA_SUB_TAB {
         if let Some(ref ts) = tileset {
             let mut commands = Vec::new();
+            let project_root = app.project_path.as_deref().and_then(|p| p.parent());
             super::custom_data_tab::render_custom_data_panel(
                 ui,
                 &t,
                 ts,
                 &app.project,
+                project_root,
                 app.assets.as_ref(),
                 &mut app.tileset_view_state,
                 &mut commands,
@@ -253,11 +255,13 @@ pub fn render_tileset_view(app: &mut ShellApp, ui: &mut Ui) {
     } else if app.tileset_view_state.active_sub_tab == COLLISION_SUB_TAB {
         if let Some(ref ts) = tileset {
             let mut commands = Vec::new();
+            let project_root = app.project_path.as_deref().and_then(|p| p.parent());
             super::collision_panel::render_collision_panel(
                 ui,
                 &t,
                 ts,
                 &app.project,
+                project_root,
                 app.assets.as_ref(),
                 &mut app.tileset_view_state,
                 &mut commands,

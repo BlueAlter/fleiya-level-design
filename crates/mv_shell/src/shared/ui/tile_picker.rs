@@ -30,6 +30,8 @@ pub enum TilePickerEvent {
     None,
     /// A tile or multi-tile rectangular region was selected.
     Selected(TileRect),
+    /// A tile was right-clicked (used by callers with `allow_right_click_unselect`).
+    SecondaryClicked(TileRect),
     /// The popup was closed via Escape, Close button, or clicking the backdrop.
     Closed,
 }
@@ -151,6 +153,10 @@ pub struct TilePicker {
     pub marking_colors: HashMap<u32, egui::Color32>,
     /// Optional set of animation anchor tile IDs to badge in the picker.
     pub anim_tiles: std::collections::HashSet<u32>,
+    /// Optional set of already-selected tile IDs highlighted in red (e.g. Exclude Tiles).
+    pub selected_tile_ids: std::collections::HashSet<u32>,
+    /// When `true`, right-clicking a tile emits [`TilePickerEvent::SecondaryClicked`] without closing.
+    pub allow_right_click_unselect: bool,
 }
 
 impl Default for TilePicker {
@@ -178,6 +184,8 @@ impl Default for TilePicker {
             project_root: None,
             marking_colors: HashMap::new(),
             anim_tiles: std::collections::HashSet::new(),
+            selected_tile_ids: std::collections::HashSet::new(),
+            allow_right_click_unselect: false,
         }
     }
 }
@@ -542,9 +550,13 @@ impl TilePicker {
         };
 
         let bg_handle = self.page_background(ui.ctx());
-        let has_overlays = !self.marking_colors.is_empty() || !self.anim_tiles.is_empty();
+        let has_overlays = !self.marking_colors.is_empty()
+            || !self.anim_tiles.is_empty()
+            || !self.selected_tile_ids.is_empty();
         let marking_colors = &self.marking_colors;
         let anim_tiles = &self.anim_tiles;
+        let selected_tile_ids = &self.selected_tile_ids;
+        let danger_col = t.bad;
         let mut overlay =
             |painter: &egui::Painter, (col, row): (u32, u32), cell_rect: egui::Rect| {
                 let tid = grid.tile_id(col, row);
@@ -565,6 +577,19 @@ impl TilePicker {
                         badge,
                         egui::CornerRadius::ZERO,
                         egui::Color32::from_rgb(80, 210, 120),
+                    );
+                }
+                if selected_tile_ids.contains(&tid) {
+                    painter.rect_filled(
+                        cell_rect,
+                        egui::CornerRadius::ZERO,
+                        danger_col.gamma_multiply(0.28),
+                    );
+                    painter.rect_stroke(
+                        cell_rect,
+                        egui::CornerRadius::ZERO,
+                        egui::Stroke::new(2.0, danger_col),
+                        egui::StrokeKind::Inside,
                     );
                 }
             };
@@ -611,6 +636,13 @@ impl TilePicker {
                     self.selected_tile_rect = Some(sel);
                     self.is_open = false;
                     *event = TilePickerEvent::Selected(sel);
+                }
+                AtlasEvent::Clicked {
+                    cell,
+                    button: PointerButton::Secondary,
+                    ..
+                } if self.allow_right_click_unselect => {
+                    *event = TilePickerEvent::SecondaryClicked(TileRect::single(cell.0, cell.1));
                 }
                 _ => {}
             }

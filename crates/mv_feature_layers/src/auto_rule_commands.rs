@@ -165,7 +165,7 @@ impl Command for UpdateAutoRuleCommand {
     }
 
     fn focus(&self) -> Option<DocKind> {
-        Some(DocKind::LayerDef(self.layer_id))
+        None
     }
 
     fn as_any(&self) -> &dyn std::any::Any {

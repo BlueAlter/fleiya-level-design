@@ -220,11 +220,9 @@ fn main() -> eframe::Result {
             if let mv_shell::features::project::startup::StartupTarget::Project(path) =
                 startup_target
             {
-                if let Err(e) = shell.open_project_from_path(&path) {
-                    tracing::warn!("Failed to auto-load project {}: {e}", path.display());
+                if let Err(e) = shell.open_target_from_path(&path) {
+                    tracing::warn!("Failed to auto-load {}: {e}", path.display());
                     shell.open_launcher();
-                } else {
-                    shell.open_first_level();
                 }
             }
 

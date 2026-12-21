@@ -232,7 +232,9 @@ pub fn render_world_canvas(
                 }
             }
         } else if response.clicked() && now >= state.suppress_open_until {
+            let additive = ui.input(|i| i.modifiers.command || i.modifiers.shift);
             match hovered {
+                Some(level_id) if additive => toggle_level_selection(state, cx, level_id),
                 Some(level_id) => select_level(state, cx, level_id),
                 None => clear_selection(state, cx),
             }
@@ -241,6 +243,111 @@ pub fn render_world_canvas(
 
     draw_drag_preview(&painter, world, state, &t);
     draw_footer(&painter, rect, world, state, &t);
+
+    // Keep `EntityRef` pick mode visible and cancellable while browsing World mode.
+    if let Some(mv_ui_api::session::CanvasPickMode::EntityRef {
+        level_id: src_lvl_id,
+        entity_id: src_ent_id,
+        field_name,
+        ..
+    }) = cx.pick_mode().cloned()
+    {
+        if ui.input(|i| i.key_pressed(Key::Escape)) {
+            cx.emit(EditorEvent::SetCanvasPickMode(None));
+            cx.status("Cancelled pick mode");
+        } else if let Some(src_lvl) = cx.project().level(src_lvl_id) {
+            let Some(src_ent) = src_lvl.entity(src_ent_id) else {
+                cx.emit(EditorEvent::SetCanvasPickMode(None));
+                cx.status("Source entity no longer exists");
+                return;
+            };
+            let field_def = cx
+                .project()
+                .defs
+                .entity(src_ent.def_id)
+                .and_then(|d| d.field_def(&field_name));
+            let mut levels_with_candidates: Vec<(mv_core::id::LevelId, usize)> = Vec::new();
+            for w in &cx.project().worlds {
+                let mut lvls: Vec<&Level> = w.levels.iter().collect();
+                lvls.sort_by_key(|l| (l.world_depth, l.world_pos.y, l.world_pos.x, l.id.0));
+                for l in lvls {
+                    let count = l
+                        .layers
+                        .iter()
+                        .filter_map(|lay| match &lay.data {
+                            mv_core::layer::LayerData::Entities(ents) => Some(ents),
+                            _ => None,
+                        })
+                        .flatten()
+                        .filter(|e| {
+                            let Some(tdef) = cx.project().defs.entity(e.def_id) else {
+                                return false;
+                            };
+                            match field_def {
+                                None => true,
+                                Some(f) => match f.allowed_refs {
+                                    mv_core::fields::AllowedRefs::Any => true,
+                                    mv_core::fields::AllowedRefs::OnlySame => {
+                                        e.def_id == src_ent.def_id
+                                    }
+                                    mv_core::fields::AllowedRefs::OnlySpecificEntity => {
+                                        f.allowed_refs_entity_id == Some(e.def_id)
+                                    }
+                                    mv_core::fields::AllowedRefs::OnlyTags => {
+                                        f.allowed_ref_tags.iter().any(|tag| {
+                                            tdef.tags.iter().any(|tg| tg.eq_ignore_ascii_case(tag))
+                                        })
+                                    }
+                                },
+                            }
+                        })
+                        .count();
+                    if count > 0 {
+                        levels_with_candidates.push((l.id, count));
+                    }
+                }
+            }
+            let total: usize = levels_with_candidates.iter().map(|(_, n)| *n).sum();
+            let msg = if total == 0 {
+                format!("No valid targets in project for '{field_name}'")
+            } else {
+                format!(
+                    "Pick entity for '{field_name}' \u{00b7} {total} in project (from {})",
+                    src_lvl.name
+                )
+            };
+            let banner_pos = rect.center_top() + egui::vec2(-200.0, 10.0);
+            egui::Area::new(ui.id().with("world_entity_ref_pick_banner"))
+                .fixed_pos(banner_pos)
+                .order(egui::Order::Foreground)
+                .show(ui.ctx(), |ui| {
+                    egui::Frame::new()
+                        .fill(t.panel)
+                        .stroke(Stroke::new(1.0, t.accent))
+                        .corner_radius(4.0)
+                        .inner_margin(egui::Margin::symmetric(10, 6))
+                        .show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.label(egui::RichText::new(msg).color(t.ink_strong).size(12.0));
+                                if let Some(&(first_lvl, _)) = levels_with_candidates.first() {
+                                    if ui.button("Next level with candidates").clicked() {
+                                        cx.emit(EditorEvent::OpenDocument(
+                                            mv_core::command::DocKind::Level(first_lvl),
+                                        ));
+                                    }
+                                }
+                                if ui
+                                    .button(egui::RichText::new("CANCEL").color(t.bad))
+                                    .clicked()
+                                {
+                                    cx.emit(EditorEvent::SetCanvasPickMode(None));
+                                    cx.status("Cancelled pick mode");
+                                }
+                            });
+                        });
+                });
+        }
+    }
 }
 
 fn handle_pan_and_zoom(ui: &mut Ui, response: &egui::Response, state: &mut WorldViewState) {
@@ -319,12 +426,27 @@ fn update_drag(
                     .map(|pos| state.viewport.screen_to_world(pos))
                     .or(pointer_world)
                     .unwrap_or(level.world_pos);
-                select_level(state, cx, level_id);
+                let keep_multi = state.is_level_selected(level_id);
+                if !keep_multi {
+                    select_level(state, cx, level_id);
+                }
+                let extras: Vec<(LevelId, IVec2)> = if keep_multi {
+                    state
+                        .selected_levels
+                        .iter()
+                        .copied()
+                        .filter(|id| *id != level_id)
+                        .filter_map(|id| world.level(id).map(|l| (id, l.world_pos)))
+                        .collect()
+                } else {
+                    Vec::new()
+                };
                 state.drag = Some(LevelDrag {
                     level_id,
                     start_world,
                     original_pos: level.world_pos,
                     preview_pos: level.world_pos,
+                    extras,
                     moved: false,
                 });
             }
@@ -382,22 +504,34 @@ fn update_drag(
 fn commit_drag(world: &World, state: &WorldViewState, drag: LevelDrag, cx: &mut EditorCtx) {
     match world.layout {
         WorldLayout::Free | WorldLayout::GridVania => {
-            if drag.preview_pos == drag.original_pos {
+            let delta = drag.preview_pos - drag.original_pos;
+            if delta == IVec2::ZERO {
                 return;
             }
-            let depth = world
-                .level(drag.level_id)
-                .map(|level| level.world_depth)
-                .unwrap_or(state.active_depth);
-            cx.exec(WorldScopedCommand::new(
-                MoveLevelCommand::new(drag.level_id, drag.preview_pos, depth),
-                world.id,
-            ));
-            if let Some(level) = world.level(drag.level_id) {
-                cx.status(format!(
-                    "Moved {} to {}, {}",
-                    level.name, drag.preview_pos.x, drag.preview_pos.y
+            if drag.extras.is_empty() {
+                let depth = world
+                    .level(drag.level_id)
+                    .map(|level| level.world_depth)
+                    .unwrap_or(state.active_depth);
+                cx.exec(WorldScopedCommand::new(
+                    MoveLevelCommand::new(drag.level_id, drag.preview_pos, depth),
+                    world.id,
                 ));
+                if let Some(level) = world.level(drag.level_id) {
+                    cx.status(format!(
+                        "Moved {} to {}, {}",
+                        level.name, drag.preview_pos.x, drag.preview_pos.y
+                    ));
+                }
+            } else {
+                let mut positions = Vec::with_capacity(1 + drag.extras.len());
+                positions.push((drag.level_id, drag.preview_pos));
+                for (id, orig_pos) in drag.extras {
+                    positions.push((id, orig_pos + delta));
+                }
+                let count = positions.len();
+                cx.exec(SetLevelPositionsCommand::new(world.id, positions));
+                cx.status(format!("Moved {count} levels"));
             }
         }
         WorldLayout::LinearHorizontal | WorldLayout::LinearVertical => {
@@ -427,24 +561,26 @@ fn draw_levels(
         .iter()
         .filter(|level| level_screen_rect(level, &state.viewport).intersects(canvas_rect))
         .collect();
-    // Inactive depths first so the active depth paints on top of overlapping levels.
-    visible.sort_by_key(|level| level.world_depth == state.active_depth);
+    // Paint order: unselected inactive -> unselected active -> selected inactive -> selected active,
+    // so selected levels across any depth stay readable and are never covered by unselected levels.
+    visible.sort_by_key(|level| {
+        let is_active = level.world_depth == state.active_depth;
+        let is_selected = state.is_level_selected(level.id);
+        (is_selected, is_active)
+    });
 
     for level in visible {
         let screen_rect = level_screen_rect(level, &state.viewport);
         let is_active = level.world_depth == state.active_depth;
-        let is_selected = state.selected_level == Some(level.id);
-        let depth_alpha = if is_active { 1.0 } else { 0.45 };
+        let is_selected = state.is_level_selected(level.id);
+        let opaque = is_active || is_selected;
+        let depth_alpha = if opaque { 1.0 } else { 0.45 };
 
         let bg = level
             .effective_bg_color(&cx.project().defs.level_fields, &cx.project().defs.enums)
             .map(|c| egui::Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]))
             .unwrap_or(t.sunken);
-        let fill = if is_active {
-            bg
-        } else {
-            bg.gamma_multiply(0.55)
-        };
+        let fill = if opaque { bg } else { bg.gamma_multiply(0.55) };
         painter.rect_filled(screen_rect, 0.0, fill);
 
         // Render IntGrid cells inside the level rectangle so level shapes are visible in World Mode.
@@ -559,7 +695,7 @@ fn draw_levels(
 }
 
 fn draw_drag_preview(painter: &egui::Painter, world: &World, state: &WorldViewState, t: &Tokens) {
-    let Some(drag) = state.drag else {
+    let Some(drag) = state.drag.as_ref() else {
         return;
     };
     if !drag.moved {
@@ -568,19 +704,28 @@ fn draw_drag_preview(painter: &egui::Painter, world: &World, state: &WorldViewSt
     let Some(level) = world.level(drag.level_id) else {
         return;
     };
-
-    let min = state.viewport.world_to_screen(drag.preview_pos);
-    let max = state.viewport.world_to_screen(
-        drag.preview_pos + IVec2::new(level.size_px.x.max(1) as i32, level.size_px.y.max(1) as i32),
-    );
-    let ghost = Rect::from_two_pos(min, max);
-    painter.rect_filled(ghost, 0.0, theme::tint(t.accent, 0.16));
-    painter.rect_stroke(
-        ghost,
-        0.0,
-        Stroke::new(1.5, t.accent),
-        egui::StrokeKind::Inside,
-    );
+    let delta = drag.preview_pos - drag.original_pos;
+    let draw_ghost = |lvl: &Level, pos: IVec2| -> Rect {
+        let min = state.viewport.world_to_screen(pos);
+        let max = state.viewport.world_to_screen(
+            pos + IVec2::new(lvl.size_px.x.max(1) as i32, lvl.size_px.y.max(1) as i32),
+        );
+        let ghost = Rect::from_two_pos(min, max);
+        painter.rect_filled(ghost, 0.0, theme::tint(t.accent, 0.16));
+        painter.rect_stroke(
+            ghost,
+            0.0,
+            Stroke::new(1.5, t.accent),
+            egui::StrokeKind::Inside,
+        );
+        ghost
+    };
+    let ghost = draw_ghost(level, drag.preview_pos);
+    for &(id, orig_pos) in &drag.extras {
+        if let Some(extra_lvl) = world.level(id) {
+            draw_ghost(extra_lvl, orig_pos + delta);
+        }
+    }
 
     if matches!(
         world.layout,
@@ -642,16 +787,43 @@ pub fn level_screen_rect(level: &Level, viewport: &Viewport) -> Rect {
 }
 
 fn select_level(state: &mut WorldViewState, cx: &mut EditorCtx, level_id: LevelId) {
+    state.selected_levels.clear();
+    state.selected_levels.insert(level_id);
     state.selected_level = Some(level_id);
     cx.emit(EditorEvent::SelectionChanged(Selection::Level(level_id)));
     cx.emit(EditorEvent::SetActiveLevel(Some(level_id)));
 }
 
+fn toggle_level_selection(state: &mut WorldViewState, cx: &mut EditorCtx, level_id: LevelId) {
+    if state.selected_levels.is_empty() {
+        if let Some(prev) = state.selected_level {
+            state.selected_levels.insert(prev);
+        }
+    }
+    if state.selected_levels.contains(&level_id) {
+        state.selected_levels.remove(&level_id);
+        state.selected_level = state.selected_levels.iter().next().copied();
+    } else {
+        state.selected_levels.insert(level_id);
+        state.selected_level = Some(level_id);
+    }
+    match state.selected_level {
+        Some(primary) => {
+            cx.emit(EditorEvent::SelectionChanged(Selection::Level(primary)));
+            cx.emit(EditorEvent::SetActiveLevel(Some(primary)));
+        }
+        None => {
+            cx.emit(EditorEvent::SelectionChanged(Selection::None));
+        }
+    }
+}
+
 fn clear_selection(state: &mut WorldViewState, cx: &mut EditorCtx) {
-    if state.selected_level.is_none() {
+    if state.selected_level.is_none() && state.selected_levels.is_empty() {
         return;
     }
     state.selected_level = None;
+    state.selected_levels.clear();
     cx.emit(EditorEvent::SelectionChanged(Selection::None));
 }
 

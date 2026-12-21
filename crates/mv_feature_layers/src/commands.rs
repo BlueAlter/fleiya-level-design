@@ -86,6 +86,9 @@ impl Command for AddLayerDefCommand {
                 };
 
                 let mut instance = LayerInstance::new(self.def.id, data);
+                if self.def.layer_has_auto_rules() {
+                    instance.auto_seed = mv_core::layer::random_auto_seed();
+                }
                 if let Some(iid) = new_iids.next() {
                     instance.iid = iid;
                 }
@@ -648,6 +651,12 @@ impl Command for ToggleLayerVisibilityCommand {
 
         self.prev_next_iid = Some(p.next_iid);
         let mut instance = LayerInstance::new(self.layer_def_id, LayerData::Auto);
+        if p.defs
+            .layer(self.layer_def_id)
+            .is_some_and(|d| d.layer_has_auto_rules())
+        {
+            instance.auto_seed = mv_core::layer::random_auto_seed();
+        }
         instance.iid = p.allocate_iid();
         if self.next_iid_after.is_none() {
             self.next_iid_after = Some(p.next_iid);
@@ -933,5 +942,26 @@ mod tests {
                 .unwrap()
                 .visible
         );
+    }
+
+    #[test]
+    fn test_add_layer_def_seeds_auto_rule_layer() {
+        let (mut project, _, level_id, _) = setup_test_project_with_layers();
+        let mut def = LayerDef::new(LayerDefId(99), "Props", LayerKind::Auto);
+        def.auto_rule_groups
+            .push(mv_core::auto_rules::AutoLayerRuleGroup::new(
+                mv_core::id::AutoRuleGroupId(1),
+                "Default",
+            ));
+        def.tileset_id = Some(mv_core::id::TilesetDefId(3));
+
+        let mut cmd = AddLayerDefCommand::new(def);
+        cmd.apply(&mut project).expect("apply should succeed");
+
+        let seed = project
+            .level(level_id)
+            .and_then(|l| l.layer(LayerDefId(99)))
+            .map(|inst| inst.auto_seed);
+        assert!(matches!(seed, Some(s) if s != 0));
     }
 }

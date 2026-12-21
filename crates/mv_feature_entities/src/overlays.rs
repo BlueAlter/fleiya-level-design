@@ -53,12 +53,33 @@ pub(crate) fn render_field_overlays(
         } else {
             continue;
         };
-        if matches!(value, FieldValue::Null) && !field.editor_always_show {
-            continue;
+        let scale = field.editor_display_scale.clamp(0.3, 4.0);
+        if matches!(value, FieldValue::Null) {
+            if !field.can_be_null {
+                let font =
+                    FontId::proportional((10.5 * scale * ctx.viewport.zoom).clamp(8.5, 16.0));
+                let pos = pos2(screen_rect.center().x, above_y);
+                above_y -= font.size + 4.0;
+                ctx.painter.text(
+                    pos,
+                    Align2::CENTER_BOTTOM,
+                    "<Value required>",
+                    font,
+                    t.bad.gamma_multiply(ctx.opacity),
+                );
+                continue;
+            }
+            if !field.editor_always_show {
+                continue;
+            }
         }
 
-        let scale = field.editor_display_scale.clamp(0.3, 4.0);
-        let overlay_color = base_color.gamma_multiply(ctx.opacity);
+        let overlay_color = field
+            .editor_display_color
+            .map(|[r, g, b, a]| Color32::from_rgba_unmultiplied(r, g, b, a))
+            .unwrap_or(base_color)
+            .gamma_multiply(ctx.opacity);
+        let metrics = LinkMetrics::for_zoom(ctx.viewport.zoom);
 
         match mode {
             EditorDisplayMode::Hidden
@@ -139,16 +160,17 @@ pub(crate) fn render_field_overlays(
                     continue;
                 }
                 let origin = entity_pivot_screen(ctx, def, entity);
-                let line_stroke = Stroke::new(1.5, overlay_color);
+                let line_stroke = Stroke::new(metrics.line_width, overlay_color);
 
                 if mode == EditorDisplayMode::PointStar {
                     for &pt in &pts {
-                        paint_link_line(
+                        paint_link_line_scaled(
                             ctx.painter,
                             origin,
                             pt,
                             field.editor_link_style,
                             line_stroke,
+                            metrics.head_len,
                         );
                     }
                 } else if mode == EditorDisplayMode::PointPath
@@ -156,28 +178,30 @@ pub(crate) fn render_field_overlays(
                 {
                     let mut prev = origin;
                     for &pt in &pts {
-                        paint_link_line(
+                        paint_link_line_scaled(
                             ctx.painter,
                             prev,
                             pt,
                             field.editor_link_style,
                             line_stroke,
+                            metrics.head_len,
                         );
                         prev = pt;
                     }
                     if mode == EditorDisplayMode::PointPathLoop && pts.len() >= 2 {
-                        paint_link_line(
+                        paint_link_line_scaled(
                             ctx.painter,
                             prev,
                             origin,
                             field.editor_link_style,
                             line_stroke,
+                            metrics.head_len,
                         );
                     }
                 }
 
                 for pt in pts {
-                    paint_diamond_marker(ctx.painter, pt, 4.0, overlay_color);
+                    paint_diamond_marker(ctx.painter, pt, metrics.diamond_size, overlay_color);
                 }
             }
             EditorDisplayMode::RefLinkBetweenPivots | EditorDisplayMode::RefLinkBetweenCenters => {
@@ -189,7 +213,7 @@ pub(crate) fn render_field_overlays(
                 };
 
                 for target_id in targets {
-                    let Some((target_level_world, target)) =
+                    let Some((target_level_id, target_level_name, target_level_world, target)) =
                         find_target_entity(ctx.project, ctx.level, target_id)
                     else {
                         continue;
@@ -200,6 +224,27 @@ pub(crate) fn render_field_overlays(
                             from + vec2(r, -r),
                             r,
                             Stroke::new(1.5, overlay_color),
+                        );
+                        continue;
+                    }
+                    if target_level_id != ctx.level.id {
+                        // Cross-level ref: draw a short stub with a target badge instead of
+                        // a line into another level's coordinate space.
+                        let stub_to = from + vec2(22.0, -10.0);
+                        paint_link_line_scaled(
+                            ctx.painter,
+                            from,
+                            stub_to,
+                            field.editor_link_style,
+                            Stroke::new(metrics.line_width, overlay_color),
+                            metrics.head_len * 0.75,
+                        );
+                        ctx.painter.text(
+                            stub_to + vec2(4.0, 0.0),
+                            egui::Align2::LEFT_CENTER,
+                            format!("\u{2192} {target_level_name} #{}", target_id.0),
+                            egui::FontId::proportional(10.0),
+                            overlay_color,
                         );
                         continue;
                     }
@@ -223,15 +268,41 @@ pub(crate) fn render_field_overlays(
                         Rect::from_two_pos(min, max).center()
                     };
 
-                    paint_link_line(
+                    paint_link_line_scaled(
                         ctx.painter,
                         from,
                         to,
                         field.editor_link_style,
-                        Stroke::new(1.5, overlay_color),
+                        Stroke::new(metrics.line_width, overlay_color),
+                        metrics.head_len,
                     );
                 }
             }
+        }
+    }
+}
+
+/// Zoom-scaled stroke width and arrowhead/diamond sizes shared across canvas, pick preview, and entity preview.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LinkMetrics {
+    pub line_width: f32,
+    pub head_len: f32,
+    pub head_half_width: f32,
+    pub diamond_size: f32,
+}
+
+impl LinkMetrics {
+    /// Computes clamped zoom-scaled metrics for link lines, arrowheads, and diamond point markers.
+    pub fn for_zoom(zoom: f32) -> Self {
+        let line_width = (2.0 * zoom.sqrt()).clamp(2.0, 4.5);
+        let head_len = (16.0 * zoom).clamp(12.0, 28.0);
+        let head_half_width = head_len * 0.5;
+        let diamond_size = (6.0 * zoom).clamp(5.0, 12.0);
+        Self {
+            line_width,
+            head_len,
+            head_half_width,
+            diamond_size,
         }
     }
 }
@@ -255,14 +326,19 @@ fn find_target_entity<'a>(
     project: &'a mv_core::project::Project,
     current_level: &'a mv_core::level::Level,
     target_id: mv_core::id::EntityId,
-) -> Option<(IVec2, &'a EntityInstance)> {
+) -> Option<(mv_core::id::LevelId, &'a str, IVec2, &'a EntityInstance)> {
     if let Some(ent) = current_level.entity(target_id) {
-        return Some((current_level.world_pos, ent));
+        return Some((
+            current_level.id,
+            current_level.name.as_str(),
+            current_level.world_pos,
+            ent,
+        ));
     }
     for world in &project.worlds {
         for lvl in &world.levels {
             if let Some(ent) = lvl.entity(target_id) {
-                return Some((lvl.world_pos, ent));
+                return Some((lvl.id, lvl.name.as_str(), lvl.world_pos, ent));
             }
         }
     }
@@ -280,14 +356,27 @@ fn entity_pivot_screen(ctx: &LayerRenderCtx, def: &EntityDef, entity: &EntityIns
 }
 
 fn collect_point_screens(ctx: &LayerRenderCtx, value: &FieldValue) -> Vec<Pos2> {
+    let grid = ctx
+        .project
+        .defs
+        .layer(ctx.layer.def_id)
+        .map(|l| l.grid_size.as_ivec2())
+        .unwrap_or(IVec2::splat(16));
+    let cell_to_screen = |cell: IVec2| -> Pos2 {
+        let center_px = mv_core::fields::cell_to_px_center(cell, grid);
+        let world_px = ctx.level.world_pos.as_vec2() + center_px;
+        let screen = ctx.viewport.world_to_screen(IVec2::ZERO);
+        pos2(
+            screen.x + world_px.x * ctx.viewport.zoom,
+            screen.y + world_px.y * ctx.viewport.zoom,
+        )
+    };
     match value {
-        FieldValue::Point(pt) => vec![ctx.viewport.world_to_screen(ctx.level.world_pos + *pt)],
+        FieldValue::Point(cell) => vec![cell_to_screen(*cell)],
         FieldValue::Array(items) => items
             .iter()
             .filter_map(|item| match item {
-                FieldValue::Point(pt) => {
-                    Some(ctx.viewport.world_to_screen(ctx.level.world_pos + *pt))
-                }
+                FieldValue::Point(cell) => Some(cell_to_screen(*cell)),
                 _ => None,
             })
             .collect(),
@@ -309,13 +398,26 @@ fn collect_entity_refs(value: &FieldValue) -> Vec<mv_core::id::EntityId> {
     }
 }
 
-/// Paints a directional link line matching LDtk's `FieldLinkStyle` presets.
+/// Paints a directional link line matching LDtk's `FieldLinkStyle` presets at 1× scale.
 pub fn paint_link_line(
     painter: &Painter,
     from: Pos2,
     to: Pos2,
     style: EditorLinkStyle,
     stroke: Stroke,
+) {
+    let metrics = LinkMetrics::for_zoom(1.0);
+    paint_link_line_scaled(painter, from, to, style, stroke, metrics.head_len);
+}
+
+/// Paints a directional link line matching LDtk's `FieldLinkStyle` presets with an explicit arrowhead length.
+pub fn paint_link_line_scaled(
+    painter: &Painter,
+    from: Pos2,
+    to: Pos2,
+    style: EditorLinkStyle,
+    stroke: Stroke,
+    head_len: f32,
 ) {
     let diff = to - from;
     let len = diff.length();
@@ -328,7 +430,7 @@ pub fn paint_link_line(
     match style {
         EditorLinkStyle::StraightArrow => {
             painter.line_segment([from, to], stroke);
-            paint_arrowhead(painter, to, dir, stroke);
+            paint_arrowhead(painter, to, dir, stroke, head_len);
         }
         EditorLinkStyle::CurvedArrow => {
             let ctrl = from + diff * 0.5 + perp * (len * 0.18).min(48.0);
@@ -344,17 +446,17 @@ pub fn paint_link_line(
                 prev = p;
             }
             let end_dir = (to - ctrl).normalized();
-            paint_arrowhead(painter, to, end_dir, stroke);
+            paint_arrowhead(painter, to, end_dir, stroke, head_len);
         }
         EditorLinkStyle::ArrowsLine => {
             painter.line_segment([from, to], stroke);
             let mid = from + diff * 0.5;
-            paint_arrowhead(painter, mid, dir, stroke);
-            paint_arrowhead(painter, to, dir, stroke);
+            paint_arrowhead(painter, mid, dir, stroke, head_len);
+            paint_arrowhead(painter, to, dir, stroke, head_len);
         }
         EditorLinkStyle::DashedLine => {
-            let dash = 6.0;
-            let gap = 4.0;
+            let dash = 8.0;
+            let gap = 5.0;
             let mut d = 0.0;
             while d < len {
                 let a = from + dir * d;
@@ -370,14 +472,15 @@ pub fn paint_link_line(
             painter.line_segment([from, p1], stroke);
             painter.line_segment([p1, p2], stroke);
             painter.line_segment([p2, to], stroke);
-            paint_arrowhead(painter, to, (to - p2).normalized(), stroke);
+            paint_arrowhead(painter, to, (to - p2).normalized(), stroke, head_len);
         }
     }
 }
 
-fn paint_arrowhead(painter: &Painter, tip: Pos2, dir: egui::Vec2, stroke: Stroke) {
+fn paint_arrowhead(painter: &Painter, tip: Pos2, dir: egui::Vec2, stroke: Stroke, head_len: f32) {
     let perp = vec2(-dir.y, dir.x);
-    let base = tip - dir * 8.0;
-    painter.line_segment([tip, base + perp * 4.0], stroke);
-    painter.line_segment([tip, base - perp * 4.0], stroke);
+    let half_w = head_len * 0.5;
+    let base = tip - dir * head_len;
+    painter.line_segment([tip, base + perp * half_w], stroke);
+    painter.line_segment([tip, base - perp * half_w], stroke);
 }

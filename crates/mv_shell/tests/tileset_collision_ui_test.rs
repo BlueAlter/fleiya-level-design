@@ -129,6 +129,7 @@ fn test_collision_panel_rendering() {
             &t,
             tileset,
             &app.project,
+            None,
             app.assets.as_ref(),
             &mut state,
             &mut commands,

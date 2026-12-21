@@ -123,26 +123,51 @@ pub fn render_editor_display_settings(
 
     if is_link_display {
         ui.add_space(6.0);
-        attr_row(ui, t, "Link style", |ui| {
-            ComboBox::from_id_salt(("field_link_style", host_salt, field_idx))
-                .selected_text(format!("{:?}", draft.editor_link_style))
-                .show_ui(ui, |ui| {
-                    for ls in [
-                        EditorLinkStyle::StraightArrow,
-                        EditorLinkStyle::CurvedArrow,
-                        EditorLinkStyle::ArrowsLine,
-                        EditorLinkStyle::DashedLine,
-                        EditorLinkStyle::ZigZag,
-                    ] {
-                        if ui
-                            .selectable_value(&mut draft.editor_link_style, ls, format!("{ls:?}"))
-                            .clicked()
-                        {
-                            *changed = true;
-                        }
+        ComboBox::from_id_salt(("field_link_style", host_salt, field_idx))
+            .selected_text(format!("{:?}", draft.editor_link_style))
+            .show_ui(ui, |ui| {
+                for ls in [
+                    EditorLinkStyle::StraightArrow,
+                    EditorLinkStyle::CurvedArrow,
+                    EditorLinkStyle::ArrowsLine,
+                    EditorLinkStyle::DashedLine,
+                    EditorLinkStyle::ZigZag,
+                ] {
+                    if ui
+                        .selectable_value(&mut draft.editor_link_style, ls, format!("{ls:?}"))
+                        .clicked()
+                    {
+                        *changed = true;
                     }
-                });
-        });
+                }
+            });
+        ui.add_space(6.0);
+        let default_rgba = t.accent.to_srgba_unmultiplied();
+        let mut rgba = draft.editor_display_color.unwrap_or(default_rgba);
+        let mut col = egui::Color32::from_rgba_unmultiplied(rgba[0], rgba[1], rgba[2], rgba[3]);
+        if ui
+            .color_edit_button_srgba(&mut col)
+            .on_hover_text("Override arrow/point color in editor")
+            .changed()
+        {
+            rgba = col.to_srgba_unmultiplied();
+            draft.editor_display_color = Some(rgba);
+            *changed = true;
+        }
+        if draft.editor_display_color.is_some()
+            && ui
+                .add(
+                    egui::Button::new(RichText::new("X").size(10.5).color(t.muted))
+                        .fill(t.sunken)
+                        .stroke(egui::Stroke::new(1.0, t.line))
+                        .corner_radius(egui::CornerRadius::same(3)),
+                )
+                .on_hover_text("Reset to entity color")
+                .clicked()
+        {
+            draft.editor_display_color = None;
+            *changed = true;
+        }
     }
 
     if matches!(base, FieldType::Int | FieldType::Float) {

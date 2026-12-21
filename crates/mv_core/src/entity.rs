@@ -200,6 +200,12 @@ pub struct EntityDef {
     /// Whether the entity identifier label is shown on the canvas.
     #[serde(default = "default_true", skip_serializing_if = "is_true")]
     pub show_name: bool,
+    /// Whether instances may be flipped horizontally/vertically (Tiled parity).
+    #[serde(default = "default_true", skip_serializing_if = "is_true")]
+    pub allow_flip: bool,
+    /// Whether instances may be rotated (Tiled parity).
+    #[serde(default = "default_true", skip_serializing_if = "is_true")]
+    pub allow_rotation: bool,
 }
 
 impl Default for EntityDef {
@@ -233,6 +239,8 @@ impl Default for EntityDef {
             line_opacity: 1.0,
             hollow: false,
             show_name: true,
+            allow_flip: true,
+            allow_rotation: true,
         }
     }
 }

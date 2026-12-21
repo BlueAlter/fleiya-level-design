@@ -111,9 +111,25 @@ fn render_assistant_footer(
     ui.separator();
     ui.add_space(8.0);
 
-    let can_create = state.assistant.preset != AutoRuleWizardPreset::AssistantSlots
-        || !state.assistant.slot_tiles.is_empty();
+    let has_int_grid_values = !def.int_grid_values.is_empty()
+        || def
+            .auto_source_layer_def_id
+            .and_then(|sid| app.project.defs.layer(sid))
+            .is_some_and(|src| !src.int_grid_values.is_empty());
+    let is_editing = state.assistant.editing_group_id.is_some();
+    let can_create = has_int_grid_values
+        && (state.assistant.preset != AutoRuleWizardPreset::AssistantSlots
+            || !state.assistant.slot_tiles.is_empty());
     let btn_w = 130.0;
+
+    if !has_int_grid_values {
+        ui.label(
+            RichText::new("Add an IntGrid value first")
+                .size(11.0)
+                .color(t.muted),
+        );
+        ui.add_space(4.0);
+    }
 
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
@@ -127,11 +143,17 @@ fn render_assistant_footer(
             .clicked()
             && interactive
         {
+            state.assistant.editing_group_id = None;
             state.center_auto_mode = CenterAutoMode::RuleEditor;
         }
 
+        let create_label = if is_editing {
+            "UPDATE RULES"
+        } else {
+            "CREATE RULES"
+        };
         let create_btn = Button::new(
-            RichText::new("CREATE RULES")
+            RichText::new(create_label)
                 .size(11.5)
                 .strong()
                 .color(if can_create { t.invert_fg } else { t.muted }),
@@ -146,14 +168,16 @@ fn render_assistant_footer(
             .clicked()
             && interactive
         {
-            let next_gid = AutoRuleGroupId(
-                def.auto_rule_groups
-                    .iter()
-                    .map(|g| g.id.0)
-                    .max()
-                    .unwrap_or(0)
-                    .saturating_add(1),
-            );
+            let target_gid = state.assistant.editing_group_id.unwrap_or_else(|| {
+                AutoRuleGroupId(
+                    def.auto_rule_groups
+                        .iter()
+                        .map(|g| g.id.0)
+                        .max()
+                        .unwrap_or(0)
+                        .saturating_add(1),
+                )
+            });
             let next_rid = def
                 .auto_rule_groups
                 .iter()
@@ -174,14 +198,25 @@ fn render_assistant_footer(
                 slot_tiles: state.assistant.slot_tiles.clone(),
                 allow_stack: state.assistant.allow_stack,
                 tileset_id: state.active_auto_tileset_id,
+                exclude_uid: state.assistant.exclude_uid,
             };
-            let mut grp = build_wizard_group(next_gid, next_rid, &spec);
+            let mut grp = build_wizard_group(target_gid, next_rid, &spec);
             if state.assistant.terrain_locked {
                 grp.terrain_locked = true;
             }
             let first_rid = grp.rules.first().map(|r| r.id);
-            app.execute_command(Box::new(ApplyAutoRuleWizardCommand::new(def.id, grp)));
-            state.selected_group_id = Some(next_gid);
+            if let Some(edit_gid) = state.assistant.editing_group_id.take() {
+                app.execute_command(Box::new(mv_feature_layers::ReplaceWizardGroupCommand::new(
+                    def.id,
+                    edit_gid,
+                    grp.rules,
+                    grp.wizard_settings,
+                )));
+                state.selected_group_id = Some(edit_gid);
+            } else {
+                app.execute_command(Box::new(ApplyAutoRuleWizardCommand::new(def.id, grp)));
+                state.selected_group_id = Some(target_gid);
+            }
             state.selected_rule_id = first_rid;
             state.center_auto_mode = CenterAutoMode::RuleEditor;
         }
@@ -199,6 +234,60 @@ fn render_assistant_left_form(
     tileset_tex: Option<&TextureHandle>,
     interactive: bool,
 ) {
+    // EXCLUDE TILES (optional, stamped into the center cell of every generated rule)
+    ui.label(
+        RichText::new("EXCLUDE TILES")
+            .size(11.0)
+            .strong()
+            .color(t.accent_ink),
+    );
+    ui.separator();
+    let excl_lbl = state
+        .assistant
+        .exclude_uid
+        .and_then(|u| def.exclude_tiles.iter().find(|e| e.uid == u))
+        .map(|e| e.name.as_str())
+        .unwrap_or("None");
+    ComboBox::from_id_salt(("asst_exclude_uid", def.id))
+        .selected_text(excl_lbl)
+        .width(ui.available_width())
+        .truncate()
+        .show_ui(ui, |ui| {
+            if ui
+                .selectable_label(state.assistant.exclude_uid.is_none(), "None")
+                .clicked()
+            {
+                state.assistant.exclude_uid = None;
+            }
+            for ex in &def.exclude_tiles {
+                let marker_col = super::exclude_tiles_col::exclude_marker_color(ex, t);
+                let sel = state.assistant.exclude_uid == Some(ex.uid);
+                let label = format!("{} {}", mv_canvas::icons::Icon::Prohibit.glyph(), ex.name);
+                if ui
+                    .selectable_label(sel, RichText::new(label).color(marker_col))
+                    .clicked()
+                {
+                    state.assistant.exclude_uid = Some(ex.uid);
+                }
+            }
+        });
+    if def.exclude_tiles.is_empty() {
+        ui.label(
+            RichText::new("Add items in the EXCLUDE TILES panel.")
+                .size(10.0)
+                .color(t.muted),
+        );
+    } else {
+        ui.label(
+            RichText::new(
+                "Cells will not match where an earlier rule already placed one of these tiles.",
+            )
+            .size(10.0)
+            .color(t.muted),
+        );
+    }
+    ui.add_space(10.0);
+
     // 1. INTGRID VALUES
     ui.label(
         RichText::new("1. INTGRID VALUES")

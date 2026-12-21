@@ -11,7 +11,7 @@ use mv_core::defs::{IntGridValueDef, LayerDef, TilesetDef};
 use mv_core::id::{AutoRuleGroupId, AutoRuleId};
 use mv_feature_layers::{
     AddAutoRuleCommand, AddAutoRuleGroupCommand, ReorderAutoRuleGroupsCommand,
-    ReorderAutoRulesCommand, UpdateAutoRuleGroupCommand,
+    ReorderAutoRulesCommand, RerollAutoSeedCommand, UpdateAutoRuleGroupCommand,
 };
 
 use super::auto_tile_rule_card::render_compact_rule_card;
@@ -20,6 +20,7 @@ use super::rule_pattern_widget::{
     condition_color_and_label, draw_tile_in_rect, draw_tile_ref_in_rect, draw_tileset_rect_in_rect,
 };
 use super::state::{CenterAutoMode, LayerViewState, RulesAssistantState};
+use super::type_settings_card::active_level_auto_seed;
 use crate::features::editor::shell_app::ShellApp;
 use crate::shared::ui::context_menu::{show_context_menu, MenuAnchor, MenuItem};
 use crate::shared::ui::drag_list::{
@@ -53,6 +54,12 @@ pub fn render_groups_and_rules_col(
     state.hovered_rule_id = None;
     let full_w = ui.available_width().max(140.0);
     let icon_w = CONTROL_HEIGHT_COMPACT;
+    let show_randomize = def.layer_has_auto_rules();
+    let group_w = if show_randomize {
+        ((full_w - icon_w - 12.0) * 0.5).max(56.0)
+    } else {
+        (full_w - icon_w - 6.0).max(56.0)
+    };
     let half_w = ((full_w - icon_w - 12.0) * 0.5).max(56.0);
 
     ui.allocate_ui_with_layout(
@@ -67,9 +74,10 @@ pub fn render_groups_and_rules_col(
                     .color(t.invert_fg),
             )
             .fill(t.accent)
+            .stroke(Stroke::new(1.0, t.accent))
             .corner_radius(CornerRadius::ZERO)
-            .min_size(vec2(half_w, CONTROL_HEIGHT_COMPACT));
-            let grp_resp = ui.add_sized([half_w, CONTROL_HEIGHT_COMPACT], grp_btn);
+            .min_size(vec2(group_w, CONTROL_HEIGHT_COMPACT));
+            let grp_resp = ui.add_sized([group_w, CONTROL_HEIGHT_COMPACT], grp_btn);
             if interactive {
                 let add_items = [
                     MenuItem::action(
@@ -140,21 +148,37 @@ pub fn render_groups_and_rules_col(
                 }
             }
 
-            let rand_btn = Button::new(
-                RichText::new(format!("{} RANDOMIZE", Icon::Shuffle.glyph()))
-                    .font(FontId::new(11.0, mv_canvas::icons::family(ui.ctx())))
-                    .color(t.ink_strong),
-            )
-            .fill(t.accent.gamma_multiply(0.75))
-            .corner_radius(CornerRadius::ZERO)
-            .min_size(vec2(half_w, CONTROL_HEIGHT_COMPACT));
-            if ui
-                .add_sized([half_w, CONTROL_HEIGHT_COMPACT], rand_btn)
-                .on_hover_text("Reroll auto-layer randomization seed")
-                .clicked()
-                && interactive
-            {
-                state.sandbox_seed = state.sandbox_seed.wrapping_add(1).max(1);
+            if show_randomize {
+                let active_seed_target = active_level_auto_seed(app, def.id);
+                let can_randomize = active_seed_target.is_some();
+                let rand_btn = Button::new(
+                    RichText::new(format!("{} RANDOMIZE", Icon::Shuffle.glyph()))
+                        .font(FontId::new(11.0, mv_canvas::icons::family(ui.ctx())))
+                        .color(if can_randomize { t.ink_strong } else { t.muted }),
+                )
+                .fill(if can_randomize {
+                    t.accent.gamma_multiply(0.75)
+                } else {
+                    t.sunken
+                })
+                .stroke(Stroke::new(
+                    1.0,
+                    if can_randomize { t.accent } else { t.line },
+                ))
+                .corner_radius(CornerRadius::ZERO)
+                .min_size(vec2(half_w, CONTROL_HEIGHT_COMPACT));
+                let rand_resp = ui
+                    .add_enabled(can_randomize, rand_btn)
+                    .on_hover_text("Reroll auto-layer randomization seed for active level")
+                    .on_disabled_hover_text("Open a level that uses this layer");
+                if rand_resp.clicked() && interactive {
+                    if let Some((level_id, _)) = active_seed_target {
+                        let next_seed = mv_core::layer::random_auto_seed();
+                        app.execute_command(Box::new(RerollAutoSeedCommand::new(
+                            level_id, def.id, next_seed,
+                        )));
+                    }
+                }
             }
 
             let render_icon = Icon::Eye;
@@ -333,6 +357,13 @@ pub fn render_groups_and_rules_col(
             ui.ctx()
                 .data_mut(|d| d.insert_temp(group_drag_id, group_drag));
         });
+
+    if app.session.selected_auto_rule_group != state.selected_group_id
+        || app.session.selected_auto_rule != state.selected_rule_id
+    {
+        app.session.selected_auto_rule_group = state.selected_group_id;
+        app.session.selected_auto_rule = state.selected_rule_id;
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -589,7 +620,7 @@ fn render_colored_group_block(
                             let lock_tip = if grp.terrain_locked {
                                 "Terrain group is always locked"
                             } else {
-                                "Managed by Rules Assistant (unlock in ⋮ menu to edit manually)"
+                                "Managed by Rules Assistant. Use ⋮ > Edit in Assistant, or unlock to edit manually."
                             };
                             ui.label(Icon::Lock.rich(ui.ctx(), 12.0, t.faint))
                                 .on_hover_text(lock_tip);
@@ -761,10 +792,13 @@ pub(crate) fn add_rule_to_group(
             .unwrap_or(0)
             .saturating_add(1),
     );
+    let Some(first_val) = source_values.first() else {
+        state.error_message = Some("Add an IntGrid value first".to_string());
+        return;
+    };
     let mut rule = AutoLayerRuleDef::new(rid);
     rule.resize_pattern(7);
-    let dv = source_values.first().map(|v| v.value).unwrap_or(1);
-    rule.set_pattern_at(3, 3, dv);
+    rule.set_pattern_at(3, 3, first_val.value);
     app.execute_command(Box::new(AddAutoRuleCommand::new(def.id, gid, rule)));
     state.selected_group_id = Some(gid);
     state.selected_rule_id = Some(rid);

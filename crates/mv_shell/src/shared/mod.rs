@@ -6,5 +6,6 @@
 pub mod assets;
 pub mod branding;
 pub mod file_dialog;
+pub mod file_icons;
 pub mod i18n;
 pub mod ui;

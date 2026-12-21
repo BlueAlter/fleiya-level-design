@@ -29,7 +29,7 @@ pub fn default_field_value(field_type: &FieldType, enum_defs: &[EnumDef]) -> Fie
                 .unwrap_or_default();
             FieldValue::Enum(first)
         }
-        FieldType::Point => FieldValue::Point(IVec2::ZERO),
+        FieldType::Point => FieldValue::Null,
         FieldType::FilePath => FieldValue::FilePath(String::new()),
         FieldType::EntityRef => FieldValue::EntityRef(None),
         FieldType::Tile => FieldValue::Tile(None),
@@ -193,12 +193,15 @@ pub fn coerce_field_value(
                 }
             }))
         }
-        FieldType::Point => FieldValue::Point(match value {
-            FieldValue::Point(v) => *v,
-            FieldValue::Int(v) => IVec2::new(*v as i32, 0),
-            FieldValue::String(v) => parse_point(v).unwrap_or(IVec2::ZERO),
-            _ => IVec2::ZERO,
-        }),
+        FieldType::Point => match value {
+            FieldValue::Null => FieldValue::Null,
+            FieldValue::Point(v) => FieldValue::Point(*v),
+            FieldValue::Int(v) => FieldValue::Point(IVec2::new(*v as i32, 0)),
+            FieldValue::String(v) => parse_point(v)
+                .map(FieldValue::Point)
+                .unwrap_or(FieldValue::Null),
+            _ => FieldValue::Null,
+        },
         FieldType::FilePath => match value {
             FieldValue::FilePath(v) => FieldValue::FilePath(v.clone()),
             FieldValue::String(v) => FieldValue::FilePath(v.clone()),
@@ -312,7 +315,7 @@ mod tests {
         );
         assert_eq!(
             default_field_value(&FieldType::Point, &enums),
-            FieldValue::Point(IVec2::ZERO)
+            FieldValue::Null
         );
         assert_eq!(
             default_field_value(&FieldType::EntityRef, &enums),

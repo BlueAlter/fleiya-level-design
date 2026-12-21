@@ -96,6 +96,9 @@ fn make_entity_app() -> ShellApp {
             pos_px: glam::IVec2::new(32, 48),
             size_px: UVec2::new(16, 24),
             fields: Default::default(),
+            flip_x: false,
+            flip_y: false,
+            rotation: 0.0,
         }]),
     );
     level.layers.push(layer);

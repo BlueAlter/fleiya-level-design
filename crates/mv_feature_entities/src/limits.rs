@@ -404,6 +404,10 @@ mod tests {
             pos_px: glam::IVec2::new(32, 32),
             size_px: UVec2::new(16, 16),
             fields: FieldValues::default(),
+            flip_x: false,
+            flip_y: false,
+            rotation: 0.0,
+            ..Default::default()
         };
         let mut cmd = PlaceEntityWithLimitsCommand::new(lvl_id, ldef_id, ent);
         let before = p.clone();

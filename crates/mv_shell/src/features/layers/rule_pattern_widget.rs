@@ -11,7 +11,7 @@ use mv_canvas::theme::Tokens;
 use mv_core::auto_rules::{
     AutoLayerRuleDef, IntGridValueGroupDef, ANY_NON_ZERO_PATTERN, GROUP_PATTERN_BASE,
 };
-use mv_core::auto_rules_eval::evaluate_auto_rules;
+use mv_core::auto_rules_eval::evaluate_auto_rules_with_excludes;
 use mv_core::defs::{IntGridValueDef, LayerDef, TilesetDef, TilesetRect};
 use mv_core::id::AutoRuleId;
 use mv_core::layer::TileRef;
@@ -132,6 +132,8 @@ pub fn render_pattern_matrix(
     t: &Tokens,
     rule: &mut AutoLayerRuleDef,
     brush_value: i32,
+    active_exclude_uid: Option<u32>,
+    exclude_defs: &[mv_core::auto_rules::ExcludeTileDef],
     source_values: &[IntGridValueDef],
     source_groups: &[IntGridValueGroupDef],
     icon_tileset: Option<&TilesetDef>,
@@ -170,6 +172,10 @@ pub fn render_pattern_matrix(
             );
             let is_center = px == half && py == half;
             let cond = rule.pattern_at(px as u8, py as u8);
+            let excl_uid = rule.exclude_at(px as u8, py as u8);
+            let excl_def = (excl_uid != 0)
+                .then(|| exclude_defs.iter().find(|d| d.uid == excl_uid))
+                .flatten();
             let resp = ui.interact(
                 cell_rect,
                 Id::new(("rule_pat_cell", rule.id, sz, px, py)),
@@ -216,6 +222,17 @@ pub fn render_pattern_matrix(
                     );
                 }
 
+                if let Some(ex) = excl_def {
+                    let ex_col = super::exclude_tiles_col::exclude_marker_color(ex, t);
+                    paint_icon(
+                        &cp,
+                        cell_rect.center(),
+                        Icon::Prohibit,
+                        (cell_px * 0.52).clamp(12.0, 22.0),
+                        ex_col,
+                    );
+                }
+
                 let border = if resp.hovered() && interactive {
                     Stroke::new(1.5, t.ink_strong)
                 } else if is_center {
@@ -226,16 +243,43 @@ pub fn render_pattern_matrix(
                 cp.rect_stroke(cell_rect, CornerRadius::ZERO, border, StrokeKind::Inside);
             }
 
+            let resp = if let Some(ex) = excl_def {
+                let ids = ex
+                    .tiles
+                    .iter()
+                    .map(|tr| tr.tile_id.to_string())
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                resp.on_hover_text(format!(
+                    "No tile: {} (tile {})\nOnly sees tiles from rules above",
+                    ex.name,
+                    if ids.is_empty() { "none" } else { &ids }
+                ))
+            } else {
+                resp
+            };
+
             if interactive {
-                let b = brush_value.abs().max(1);
-                if resp.clicked_by(PointerButton::Primary) {
-                    let next = if cond == b { 0 } else { b };
-                    rule.set_pattern_at(px as u8, py as u8, next);
-                    changed = true;
-                } else if resp.clicked_by(PointerButton::Secondary) {
-                    let next = if cond == -b { 0 } else { -b };
-                    rule.set_pattern_at(px as u8, py as u8, next);
-                    changed = true;
+                if let Some(ex_uid) = active_exclude_uid {
+                    if resp.clicked_by(PointerButton::Primary) {
+                        let next = if excl_uid == ex_uid { 0 } else { ex_uid };
+                        rule.set_exclude_at(px as u8, py as u8, next);
+                        changed = true;
+                    } else if resp.clicked_by(PointerButton::Secondary) && excl_uid != 0 {
+                        rule.set_exclude_at(px as u8, py as u8, 0);
+                        changed = true;
+                    }
+                } else {
+                    let b = brush_value.abs().max(1);
+                    if resp.clicked_by(PointerButton::Primary) {
+                        let next = if cond == b { 0 } else { b };
+                        rule.set_pattern_at(px as u8, py as u8, next);
+                        changed = true;
+                    } else if resp.clicked_by(PointerButton::Secondary) {
+                        let next = if cond == -b { 0 } else { -b };
+                        rule.set_pattern_at(px as u8, py as u8, next);
+                        changed = true;
+                    }
                 }
             }
         }
@@ -466,10 +510,11 @@ pub fn render_sandbox_preview(
     let tiles = if state.show_render_preview {
         if let Some(rid) = preview_rule_id {
             if let Some(isolated) = isolated_single_rule_groups(def, rid) {
-                evaluate_auto_rules(
+                evaluate_auto_rules_with_excludes(
                     &state.sandbox_grid,
                     source_values,
                     &isolated,
+                    &def.exclude_tiles,
                     &biomes,
                     None,
                     state.sandbox_seed,
@@ -488,10 +533,11 @@ pub fn render_sandbox_preview(
     let highlight_id: Option<AutoRuleId> = state.hovered_rule_id.or(state.selected_rule_id);
     let highlighted_cells: Vec<(i32, i32)> = if let Some(hl_id) = highlight_id {
         if let Some(isolated) = isolated_single_rule_groups(def, hl_id) {
-            evaluate_auto_rules(
+            evaluate_auto_rules_with_excludes(
                 &state.sandbox_grid,
                 source_values,
                 &isolated,
+                &def.exclude_tiles,
                 &biomes,
                 None,
                 state.sandbox_seed,

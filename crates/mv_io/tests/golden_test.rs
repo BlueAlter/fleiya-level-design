@@ -143,6 +143,9 @@ fn create_sample_project() -> Project {
         pos_px: IVec2::new(32, 32),
         size_px: UVec2::new(16, 16),
         fields: entity_fields,
+        flip_x: false,
+        flip_y: false,
+        rotation: 0.0,
     };
     level.layers.push(LayerInstance::new(
         layer_entities_id,

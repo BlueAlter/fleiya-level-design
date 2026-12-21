@@ -168,6 +168,62 @@ impl Project {
         self.next_iid = next_iid;
     }
 
+    /// Assigns a non-zero `auto_seed` to any layer instance whose definition has auto rules
+    /// and currently stores `auto_seed == 0` (one-time migration for older projects).
+    pub fn ensure_auto_seeds(&mut self) {
+        let defs = &self.defs;
+        for world in &mut self.worlds {
+            for level in &mut world.levels {
+                for layer in &mut level.layers {
+                    if layer.auto_seed == 0
+                        && defs
+                            .layer(layer.def_id)
+                            .is_some_and(|def| def.layer_has_auto_rules())
+                    {
+                        layer.auto_seed = crate::layer::random_auto_seed();
+                    }
+                }
+            }
+        }
+    }
+
+    /// Migrates legacy pixel-space `FieldValue::Point` coordinates to grid cell coordinates
+    /// using the owning entity layer's `grid_size`. `(0, 0)` stays `(0, 0)`.
+    pub fn migrate_point_fields_px_to_cell(&mut self) {
+        let defs = &self.defs;
+        for world in &mut self.worlds {
+            for level in &mut world.levels {
+                for layer in &mut level.layers {
+                    let grid_size = defs
+                        .layer(layer.def_id)
+                        .map(|d| d.grid_size.as_ivec2())
+                        .unwrap_or(glam::IVec2::splat(16));
+                    if let LayerData::Entities(entities) = &mut layer.data {
+                        for entity in entities {
+                            for val in entity.fields.values_mut() {
+                                Self::convert_point_value_px_to_cell(val, grid_size);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fn convert_point_value_px_to_cell(val: &mut crate::fields::FieldValue, grid_size: glam::IVec2) {
+        match val {
+            crate::fields::FieldValue::Point(px) => {
+                *px = crate::fields::px_to_cell(*px, grid_size);
+            }
+            crate::fields::FieldValue::Array(items) => {
+                for item in items {
+                    Self::convert_point_value_px_to_cell(item, grid_size);
+                }
+            }
+            _ => {}
+        }
+    }
+
     /// Returns the highest live `EntityId` raw value across all worlds and levels.
     pub fn max_live_entity_id(&self) -> u64 {
         let mut max_id = 0_u64;
@@ -251,5 +307,87 @@ impl Project {
     /// Looks up a layer definition by ID.
     pub fn layer_def(&self, id: LayerDefId) -> Option<&LayerDef> {
         self.defs.layer(id)
+    }
+}
+
+#[cfg(test)]
+mod point_migration_tests {
+    use super::*;
+    use crate::defs::{EntityDef, LayerDef};
+    use crate::fields::{FieldDef, FieldType, FieldValue};
+    use crate::id::{EntityDefId, EntityId, LayerDefId, LevelId, WorldId};
+    use crate::layer::{EntityInstance, LayerData, LayerInstance, LayerKind};
+    use crate::level::Level;
+    use crate::world::World;
+    use glam::{IVec2, UVec2};
+
+    #[test]
+    fn migrate_point_fields_converts_px_to_cell_and_preserves_zero() {
+        let mut project = Project::new("PointMigration");
+        let layer_id = LayerDefId(1);
+        let mut layer_def = LayerDef::new(layer_id, "Entities", LayerKind::Entities);
+        layer_def.grid_size = UVec2::new(24, 12);
+        project.defs.layers.push(layer_def);
+
+        let ent_def_id = EntityDefId(2);
+        let mut ent_def = EntityDef::new(ent_def_id, "Patrol");
+        ent_def
+            .fields
+            .push(FieldDef::new("origin", FieldType::Point));
+        ent_def.fields.push(FieldDef::new(
+            "waypoints",
+            FieldType::Array(Box::new(FieldType::Point)),
+        ));
+        project.defs.entities.push(ent_def);
+
+        let mut ent = EntityInstance {
+            id: EntityId(1),
+            def_id: ent_def_id,
+            pos_px: IVec2::ZERO,
+            size_px: UVec2::splat(16),
+            ..Default::default()
+        };
+        ent.fields.set("origin", FieldValue::Point(IVec2::ZERO));
+        ent.fields.set(
+            "waypoints",
+            FieldValue::Array(vec![
+                FieldValue::Point(IVec2::new(48, 30)),
+                FieldValue::Point(IVec2::new(-1, -13)),
+            ]),
+        );
+
+        let layer = LayerInstance::new(layer_id, LayerData::Entities(vec![ent]));
+        let mut level = Level::new(LevelId(1), "Level_0", UVec2::new(256, 256));
+        level.layers.push(layer);
+        let mut world = World::new(WorldId(1), "Main");
+        world.levels.push(level);
+        project.worlds.push(world);
+
+        project.migrate_point_fields_px_to_cell();
+
+        let Ok(encoded) = ron::to_string(&project) else {
+            panic!("serialize failed");
+        };
+        let Ok(round_trip) = ron::from_str::<Project>(&encoded) else {
+            panic!("deserialize failed");
+        };
+        let Some(ent) = round_trip
+            .level(LevelId(1))
+            .and_then(|l| l.entity(EntityId(1)))
+        else {
+            panic!("entity missing after round trip");
+        };
+
+        assert_eq!(
+            ent.fields.get("origin"),
+            Some(&FieldValue::Point(IVec2::ZERO))
+        );
+        assert_eq!(
+            ent.fields.get("waypoints"),
+            Some(&FieldValue::Array(vec![
+                FieldValue::Point(IVec2::new(2, 2)),
+                FieldValue::Point(IVec2::new(-1, -2)),
+            ]))
+        );
     }
 }

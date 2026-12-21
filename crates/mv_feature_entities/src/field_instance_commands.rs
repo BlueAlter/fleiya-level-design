@@ -22,6 +22,7 @@ pub struct EntityFieldUpdate {
 
 #[derive(Debug, Clone)]
 struct RecordedChange {
+    level_id: LevelId,
     entity_id: EntityId,
     field_name: String,
     previous: Option<FieldValue>,
@@ -58,13 +59,18 @@ impl SetEntityFieldValuesCommand {
         }
     }
 
-    fn record_once(&mut self, entity_id: EntityId, field_name: &str, prev_val: Option<FieldValue>) {
-        if !self
-            .previous
-            .iter()
-            .any(|c| c.entity_id == entity_id && c.field_name == field_name)
-        {
+    fn record_once(
+        &mut self,
+        level_id: LevelId,
+        entity_id: EntityId,
+        field_name: &str,
+        prev_val: Option<FieldValue>,
+    ) {
+        if !self.previous.iter().any(|c| {
+            c.level_id == level_id && c.entity_id == entity_id && c.field_name == field_name
+        }) {
             self.previous.push(RecordedChange {
+                level_id,
                 entity_id,
                 field_name: field_name.to_string(),
                 previous: prev_val,
@@ -87,7 +93,12 @@ impl Command for SetEntityFieldValuesCommand {
             }) else {
                 continue;
             };
-            self.record_once(update.entity_id, &update.field_name, old_val.clone());
+            self.record_once(
+                self.level_id,
+                update.entity_id,
+                &update.field_name,
+                old_val.clone(),
+            );
 
             let is_symmetrical = p
                 .defs
@@ -107,19 +118,29 @@ impl Command for SetEntityFieldValuesCommand {
 
                 if let Some(prev_target_id) = old_target {
                     if Some(prev_target_id) != new_target {
-                        let prev_target_val = p.level(self.level_id).and_then(|lvl| {
-                            lvl.entity(prev_target_id)
-                                .and_then(|e| e.fields.get(&update.field_name).cloned())
-                        });
-                        if prev_target_val == Some(FieldValue::EntityRef(Some(update.entity_id))) {
-                            self.record_once(prev_target_id, &update.field_name, prev_target_val);
-                            if let Some(target_ent) = p
-                                .level_mut(self.level_id)
-                                .and_then(|lvl| lvl.entity_mut(prev_target_id))
+                        if let Some(loc) = crate::helpers::find_entity_location(p, prev_target_id) {
+                            let prev_target_val = p.level(loc.level_id).and_then(|lvl| {
+                                lvl.entity(prev_target_id)
+                                    .and_then(|e| e.fields.get(&update.field_name).cloned())
+                            });
+                            if prev_target_val
+                                == Some(FieldValue::EntityRef(Some(update.entity_id)))
                             {
-                                target_ent
-                                    .fields
-                                    .set(update.field_name.clone(), FieldValue::EntityRef(None));
+                                self.record_once(
+                                    loc.level_id,
+                                    prev_target_id,
+                                    &update.field_name,
+                                    prev_target_val,
+                                );
+                                if let Some(target_ent) = p
+                                    .level_mut(loc.level_id)
+                                    .and_then(|lvl| lvl.entity_mut(prev_target_id))
+                                {
+                                    target_ent.fields.set(
+                                        update.field_name.clone(),
+                                        FieldValue::EntityRef(None),
+                                    );
+                                }
                             }
                         }
                     }
@@ -127,28 +148,35 @@ impl Command for SetEntityFieldValuesCommand {
 
                 if let Some(next_target_id) = new_target {
                     if next_target_id != update.entity_id {
-                        let target_has_field = p.level(self.level_id).and_then(|lvl| {
-                            lvl.entity(next_target_id).and_then(|e| {
-                                p.defs
-                                    .entity(e.def_id)
-                                    .and_then(|d| d.field_def(&update.field_name))
-                                    .filter(|f| {
-                                        f.symmetrical_ref
-                                            && matches!(f.field_type, FieldType::EntityRef)
-                                    })
-                                    .map(|_| e.fields.get(&update.field_name).cloned())
-                            })
-                        });
-                        if let Some(prev_target_val) = target_has_field {
-                            self.record_once(next_target_id, &update.field_name, prev_target_val);
-                            if let Some(target_ent) = p
-                                .level_mut(self.level_id)
-                                .and_then(|lvl| lvl.entity_mut(next_target_id))
-                            {
-                                target_ent.fields.set(
-                                    update.field_name.clone(),
-                                    FieldValue::EntityRef(Some(update.entity_id)),
+                        if let Some(loc) = crate::helpers::find_entity_location(p, next_target_id) {
+                            let target_has_field = p.level(loc.level_id).and_then(|lvl| {
+                                lvl.entity(next_target_id).and_then(|e| {
+                                    p.defs
+                                        .entity(e.def_id)
+                                        .and_then(|d| d.field_def(&update.field_name))
+                                        .filter(|f| {
+                                            f.symmetrical_ref
+                                                && matches!(f.field_type, FieldType::EntityRef)
+                                        })
+                                        .map(|_| e.fields.get(&update.field_name).cloned())
+                                })
+                            });
+                            if let Some(prev_target_val) = target_has_field {
+                                self.record_once(
+                                    loc.level_id,
+                                    next_target_id,
+                                    &update.field_name,
+                                    prev_target_val,
                                 );
+                                if let Some(target_ent) = p
+                                    .level_mut(loc.level_id)
+                                    .and_then(|lvl| lvl.entity_mut(next_target_id))
+                                {
+                                    target_ent.fields.set(
+                                        update.field_name.clone(),
+                                        FieldValue::EntityRef(Some(update.entity_id)),
+                                    );
+                                }
                             }
                         }
                     }
@@ -168,11 +196,11 @@ impl Command for SetEntityFieldValuesCommand {
     }
 
     fn revert(&mut self, p: &mut Project) {
-        let Some(level) = p.level_mut(self.level_id) else {
-            return;
-        };
         for change in self.previous.iter().rev() {
-            if let Some(entity) = level.entity_mut(change.entity_id) {
+            if let Some(entity) = p
+                .level_mut(change.level_id)
+                .and_then(|level| level.entity_mut(change.entity_id))
+            {
                 match &change.previous {
                     Some(value) => {
                         entity.fields.set(change.field_name.clone(), value.clone());

@@ -346,7 +346,7 @@ fn default_fallback_value(field: &FieldDef, enums: &[mv_core::defs::EnumDef]) ->
                 .unwrap_or_default();
             FieldValue::Enum(first)
         }
-        FieldType::Point => FieldValue::Point(Default::default()),
+        FieldType::Point => FieldValue::Null,
         FieldType::EntityRef => FieldValue::EntityRef(None),
         FieldType::FilePath => FieldValue::FilePath(String::new()),
         FieldType::Tile => FieldValue::Tile(None),
@@ -427,7 +427,7 @@ fn format_value_compact(value: &FieldValue) -> String {
         FieldValue::String(s) | FieldValue::Multilines(s) | FieldValue::FilePath(s) => s.clone(),
         FieldValue::Enum(id) => id.clone(),
         FieldValue::Color(c) => format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2]),
-        FieldValue::Point(p) => format!("({},{})", p.x, p.y),
+        FieldValue::Point(p) => format!("{},{}", p.x, p.y),
         FieldValue::EntityRef(Some(id)) => format!("#{}", id.0),
         FieldValue::EntityRef(None) => "none".to_string(),
         FieldValue::Tile(Some(r)) => format!("{}x{}", r.w, r.h),

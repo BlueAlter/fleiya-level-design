@@ -15,7 +15,7 @@ use mv_canvas::theme::Tokens;
 use mv_canvas::widgets::collapsible_group;
 use mv_core::command::Command;
 use mv_core::defs::{EntityDef, EnumDef};
-use mv_core::fields::{FieldDef, FieldValue};
+use mv_core::fields::{FieldDef, FieldType, FieldValue};
 use mv_core::id::{EntityId, LevelId};
 use mv_core::layer::EntityInstance;
 use mv_core::project::Project;
@@ -165,6 +165,146 @@ impl InspectorSection for EntityInspectorSection {
                 }
             },
         );
+
+        // TRANSFORM section (Flip X, Flip Y, Rotation) — hidden when neither flip nor rotation is allowed.
+        let allow_flip = defs.iter().all(|d| d.allow_flip);
+        let allow_rot = defs.iter().all(|d| d.allow_rotation);
+        if allow_flip || allow_rot {
+            ui.add_space(6.0);
+            let t = Tokens::get(ui.ctx());
+            mv_canvas::theme::apply_form_style(ui, &t);
+            collapsible_group(
+                ui,
+                &t,
+                Id::new(("entity_inspector_transform", level_id, entities[0].id)),
+                "TRANSFORM",
+                0,
+                Some(t.accent),
+                |ui| {
+                    let first = &entities[0];
+                    let flip_x_mixed = entities.iter().skip(1).any(|e| e.flip_x != first.flip_x);
+                    let flip_y_mixed = entities.iter().skip(1).any(|e| e.flip_y != first.flip_y);
+                    let rot_mixed = entities
+                        .iter()
+                        .skip(1)
+                        .any(|e| (e.rotation - first.rotation).abs() > 0.01);
+
+                    let mut emit_updates =
+                        |f: &dyn Fn(&mv_core::layer::EntityInstance) -> (bool, bool, f32),
+                         stroke: Option<u64>| {
+                            let updates = entities
+                                .iter()
+                                .map(|e| {
+                                    let (fx, fy, rot) = f(e);
+                                    crate::transform::EntityTransformUpdate {
+                                        entity_id: e.id,
+                                        flip_x: fx,
+                                        flip_y: fy,
+                                        rotation: crate::transform::normalize_rotation(rot),
+                                    }
+                                })
+                                .collect();
+                            let cmd = match stroke {
+                                Some(sid) => {
+                                    crate::transform::SetEntityTransformCommand::with_stroke(
+                                        level_id, updates, sid,
+                                    )
+                                }
+                                None => crate::transform::SetEntityTransformCommand::new(
+                                    level_id, updates,
+                                ),
+                            };
+                            commands.push(Box::new(cmd));
+                        };
+
+                    const TRANSFORM_LABEL_W: f32 = 68.0;
+                    if allow_flip {
+                        ui.horizontal_wrapped(|ui| {
+                            left_label(ui, TRANSFORM_LABEL_W, "FLIP", t.faint);
+                            let mut fx = first.flip_x;
+                            let mut fy = first.flip_y;
+                            let fx_label = if flip_x_mixed {
+                                "Flip X (\u{2014})"
+                            } else {
+                                "Flip X"
+                            };
+                            let fy_label = if flip_y_mixed {
+                                "Flip Y (\u{2014})"
+                            } else {
+                                "Flip Y"
+                            };
+                            if ui
+                                .checkbox(&mut fx, fx_label)
+                                .on_hover_text("Flip horizontally (X)")
+                                .changed()
+                            {
+                                emit_updates(&|e| (fx, e.flip_y, e.rotation), None);
+                            }
+                            if ui
+                                .checkbox(&mut fy, fy_label)
+                                .on_hover_text("Flip vertically (Y)")
+                                .changed()
+                            {
+                                emit_updates(&|e| (e.flip_x, fy, e.rotation), None);
+                            }
+                        });
+                    }
+                    if allow_rot {
+                        ui.horizontal_wrapped(|ui| {
+                            left_label(ui, TRANSFORM_LABEL_W, "ROTATION", t.faint);
+                            let mut rot = first.rotation;
+                            let drag = egui::DragValue::new(&mut rot)
+                                .range(0.0..=359.99)
+                                .speed(1.0)
+                                .suffix("\u{00b0}");
+                            let resp = ui.add(drag);
+                            if resp.changed() {
+                                let sid = self.strokes.id(
+                                    format!("entity_rotation:{}:{}", level_id.0, first.id.0),
+                                    resp.dragged() || resp.has_focus(),
+                                    resp.changed(),
+                                );
+                                emit_updates(&|e| (e.flip_x, e.flip_y, rot), sid);
+                            }
+                            if rot_mixed {
+                                ui.label(RichText::new("(\u{2014})").color(t.muted).size(11.0));
+                            }
+                        });
+                        ui.horizontal_wrapped(|ui| {
+                            left_label(ui, TRANSFORM_LABEL_W, "", t.faint);
+                            let ccw_btn = egui::Button::new(Icon::Undo.rich(ui.ctx(), 13.0, t.ink))
+                                .min_size(vec2(26.0, 24.0));
+                            if ui
+                                .add(ccw_btn)
+                                .on_hover_text("Rotate -90\u{00b0} CCW (Shift+Z)")
+                                .clicked()
+                            {
+                                emit_updates(&|e| (e.flip_x, e.flip_y, e.rotation - 90.0), None);
+                            }
+                            let cw_btn = egui::Button::new(Icon::Redo.rich(ui.ctx(), 13.0, t.ink))
+                                .min_size(vec2(26.0, 24.0));
+                            if ui
+                                .add(cw_btn)
+                                .on_hover_text("Rotate +90\u{00b0} CW (Z)")
+                                .clicked()
+                            {
+                                emit_updates(&|e| (e.flip_x, e.flip_y, e.rotation + 90.0), None);
+                            }
+                            let reset_btn =
+                                egui::Button::new(Icon::Refresh.rich(ui.ctx(), 13.0, t.ink))
+                                    .min_size(vec2(26.0, 24.0));
+                            if ui
+                                .add(reset_btn)
+                                .on_hover_text("Reset flip & rotation")
+                                .clicked()
+                            {
+                                emit_updates(&|_| (false, false, 0.0), None);
+                            }
+                        });
+                    }
+                },
+            );
+        }
 
         let common = common_fields(&defs);
         ui.add_space(6.0);
@@ -318,7 +458,10 @@ impl InspectorSection for EntityInspectorSection {
                                             {
                                                 reset_clicked = true;
                                             }
-                                            if field.can_be_null && !field.is_array() {
+                                            if field.can_be_null
+                                                && !field.is_array()
+                                                && !matches!(field.field_type, FieldType::Point)
+                                            {
                                                 let mut is_null =
                                                     matches!(scratch, FieldValue::Null);
                                                 if ui
@@ -341,7 +484,28 @@ impl InspectorSection for EntityInspectorSection {
                                     );
                                 });
 
-                                if !matches!(scratch, FieldValue::Null) {
+                                if !matches!(scratch, FieldValue::Null)
+                                    || matches!(field.field_type, FieldType::Point)
+                                {
+                                    let (is_pick_active, is_add_mode_active) = match cx.pick_mode()
+                                    {
+                                        Some(CanvasPickMode::Point {
+                                            level_id: pl,
+                                            entity_id: pe,
+                                            field_name: pf,
+                                            append,
+                                            ..
+                                        }) if *pl == level_id
+                                            && *pe == entities[0].id
+                                            && pf == &field.name =>
+                                        {
+                                            (!*append, *append)
+                                        }
+                                        _ => (false, false),
+                                    };
+                                    let mut field_ctx = field_ctx;
+                                    field_ctx.is_pick_active = is_pick_active;
+                                    field_ctx.is_add_mode_active = is_add_mode_active;
                                     editor_resp = field_value_editor(
                                         ui,
                                         &mut scratch,
@@ -383,12 +547,44 @@ impl InspectorSection for EntityInspectorSection {
                                     entity_id: entities[0].id,
                                     field_name: field.name.clone(),
                                     array_index: arr_idx,
+                                    append: false,
                                 },
                             )));
                             events.push(EditorEvent::Status(format!(
                                 "Click on canvas to pick '{}' (Esc to cancel)",
                                 field.name
                             )));
+                        }
+                        if editor_resp.toggle_add_point {
+                            let already_adding = matches!(
+                                cx.pick_mode(),
+                                Some(CanvasPickMode::Point {
+                                    level_id: pl,
+                                    entity_id: pe,
+                                    field_name: pf,
+                                    append: true,
+                                    ..
+                                }) if *pl == level_id && *pe == entities[0].id && pf == &field.name
+                            );
+                            if already_adding {
+                                events.push(EditorEvent::SetCanvasPickMode(None));
+                                events
+                                    .push(EditorEvent::Status("Exited point add mode".to_string()));
+                            } else {
+                                events.push(EditorEvent::SetCanvasPickMode(Some(
+                                    CanvasPickMode::Point {
+                                        level_id,
+                                        entity_id: entities[0].id,
+                                        field_name: field.name.clone(),
+                                        array_index: None,
+                                        append: true,
+                                    },
+                                )));
+                                events.push(EditorEvent::Status(format!(
+                                    "Click canvas to add '{}' points (RMB on point removes, RMB elsewhere or Esc exits)",
+                                    field.name
+                                )));
+                            }
                         }
                         if let Some(arr_idx) = editor_resp.pick_entity_ref {
                             events.push(EditorEvent::SetCanvasPickMode(Some(

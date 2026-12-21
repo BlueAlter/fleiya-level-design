@@ -2,7 +2,9 @@
 
 use std::collections::BTreeMap;
 
-use mv_core::auto_rules::{AutoLayerRuleDef, AutoLayerRuleGroup, AutoTileRect};
+use mv_core::auto_rules::{
+    AutoLayerRuleDef, AutoLayerRuleGroup, AutoRuleWizardSettings, AutoTileRect,
+};
 use mv_core::command::{Command, DocKind};
 use mv_core::error::CoreError;
 use mv_core::id::{AutoRuleGroupId, AutoRuleId, LayerDefId};
@@ -30,6 +32,27 @@ impl AutoRuleWizardPreset {
             Self::SimpleFill => "Simple Fill",
             Self::PlatformHorizontal => "Platform (Left / Mid / Right)",
             Self::SolidBorders3x3 => "Solid 3x3 Borders + Fill",
+        }
+    }
+
+    /// Stable string key for persistence in [`AutoRuleWizardSettings`].
+    pub const fn as_key(self) -> &'static str {
+        match self {
+            Self::AssistantSlots => "assistant_slots",
+            Self::SimpleFill => "simple_fill",
+            Self::PlatformHorizontal => "platform_horizontal",
+            Self::SolidBorders3x3 => "solid_borders_3x3",
+        }
+    }
+
+    /// Parses a persisted string key into a preset, defaulting to `SolidBorders3x3`.
+    pub fn from_key(key: &str) -> Self {
+        match key {
+            "assistant_slots" => Self::AssistantSlots,
+            "simple_fill" => Self::SimpleFill,
+            "platform_horizontal" => Self::PlatformHorizontal,
+            "solid_borders_3x3" => Self::SolidBorders3x3,
+            _ => Self::SolidBorders3x3,
         }
     }
 }
@@ -875,6 +898,8 @@ pub struct AutoRuleWizardSpec {
     pub allow_stack: bool,
     /// Optional explicit tileset ID for generated output tiles (`None` = layer's primary tileset).
     pub tileset_id: Option<mv_core::id::TilesetDefId>,
+    /// Optional exclude tile UID stamped onto the center cell of every generated rule.
+    pub exclude_uid: Option<u32>,
 }
 
 impl Default for AutoRuleWizardSpec {
@@ -888,6 +913,7 @@ impl Default for AutoRuleWizardSpec {
             slot_tiles: BTreeMap::new(),
             allow_stack: false,
             tileset_id: None,
+            exclude_uid: None,
         }
     }
 }
@@ -910,12 +936,26 @@ pub fn build_wizard_group(
 
     let mut group = AutoLayerRuleGroup::new(group_id, spec.group_name.clone());
     group.uses_wizard = true;
+    group.wizard_settings = Some(AutoRuleWizardSettings {
+        int_grid_value: spec.int_grid_value,
+        outer_int_grid_value: spec.outer_int_grid_value,
+        preset: spec.preset.as_key().to_string(),
+        slot_tiles: spec.slot_tiles.clone(),
+        sample_tiles: spec.sample_tiles.clone(),
+        allow_stack: spec.allow_stack,
+        tileset_id: spec.tileset_id,
+        exclude_uid: spec.exclude_uid,
+    });
     let mut next_rid = first_rule_id.max(1);
     let mut make_rule = |coords: &[(u8, u8, i32)], tile_id: u32, flip_x: bool, flip_y: bool| {
         let mut r = AutoLayerRuleDef::new(AutoRuleId(next_rid));
         next_rid = next_rid.saturating_add(1);
         for &(px, py, cond) in coords {
             r.set_pattern_at(px, py, cond);
+        }
+        if let Some(ex_uid) = spec.exclude_uid {
+            let half = AutoLayerRuleDef::normalized_size(r.size) / 2;
+            r.set_exclude_at(half, half, ex_uid);
         }
         r.flip_x = flip_x;
         r.flip_y = flip_y;
@@ -1074,5 +1114,162 @@ impl Command for ApplyAutoRuleWizardCommand {
 
     fn as_any(&self) -> &dyn std::any::Any {
         self
+    }
+}
+
+/// Replaces rules and wizard settings on an existing rule group while preserving group metadata.
+#[derive(Debug, Clone)]
+pub struct ReplaceWizardGroupCommand {
+    layer_id: LayerDefId,
+    group_id: AutoRuleGroupId,
+    rules: Vec<AutoLayerRuleDef>,
+    wizard_settings: Option<AutoRuleWizardSettings>,
+    previous: Option<AutoLayerRuleGroup>,
+}
+
+impl ReplaceWizardGroupCommand {
+    /// Creates a command updating `group_id`'s rules and saved assistant settings.
+    pub fn new(
+        layer_id: LayerDefId,
+        group_id: AutoRuleGroupId,
+        rules: Vec<AutoLayerRuleDef>,
+        wizard_settings: Option<AutoRuleWizardSettings>,
+    ) -> Self {
+        Self {
+            layer_id,
+            group_id,
+            rules,
+            wizard_settings,
+            previous: None,
+        }
+    }
+}
+
+impl Command for ReplaceWizardGroupCommand {
+    fn apply(&mut self, p: &mut Project) -> Result<(), CoreError> {
+        let layer = p
+            .defs
+            .layer_mut(self.layer_id)
+            .ok_or_else(|| CoreError::DefNotFound(format!("LayerDef {:?}", self.layer_id)))?;
+        let group = layer
+            .auto_rule_groups
+            .iter_mut()
+            .find(|g| g.id == self.group_id)
+            .ok_or_else(|| {
+                CoreError::DefNotFound(format!("AutoLayerRuleGroup {:?}", self.group_id))
+            })?;
+        if self.previous.is_none() {
+            self.previous = Some(group.clone());
+        }
+        group.rules = self.rules.clone();
+        group.wizard_settings = self.wizard_settings.clone();
+        group.uses_wizard = true;
+        Ok(())
+    }
+
+    fn revert(&mut self, p: &mut Project) {
+        if let Some(prev) = self.previous.clone() {
+            if let Some(layer) = p.defs.layer_mut(self.layer_id) {
+                if let Some(group) = layer
+                    .auto_rule_groups
+                    .iter_mut()
+                    .find(|g| g.id == self.group_id)
+                {
+                    *group = prev;
+                }
+            }
+        }
+    }
+
+    fn merge(&mut self, _next: &dyn Command) -> bool {
+        false
+    }
+
+    fn label(&self) -> String {
+        "Update Auto-Rule Assistant".to_string()
+    }
+
+    fn focus(&self) -> Option<DocKind> {
+        None
+    }
+
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
+#[cfg(test)]
+mod wizard_settings_tests {
+    use super::*;
+    use mv_core::defs::LayerDef;
+    use mv_core::layer::LayerKind;
+
+    #[test]
+    fn build_wizard_group_stores_settings_and_replace_reverts() {
+        let mut slot_tiles = BTreeMap::new();
+        slot_tiles.insert(5, 12);
+        let spec = AutoRuleWizardSpec {
+            group_name: "Grass".to_string(),
+            int_grid_value: 2,
+            outer_int_grid_value: Some(1),
+            preset: AutoRuleWizardPreset::AssistantSlots,
+            sample_tiles: vec![12],
+            slot_tiles: slot_tiles.clone(),
+            allow_stack: true,
+            tileset_id: Some(mv_core::id::TilesetDefId(4)),
+            exclude_uid: None,
+        };
+
+        let mut group = build_wizard_group(AutoRuleGroupId(7), 10, &spec);
+        let settings = group
+            .wizard_settings
+            .as_ref()
+            .expect("wizard settings saved");
+        assert_eq!(settings.int_grid_value, 2);
+        assert_eq!(settings.outer_int_grid_value, Some(1));
+        assert_eq!(settings.preset, "assistant_slots");
+        assert_eq!(settings.slot_tiles, slot_tiles);
+        assert!(settings.allow_stack);
+        assert_eq!(settings.tileset_id, Some(mv_core::id::TilesetDefId(4)));
+
+        group.color = Some([10, 20, 30, 255]);
+        let original = group.clone();
+
+        let mut project = Project::new("WizardReplace");
+        let mut layer = LayerDef::new(LayerDefId(1), "Auto", LayerKind::Auto);
+        layer.auto_rule_groups.push(group);
+        project.defs.layers.push(layer);
+
+        let mut next_spec = spec;
+        next_spec.int_grid_value = 3;
+        let next_group = build_wizard_group(AutoRuleGroupId(99), 50, &next_spec);
+
+        let mut cmd = ReplaceWizardGroupCommand::new(
+            LayerDefId(1),
+            AutoRuleGroupId(7),
+            next_group.rules,
+            next_group.wizard_settings,
+        );
+        cmd.apply(&mut project).expect("apply replace");
+        let updated = project
+            .defs
+            .layer(LayerDefId(1))
+            .and_then(|l| l.rule_group(AutoRuleGroupId(7)))
+            .expect("group still exists");
+        assert_eq!(updated.id, AutoRuleGroupId(7));
+        assert_eq!(updated.name, "Grass");
+        assert_eq!(updated.color, Some([10, 20, 30, 255]));
+        assert_eq!(
+            updated.wizard_settings.as_ref().map(|s| s.int_grid_value),
+            Some(3)
+        );
+
+        cmd.revert(&mut project);
+        let reverted = project
+            .defs
+            .layer(LayerDefId(1))
+            .and_then(|l| l.rule_group(AutoRuleGroupId(7)))
+            .expect("group still exists");
+        assert_eq!(*reverted, original);
     }
 }

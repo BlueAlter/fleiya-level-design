@@ -126,6 +126,9 @@ fn fixture() -> Fixture {
                     values.set("ally", FieldValue::EntityRef(Some(EntityId::new(2))));
                     values
                 },
+                flip_x: false,
+                flip_y: false,
+                rotation: 0.0,
             },
             EntityInstance {
                 iid: Default::default(),
@@ -138,6 +141,9 @@ fn fixture() -> Fixture {
                     values.set("health", FieldValue::Int(10));
                     values
                 },
+                flip_x: false,
+                flip_y: false,
+                rotation: 0.0,
             },
             EntityInstance {
                 iid: Default::default(),
@@ -150,6 +156,9 @@ fn fixture() -> Fixture {
                     values.set("faction", FieldValue::Enum("Ally".to_string()));
                     values
                 },
+                flip_x: false,
+                flip_y: false,
+                rotation: 0.0,
             },
         ]),
     ));

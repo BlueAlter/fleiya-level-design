@@ -127,6 +127,9 @@ fn fixture() -> Fixture {
                 pos_px: IVec2::new(16, 16),
                 size_px: UVec2::splat(16),
                 fields: player_values,
+                flip_x: false,
+                flip_y: false,
+                rotation: 0.0,
             },
             EntityInstance {
                 iid: Default::default(),
@@ -135,6 +138,9 @@ fn fixture() -> Fixture {
                 pos_px: IVec2::new(64, 64),
                 size_px: UVec2::splat(16),
                 fields: enemy_a,
+                flip_x: false,
+                flip_y: false,
+                rotation: 0.0,
             },
             EntityInstance {
                 iid: Default::default(),
@@ -143,6 +149,9 @@ fn fixture() -> Fixture {
                 pos_px: IVec2::new(96, 64),
                 size_px: UVec2::splat(16),
                 fields: enemy_b,
+                flip_x: false,
+                flip_y: false,
+                rotation: 0.0,
             },
         ]),
     ));
@@ -192,6 +201,9 @@ fn add_entity_instances_applies_and_reverts() {
             pos_px: IVec2::new(32, 32),
             size_px: def.size_px,
             fields: default_field_values(&def, &project.defs.enums),
+            flip_x: false,
+            flip_y: false,
+            rotation: 0.0,
         },
         EntityInstance {
             iid: Default::default(),
@@ -200,6 +212,9 @@ fn add_entity_instances_applies_and_reverts() {
             pos_px: IVec2::new(48, 48),
             size_px: def.size_px,
             fields: default_field_values(&def, &project.defs.enums),
+            flip_x: false,
+            flip_y: false,
+            rotation: 0.0,
         },
     ];
 
@@ -241,6 +256,9 @@ fn add_entity_instances_rejects_duplicate_ids() {
         pos_px: IVec2::ZERO,
         size_px: def.size_px,
         fields: FieldValues::new(),
+        flip_x: false,
+        flip_y: false,
+        rotation: 0.0,
     };
 
     let mut stack = UndoStack::new();
@@ -1271,6 +1289,9 @@ fn duplicate_keeps_copies_on_the_source_layer() {
                 pos_px: IVec2::new(16, 16),
                 size_px: def.size_px,
                 fields,
+                flip_x: false,
+                flip_y: false,
+                rotation: 0.0,
             }]),
         ));
 
@@ -1346,6 +1367,9 @@ fn add_and_remove_commands_do_not_merge() {
         pos_px: IVec2::ZERO,
         size_px: def.size_px,
         fields: FieldValues::new(),
+        flip_x: false,
+        flip_y: false,
+        rotation: 0.0,
     };
 
     let mut add =
@@ -1424,6 +1448,9 @@ fn entities_in_level_ignore_ids_from_other_levels() {
             pos_px: IVec2::ZERO,
             size_px: UVec2::splat(16),
             fields: FieldValues::new(),
+            flip_x: false,
+            flip_y: false,
+            rotation: 0.0,
         }]),
     ));
     world.levels.push(first);
@@ -1438,6 +1465,9 @@ fn entities_in_level_ignore_ids_from_other_levels() {
             pos_px: IVec2::ZERO,
             size_px: UVec2::splat(16),
             fields: FieldValues::new(),
+            flip_x: false,
+            flip_y: false,
+            rotation: 0.0,
         }]),
     ));
     world.levels.push(second);
@@ -1479,6 +1509,8 @@ fn hidden_entity_layer_renders_no_shapes() {
                 is_active: true,
                 show_intgrid_overlay: false,
                 show_collisions: false,
+                show_auto_rules: true,
+                erased_cells: None,
                 opacity: 1.0,
                 assets: &mv_ui_api::assets::NoopAssetService,
             };

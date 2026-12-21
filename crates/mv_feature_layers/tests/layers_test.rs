@@ -944,6 +944,7 @@ fn test_assistant_slots_bake_auto_layer_and_move_entities_commands() {
             slot_tiles: slots.clone(),
             allow_stack: false,
             tileset_id: None,
+            exclude_uid: None,
         },
     );
     assert_eq!(grp.rules.len(), 2);
@@ -960,6 +961,7 @@ fn test_assistant_slots_bake_auto_layer_and_move_entities_commands() {
             slot_tiles: slots,
             allow_stack: true,
             tileset_id: None,
+            exclude_uid: None,
         },
     );
     assert!(!grp_stacked.rules[0].break_on_match);

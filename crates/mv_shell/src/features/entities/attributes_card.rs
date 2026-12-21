@@ -294,6 +294,17 @@ pub fn render_entity_attributes(
                         changed = true;
                     }
                 });
+                ui.add_space(4.0);
+                attr_row(ui, t, "Transform", |ui| {
+                    if styled_checkbox(ui, t, &mut draft.allow_flip, "Allow flip").changed() {
+                        changed = true;
+                    }
+                    ui.add_space(12.0);
+                    if styled_checkbox(ui, t, &mut draft.allow_rotation, "Allow rotation").changed()
+                    {
+                        changed = true;
+                    }
+                });
                 ui.add_space(6.0);
 
                 // Documentation

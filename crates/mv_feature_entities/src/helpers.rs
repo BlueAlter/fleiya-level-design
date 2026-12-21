@@ -104,6 +104,73 @@ pub fn next_entity_id(p: &Project) -> EntityId {
     EntityId(p.next_entity_id.unwrap_or(floor).max(floor))
 }
 
+/// Groups allowed `EntityRef` candidate IDs by level, ordered by world, then depth,
+/// then world position `(y, x)`, then level ID.
+pub fn ref_candidates_by_level(
+    p: &Project,
+    owner_def_id: EntityDefId,
+    field: &FieldDef,
+) -> Vec<(LevelId, Vec<EntityId>)> {
+    let mut out = Vec::new();
+    for world in &p.worlds {
+        let mut levels: Vec<&mv_core::level::Level> = world.levels.iter().collect();
+        levels.sort_by_key(|lvl| (lvl.world_depth, lvl.world_pos.y, lvl.world_pos.x, lvl.id.0));
+        for level in levels {
+            let mut ids = Vec::new();
+            for layer in &level.layers {
+                if let LayerData::Entities(entities) = &layer.data {
+                    for entity in entities {
+                        let Some(target_def) = p.defs.entity(entity.def_id) else {
+                            continue;
+                        };
+                        let allowed = match field.allowed_refs {
+                            AllowedRefs::Any => true,
+                            AllowedRefs::OnlySame => entity.def_id == owner_def_id,
+                            AllowedRefs::OnlySpecificEntity => {
+                                field.allowed_refs_entity_id == Some(entity.def_id)
+                            }
+                            AllowedRefs::OnlyTags => field.allowed_ref_tags.iter().any(|tag| {
+                                target_def.tags.iter().any(|t| t.eq_ignore_ascii_case(tag))
+                            }),
+                        };
+                        if allowed {
+                            ids.push(entity.id);
+                        }
+                    }
+                }
+            }
+            if !ids.is_empty() {
+                out.push((level.id, ids));
+            }
+        }
+    }
+    out
+}
+
+/// Human-readable description of what `field.allowed_refs` permits for the pick banner.
+pub fn target_label_for_field(p: &Project, owner_def_id: EntityDefId, field: &FieldDef) -> String {
+    match field.allowed_refs {
+        AllowedRefs::Any => "any entity".to_string(),
+        AllowedRefs::OnlySame => p
+            .defs
+            .entity(owner_def_id)
+            .map(|d| d.name.clone())
+            .unwrap_or_else(|| "same entity".to_string()),
+        AllowedRefs::OnlySpecificEntity => field
+            .allowed_refs_entity_id
+            .and_then(|id| p.defs.entity(id))
+            .map(|d| d.name.clone())
+            .unwrap_or_else(|| "entity".to_string()),
+        AllowedRefs::OnlyTags => {
+            if field.allowed_ref_tags.is_empty() {
+                "tagged entity".to_string()
+            } else {
+                field.allowed_ref_tags.join("/")
+            }
+        }
+    }
+}
+
 /// Filters project entity instances according to [`FieldDef::allowed_refs`] rules.
 pub fn filter_entity_choices(
     p: &Project,
@@ -141,4 +208,91 @@ pub fn filter_entity_choices(
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mv_core::defs::EntityDef;
+    use mv_core::fields::FieldType;
+    use mv_core::layer::LayerInstance;
+    use mv_core::level::Level;
+    use mv_core::world::World;
+
+    #[test]
+    fn ref_candidates_by_level_handles_all_allowed_refs_modes() {
+        let mut p = Project::new("Refs");
+        let mut def_a = EntityDef::new(EntityDefId(1), "Door");
+        def_a.tags.push("portal".into());
+        let mut def_b = EntityDef::new(EntityDefId(2), "Key");
+        def_b.tags.push("pickup".into());
+        p.defs.entities.push(def_a);
+        p.defs.entities.push(def_b);
+
+        let mut world = World::new(WorldId(1), "W");
+        let mut l1 = Level::new(LevelId(1), "L1", glam::UVec2::new(128, 128));
+        l1.layers.push(LayerInstance::new(
+            mv_core::id::LayerDefId(1),
+            LayerData::Entities(vec![
+                EntityInstance {
+                    id: EntityId(1),
+                    def_id: EntityDefId(1),
+                    ..Default::default()
+                },
+                EntityInstance {
+                    id: EntityId(2),
+                    def_id: EntityDefId(2),
+                    ..Default::default()
+                },
+            ]),
+        ));
+        let mut l2 = Level::new(LevelId(2), "L2", glam::UVec2::new(128, 128));
+        l2.layers.push(LayerInstance::new(
+            mv_core::id::LayerDefId(1),
+            LayerData::Entities(vec![EntityInstance {
+                id: EntityId(3),
+                def_id: EntityDefId(1),
+                ..Default::default()
+            }]),
+        ));
+        world.levels.push(l1);
+        world.levels.push(l2);
+        p.worlds.push(world);
+
+        let mut f = FieldDef::new("target", FieldType::EntityRef);
+        f.allowed_refs = AllowedRefs::Any;
+        assert_eq!(
+            ref_candidates_by_level(&p, EntityDefId(1), &f),
+            vec![
+                (LevelId(1), vec![EntityId(1), EntityId(2)]),
+                (LevelId(2), vec![EntityId(3)]),
+            ]
+        );
+
+        f.allowed_refs = AllowedRefs::OnlySame;
+        assert_eq!(
+            ref_candidates_by_level(&p, EntityDefId(1), &f),
+            vec![
+                (LevelId(1), vec![EntityId(1)]),
+                (LevelId(2), vec![EntityId(3)])
+            ]
+        );
+
+        f.allowed_refs = AllowedRefs::OnlySpecificEntity;
+        f.allowed_refs_entity_id = Some(EntityDefId(2));
+        assert_eq!(
+            ref_candidates_by_level(&p, EntityDefId(1), &f),
+            vec![(LevelId(1), vec![EntityId(2)])]
+        );
+
+        f.allowed_refs = AllowedRefs::OnlyTags;
+        f.allowed_ref_tags = vec!["portal".into()];
+        assert_eq!(
+            ref_candidates_by_level(&p, EntityDefId(2), &f),
+            vec![
+                (LevelId(1), vec![EntityId(1)]),
+                (LevelId(2), vec![EntityId(3)])
+            ]
+        );
+    }
 }

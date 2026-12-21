@@ -1,6 +1,5 @@
 //! Advanced LDtk layer operations: baking Auto-Layers to Tiles and moving Entities across layers.
 
-use mv_core::auto_rules_eval::evaluate_auto_rules;
 use mv_core::command::{Command, DocKind};
 use mv_core::defs::LayerDef;
 use mv_core::error::CoreError;
@@ -84,10 +83,11 @@ impl Command for BakeAutoLayerCommand {
                             _ => None,
                         })
                     });
-                    let evaluated = evaluate_auto_rules(
+                    let evaluated = mv_core::auto_rules_eval::evaluate_auto_rules_with_excludes(
                         src_grid,
                         &source_values,
                         &def.auto_rule_groups,
+                        &def.exclude_tiles,
                         &[],
                         killer_grid,
                         self.seed,
@@ -376,5 +376,253 @@ impl Command for UpdateLayerInstanceCommand {
 
     fn as_any(&self) -> &dyn std::any::Any {
         self
+    }
+}
+
+/// Rerolls the auto-rule random seed of one layer instance in one level.
+///
+/// If the level does not yet contain an instance for `layer_def_id` (and the
+/// layer definition exists), this command creates the instance with `seed` so
+/// that undo removes it again cleanly.
+#[derive(Debug, Clone)]
+pub struct RerollAutoSeedCommand {
+    level_id: LevelId,
+    layer_def_id: LayerDefId,
+    seed: u64,
+    previous: Option<u64>,
+    created_instance: bool,
+    prev_next_iid: Option<Option<u64>>,
+    next_iid_after: Option<Option<u64>>,
+}
+
+impl RerollAutoSeedCommand {
+    /// Creates a command that sets the layer instance auto seed to `seed`.
+    pub fn new(level_id: LevelId, layer_def_id: LayerDefId, seed: u64) -> Self {
+        Self {
+            level_id,
+            layer_def_id,
+            seed,
+            previous: None,
+            created_instance: false,
+            prev_next_iid: None,
+            next_iid_after: None,
+        }
+    }
+}
+
+impl Command for RerollAutoSeedCommand {
+    fn apply(&mut self, p: &mut Project) -> Result<(), CoreError> {
+        let def_info = p
+            .defs
+            .layer(self.layer_def_id)
+            .map(|d| (d.kind, d.grid_size));
+        let level_size = p
+            .level(self.level_id)
+            .ok_or(CoreError::LevelNotFound(self.level_id))?
+            .size_px;
+
+        if let Some(layer) = p
+            .level_mut(self.level_id)
+            .and_then(|l| l.layer_mut(self.layer_def_id))
+        {
+            if self.previous.is_none() {
+                self.previous = Some(layer.auto_seed);
+            }
+            layer.auto_seed = self.seed;
+            return Ok(());
+        }
+
+        let Some((kind, grid_size)) = def_info else {
+            return Err(CoreError::LayerNotFound(self.layer_def_id));
+        };
+
+        let cell_w = (level_size.x / grid_size.x.max(1)).max(1);
+        let cell_h = (level_size.y / grid_size.y.max(1)).max(1);
+        let data = match kind {
+            LayerKind::IntGrid => LayerData::IntGrid(Grid::new(cell_w, cell_h, 0)),
+            LayerKind::Tiles => LayerData::Tiles(Grid::new(cell_w, cell_h, None)),
+            LayerKind::Entities => LayerData::Entities(Vec::new()),
+            LayerKind::Auto => LayerData::Auto,
+        };
+
+        self.prev_next_iid = Some(p.next_iid);
+        let mut instance = mv_core::layer::LayerInstance::new(self.layer_def_id, data);
+        instance.iid = p.allocate_iid();
+        if self.next_iid_after.is_none() {
+            self.next_iid_after = Some(p.next_iid);
+        } else {
+            p.next_iid = self.next_iid_after.flatten();
+        }
+        instance.auto_seed = self.seed;
+
+        let level = p
+            .level_mut(self.level_id)
+            .ok_or(CoreError::LevelNotFound(self.level_id))?;
+        level.layers.push(instance);
+        self.created_instance = true;
+        Ok(())
+    }
+
+    fn revert(&mut self, p: &mut Project) {
+        if self.created_instance {
+            self.created_instance = false;
+            if let Some(level) = p.level_mut(self.level_id) {
+                if let Some(idx) = level
+                    .layers
+                    .iter()
+                    .position(|l| l.def_id == self.layer_def_id)
+                {
+                    level.layers.remove(idx);
+                }
+            }
+            if let Some(prev_next) = self.prev_next_iid {
+                p.next_iid = prev_next;
+            }
+            return;
+        }
+
+        if let Some(prev) = self.previous {
+            if let Some(layer) = p
+                .level_mut(self.level_id)
+                .and_then(|l| l.layer_mut(self.layer_def_id))
+            {
+                layer.auto_seed = prev;
+            }
+        }
+    }
+
+    fn merge(&mut self, _next: &dyn Command) -> bool {
+        false
+    }
+
+    fn label(&self) -> String {
+        "Randomize Auto Layer".to_string()
+    }
+
+    fn focus(&self) -> Option<DocKind> {
+        Some(DocKind::Level(self.level_id))
+    }
+
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use glam::UVec2;
+    use mv_core::layer::LayerInstance;
+    use mv_core::level::Level;
+    use mv_core::world::World;
+
+    use super::*;
+
+    fn make_project_with_auto_layer() -> (Project, LevelId, LayerDefId) {
+        let mut project = Project::new("AutoSeedTest");
+        let layer_id = LayerDefId(5);
+        let level_id = LevelId(10);
+
+        let mut world = World::new(mv_core::id::WorldId(1), "Main");
+        let mut level = Level::new(level_id, "Level_0", UVec2::new(64, 64));
+        level
+            .layers
+            .push(LayerInstance::new(layer_id, LayerData::Auto));
+        world.levels.push(level);
+        project.worlds.push(world);
+        (project, level_id, layer_id)
+    }
+
+    #[test]
+    fn reroll_auto_seed_applies_and_reverts() {
+        let (mut project, level_id, layer_id) = make_project_with_auto_layer();
+        assert_eq!(
+            project
+                .level(level_id)
+                .and_then(|l| l.layer(layer_id))
+                .map(|i| i.auto_seed),
+            Some(0)
+        );
+
+        let mut cmd = RerollAutoSeedCommand::new(level_id, layer_id, 1);
+        cmd.apply(&mut project).expect("apply should succeed");
+        assert_eq!(
+            project
+                .level(level_id)
+                .and_then(|l| l.layer(layer_id))
+                .map(|i| i.auto_seed),
+            Some(1)
+        );
+
+        cmd.revert(&mut project);
+        assert_eq!(
+            project
+                .level(level_id)
+                .and_then(|l| l.layer(layer_id))
+                .map(|i| i.auto_seed),
+            Some(0)
+        );
+    }
+
+    #[test]
+    fn reroll_auto_seed_creates_missing_instance_and_undo_removes_it() {
+        let mut project = Project::new("AutoSeedCreateTest");
+        let layer_id = LayerDefId(5);
+        let level_id = LevelId(10);
+
+        let mut def = LayerDef::new(layer_id, "Props", LayerKind::Auto);
+        def.auto_rule_groups
+            .push(mv_core::auto_rules::AutoLayerRuleGroup::new(
+                mv_core::id::AutoRuleGroupId(1),
+                "Default",
+            ));
+        def.tileset_id = Some(mv_core::id::TilesetDefId(3));
+        project.defs.layers.push(def);
+
+        let mut world = World::new(mv_core::id::WorldId(1), "Main");
+        world
+            .levels
+            .push(Level::new(level_id, "Level_0", UVec2::new(64, 64)));
+        project.worlds.push(world);
+
+        assert!(project
+            .level(level_id)
+            .and_then(|l| l.layer(layer_id))
+            .is_none());
+
+        let seed = mv_core::layer::random_auto_seed();
+        let mut cmd = RerollAutoSeedCommand::new(level_id, layer_id, seed);
+        cmd.apply(&mut project)
+            .expect("apply should create instance");
+        assert_eq!(
+            project
+                .level(level_id)
+                .and_then(|l| l.layer(layer_id))
+                .map(|i| i.auto_seed),
+            Some(seed)
+        );
+        assert_ne!(seed, 0);
+
+        cmd.revert(&mut project);
+        assert!(project
+            .level(level_id)
+            .and_then(|l| l.layer(layer_id))
+            .is_none());
+    }
+
+    #[test]
+    fn reroll_auto_seed_reports_missing_level_or_layer() {
+        let (mut project, level_id, layer_id) = make_project_with_auto_layer();
+
+        let mut bad_level = RerollAutoSeedCommand::new(LevelId(999), layer_id, 7);
+        assert!(matches!(
+            bad_level.apply(&mut project),
+            Err(CoreError::LevelNotFound(LevelId(999)))
+        ));
+
+        let mut bad_layer = RerollAutoSeedCommand::new(level_id, LayerDefId(999), 7);
+        assert!(matches!(
+            bad_layer.apply(&mut project),
+            Err(CoreError::LayerNotFound(LayerDefId(999)))
+        ));
     }
 }

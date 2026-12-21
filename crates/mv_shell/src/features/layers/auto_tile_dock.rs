@@ -67,19 +67,48 @@ pub(super) fn render_auto_tile_workspace_docks(
                         },
                     );
 
-                    if let Some(active_id) = state.auto_dock_layout.left.active.clone() {
-                        render_slot_body(
-                            app,
-                            ui,
-                            t,
-                            state,
-                            def,
-                            &ctx,
-                            &active_id,
-                            panels_enabled,
-                            "left",
-                        );
-                    }
+                    let avail_h = ui.available_height();
+                    let max_excl_h = (avail_h - 140.0).max(120.0);
+                    let default_excl_h = (avail_h * 0.35).clamp(120.0, max_excl_h);
+                    egui::Panel::bottom("layer_auto_exclude_tiles_panel")
+                        .default_size(default_excl_h)
+                        .min_size(120.0)
+                        .max_size(max_excl_h)
+                        .resizable(true)
+                        .frame(Frame::new().fill(t.panel))
+                        .show(ui, |ui| {
+                            ui.painter().hline(
+                                ui.max_rect().x_range(),
+                                ui.max_rect().top(),
+                                Stroke::new(1.0, t.line),
+                            );
+                            super::exclude_tiles_col::render_exclude_tiles_panel(
+                                app,
+                                ui,
+                                t,
+                                state,
+                                def,
+                                ctx.interactive,
+                            );
+                        });
+
+                    egui::CentralPanel::default()
+                        .frame(Frame::new().fill(t.panel))
+                        .show(ui, |ui| {
+                            if let Some(active_id) = state.auto_dock_layout.left.active.clone() {
+                                render_slot_body(
+                                    app,
+                                    ui,
+                                    t,
+                                    state,
+                                    def,
+                                    &ctx,
+                                    &active_id,
+                                    panels_enabled,
+                                    "left",
+                                );
+                            }
+                        });
                 });
             });
         if let Some(slot_geom) = geometry.slots.get_mut(&WorkspaceDockSlot::Left) {
@@ -446,6 +475,7 @@ fn render_auto_panel_content(
                 state,
                 &ctx.source_values,
                 &ctx.source_groups,
+                &def.exclude_tiles,
                 ctx.icon_tileset.as_ref(),
                 ctx.icon_tex.as_ref(),
                 interactive,

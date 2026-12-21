@@ -156,6 +156,22 @@ pub fn render_editor_toolbar(app: &mut ShellApp, ui: &mut Ui) {
                     }
                     if icon_button(
                         ui,
+                        Icon::AutoLayer,
+                        if view.auto_rules_visible {
+                            "Disable all auto rules"
+                        } else {
+                            "Enable all auto rules"
+                        },
+                        view.auto_rules_visible,
+                        true,
+                        false,
+                    )
+                    .clicked()
+                    {
+                        apply_command(app, CanvasViewCommand::ToggleAutoRules);
+                    }
+                    if icon_button(
+                        ui,
                         Icon::Snap,
                         if view.grid_snap {
                             "Disable grid snap"

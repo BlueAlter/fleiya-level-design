@@ -45,6 +45,22 @@ pub enum CenterAutoMode {
     RulesAssistant,
 }
 
+/// Active tab inside the top-left Auto-Tile panel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum LeftAutoTopTab {
+    /// Ordered rule groups and rules.
+    #[default]
+    AutoRules,
+}
+
+/// Active tab inside the bottom-left Auto-Tile panel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum LeftAutoBottomTab {
+    /// Per-layer Exclude Tiles list referenced by rule `exclude_pattern` matrices.
+    #[default]
+    ExcludeTiles,
+}
+
 /// Active tab inside the top-right Auto-Tile panel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum RightAutoTopTab {
@@ -70,6 +86,8 @@ pub enum RightAutoBottomTab {
 pub struct RulesAssistantState {
     /// Target layer definition receiving the generated group.
     pub layer_id: LayerDefId,
+    /// When editing an existing wizard-generated group, holds its ID so the footer executes `ReplaceWizardGroupCommand`.
+    pub editing_group_id: Option<AutoRuleGroupId>,
     /// Group name (`2. GROUP OF RULES NAME`).
     pub group_name: String,
     /// Main IntGrid value (`1. INTGRID VALUES -> Main IntGrid value`).
@@ -90,6 +108,8 @@ pub struct RulesAssistantState {
     pub terrain_locked: bool,
     /// Optional custom RGBA tint for the 47-tile SVG slot template preview.
     pub template_color: Option<[u8; 4]>,
+    /// Optional exclude tile UID stamped into the center cell of every generated rule.
+    pub exclude_uid: Option<u32>,
     /// Interactive pan/zoom canvas state for the Rules Assistant tileset atlas.
     pub atlas_canvas: AtlasCanvasState,
     /// Last tileset ID displayed in the assistant atlas (triggers auto-fit on switch).
@@ -103,6 +123,7 @@ impl RulesAssistantState {
     pub fn for_layer(layer_id: LayerDefId, default_val: i32, default_name: &str) -> Self {
         Self {
             layer_id,
+            editing_group_id: None,
             group_name: default_name.to_string(),
             int_grid_value: default_val,
             outer_int_grid_value: None,
@@ -113,6 +134,7 @@ impl RulesAssistantState {
             allow_stack: false,
             terrain_locked: false,
             template_color: None,
+            exclude_uid: None,
             atlas_canvas: AtlasCanvasState::new(),
             atlas_tileset_id: None,
             page_bg: None,
@@ -193,10 +215,24 @@ pub struct LayerViewState {
     pub sandbox_biomes_text: String,
     /// IntGrid value painted on left-click in the live sandbox preview.
     pub sandbox_paint_value: i32,
+    /// Active tab in the top-left Auto-Tile panel.
+    pub left_auto_top_tab: LeftAutoTopTab,
+    /// Active tab in the bottom-left Auto-Tile panel.
+    pub left_auto_bottom_tab: LeftAutoBottomTab,
     /// Active tab in the top-right Auto-Tile panel.
     pub right_auto_top_tab: RightAutoTopTab,
     /// Active tab in the bottom-right Auto-Tile panel.
     pub right_auto_bottom_tab: RightAutoBottomTab,
+    /// Active exclude tile UID painted onto rule pattern cells (`Some` = exclude paint mode).
+    pub active_exclude_uid: Option<u32>,
+    /// Selected exclude tile card UID in the `EXCLUDE TILES` panel.
+    pub selected_exclude_uid: Option<u32>,
+    /// Drag reorder state for exclude tile items.
+    pub exclude_drag: DragListState,
+    /// Exclude tile UID whose color picker modal is currently open.
+    pub exclude_color_modal: Option<u32>,
+    /// Active multi-select `TilePicker` session for an exclude tile item `(layer_id, uid, picker)`.
+    pub exclude_tile_picker: Option<(LayerDefId, u32, TilePicker)>,
     /// Currently active tileset ID in the `AUTO TILE` tab (for multi-tileset layers).
     pub active_auto_tileset_id: Option<mv_core::id::TilesetDefId>,
     /// Layer ID whose `Select Tilesets` modal dialog is currently open.
@@ -215,6 +251,7 @@ pub struct LayerViewState {
     pub group_rename_buf: String,
     /// Clipboard buffer for rule group copy/cut/paste.
     pub copied_rule_group: Option<AutoLayerRuleGroup>,
+    pub copied_exclude_tile: Option<mv_core::auto_rules::ExcludeTileDef>,
     /// Clipboard buffer for individual rule copy/cut/paste.
     pub copied_rule: Option<AutoLayerRuleDef>,
     /// Group ID whose color picker modal is open.
@@ -274,8 +311,15 @@ impl Default for LayerViewState {
             sandbox_seed: 1,
             sandbox_biomes_text: String::new(),
             sandbox_paint_value: 1,
+            left_auto_top_tab: LeftAutoTopTab::AutoRules,
+            left_auto_bottom_tab: LeftAutoBottomTab::ExcludeTiles,
             right_auto_top_tab: RightAutoTopTab::AutoLayer,
             right_auto_bottom_tab: RightAutoBottomTab::Preview,
+            active_exclude_uid: None,
+            selected_exclude_uid: None,
+            exclude_drag: DragListState::new(),
+            exclude_color_modal: None,
+            exclude_tile_picker: None,
             active_auto_tileset_id: None,
             multi_tileset_modal: None,
             multi_tileset_search: String::new(),
@@ -285,6 +329,7 @@ impl Default for LayerViewState {
             renaming_group_id: None,
             group_rename_buf: String::new(),
             copied_rule_group: None,
+            copied_exclude_tile: None,
             copied_rule: None,
             group_color_modal: None,
             group_oob_modal: None,
@@ -313,6 +358,10 @@ impl LayerViewState {
             self.selected_rule_id = None;
             self.hovered_rule_id = None;
             self.auto_tile_picker = None;
+            self.active_exclude_uid = None;
+            self.selected_exclude_uid = None;
+            self.exclude_color_modal = None;
+            self.exclude_tile_picker = None;
             self.center_auto_mode = CenterAutoMode::RuleEditor;
         }
     }

@@ -97,17 +97,18 @@ pub fn pick_entity_at_with_defs(
         }
         if let LayerData::Entities(entities) = &layer.data {
             for entity in entities.iter().rev() {
-                let min = entity.pos_px;
-                let max = min + entity.size_px.as_ivec2();
-                if point.x < min.x || point.y < min.y || point.x >= max.x || point.y >= max.y {
+                let def = project.defs.entity(entity.def_id);
+                let Some(local) =
+                    crate::transform::hit_test_entity_local(entity, def, point.as_vec2())
+                else {
                     continue;
-                }
-                let is_hollow = project.defs.entity(entity.def_id).is_some_and(|d| d.hollow);
+                };
+                let is_hollow = def.is_some_and(|d| d.hollow);
                 if is_hollow {
-                    let near_left = point.x - min.x <= border_band;
-                    let near_right = max.x - 1 - point.x <= border_band;
-                    let near_top = point.y - min.y <= border_band;
-                    let near_bottom = max.y - 1 - point.y <= border_band;
+                    let near_left = local.x <= border_band as f32;
+                    let near_right = entity.size_px.x as f32 - 1.0 - local.x <= border_band as f32;
+                    let near_top = local.y <= border_band as f32;
+                    let near_bottom = entity.size_px.y as f32 - 1.0 - local.y <= border_band as f32;
                     if !(near_left || near_right || near_top || near_bottom) {
                         continue;
                     }

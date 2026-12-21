@@ -18,6 +18,121 @@ use crate::geometry::{
 };
 use crate::helpers::filter_entity_choices;
 
+pub(crate) fn snap_point_for_entity(
+    project: &mv_core::project::Project,
+    level: &Level,
+    entity_id: mv_core::id::EntityId,
+    field_name: &str,
+    local: IVec2,
+    _grid_snap: bool,
+) -> IVec2 {
+    let grid = entity_layer_of(level, entity_id)
+        .map(|lid| grid_size(project, level, lid))
+        .unwrap_or_else(|| IVec2::splat(16));
+    let mut cell = mv_core::fields::px_to_cell(local, grid);
+    let allow_oob = level
+        .entity(entity_id)
+        .and_then(|ent| project.defs.entity(ent.def_id))
+        .and_then(|d| d.field_def(field_name))
+        .is_some_and(|f| f.allow_out_of_bounds);
+    if !allow_oob {
+        let max_cx = ((level.size_px.x as i32) / grid.x.max(1))
+            .saturating_sub(1)
+            .max(0);
+        let max_cy = ((level.size_px.y as i32) / grid.y.max(1))
+            .saturating_sub(1)
+            .max(0);
+        cell = IVec2::new(cell.x.clamp(0, max_cx), cell.y.clamp(0, max_cy));
+    }
+    cell
+}
+
+/// Returns `Some(None)` if `local` hits a single `Point` cell, or `Some(Some(idx))` if it hits an `Array<Point>` cell.
+pub(crate) fn hit_point_field_at(
+    project: &mv_core::project::Project,
+    level: &Level,
+    entity_id: mv_core::id::EntityId,
+    field_name: &str,
+    local: IVec2,
+) -> Option<Option<usize>> {
+    let grid = entity_layer_of(level, entity_id)
+        .map(|lid| grid_size(project, level, lid))
+        .unwrap_or_else(|| IVec2::splat(16));
+    let clicked_cell = mv_core::fields::px_to_cell(local, grid);
+    let ent = level.entity(entity_id)?;
+    match ent.fields.get(field_name)? {
+        FieldValue::Point(pt) if *pt == clicked_cell => Some(None),
+        FieldValue::Array(items) => items
+            .iter()
+            .position(|item| matches!(item, FieldValue::Point(pt) if *pt == clicked_cell))
+            .map(Some),
+        _ => None,
+    }
+}
+
+/// Finds the first point marker (single or array) of `entity_id` located at `local`'s grid cell.
+pub(crate) fn hit_any_entity_point_at(
+    project: &mv_core::project::Project,
+    level: &Level,
+    entity_id: mv_core::id::EntityId,
+    local: IVec2,
+) -> Option<(String, Option<usize>, IVec2)> {
+    let ent = level.entity(entity_id)?;
+    let def = project.defs.entity(ent.def_id)?;
+    let grid = entity_layer_of(level, entity_id)
+        .map(|lid| grid_size(project, level, lid))
+        .unwrap_or_else(|| IVec2::splat(16));
+    let clicked_cell = mv_core::fields::px_to_cell(local, grid);
+    for field in &def.fields {
+        if *field.base_type() != mv_core::fields::FieldType::Point {
+            continue;
+        }
+        if let Some(hit_idx) = hit_point_field_at(project, level, entity_id, &field.name, local) {
+            return Some((field.name.clone(), hit_idx, clicked_cell));
+        }
+    }
+    None
+}
+
+/// Removes a single point (setting it to `FieldValue::Null`) or removes an array point by index.
+pub(crate) fn remove_point_field_at(
+    cx: &mut EditorCtx,
+    level_id: mv_core::id::LevelId,
+    entity_id: mv_core::id::EntityId,
+    field_name: &str,
+    array_index: Option<usize>,
+) -> bool {
+    let Some(level) = cx.project().level(level_id) else {
+        return false;
+    };
+    let Some(ent) = level.entity(entity_id) else {
+        return false;
+    };
+    let next_val = match array_index {
+        None => FieldValue::Null,
+        Some(idx) => {
+            let mut items = match ent.fields.get(field_name) {
+                Some(FieldValue::Array(v)) => v.clone(),
+                _ => return false,
+            };
+            if idx >= items.len() {
+                return false;
+            }
+            items.remove(idx);
+            FieldValue::Array(items)
+        }
+    };
+    cx.exec(SetEntityFieldValuesCommand::new(
+        level_id,
+        vec![EntityFieldUpdate {
+            entity_id,
+            field_name: field_name.to_string(),
+            value: next_val,
+        }],
+    ));
+    true
+}
+
 pub(crate) fn handle_pick_click(
     cv: &mut CanvasCtx,
     cx: &mut EditorCtx,
@@ -37,42 +152,34 @@ pub(crate) fn handle_pick_click(
             entity_id,
             field_name,
             array_index,
+            append,
         } if *target_lvl == level_id => {
-            let grid = entity_layer_of(level, *entity_id)
-                .map(|lid| grid_size(cx.project(), level, lid))
-                .unwrap_or_else(|| IVec2::splat(16));
             let snap = cv.grid_snap && !cv.modifiers.shift && !cv.modifiers.alt;
-            let mut snapped = if snap {
-                snap_to_grid(local, grid)
-            } else {
-                local
-            };
+            let cell =
+                snap_point_for_entity(cx.project(), level, *entity_id, field_name, local, snap);
             if let Some(ent) = level.entity(*entity_id) {
-                let allow_oob = cx
-                    .project()
-                    .defs
-                    .entity(ent.def_id)
-                    .and_then(|d| d.field_def(field_name))
-                    .is_some_and(|f| f.allow_out_of_bounds);
-                if !allow_oob {
-                    snapped = IVec2::new(
-                        snapped.x.clamp(0, level.size_px.x as i32),
-                        snapped.y.clamp(0, level.size_px.y as i32),
-                    );
-                }
-                let next_val = match array_index {
-                    None => FieldValue::Point(snapped),
-                    Some(idx) => {
-                        let mut items = match ent.fields.get(field_name) {
-                            Some(FieldValue::Array(v)) => v.clone(),
-                            _ => Vec::new(),
-                        };
-                        if *idx < items.len() {
-                            items[*idx] = FieldValue::Point(snapped);
-                        } else {
-                            items.push(FieldValue::Point(snapped));
+                let next_val = if *append {
+                    let mut items = match ent.fields.get(field_name) {
+                        Some(FieldValue::Array(v)) => v.clone(),
+                        _ => Vec::new(),
+                    };
+                    items.push(FieldValue::Point(cell));
+                    FieldValue::Array(items)
+                } else {
+                    match array_index {
+                        None => FieldValue::Point(cell),
+                        Some(idx) => {
+                            let mut items = match ent.fields.get(field_name) {
+                                Some(FieldValue::Array(v)) => v.clone(),
+                                _ => Vec::new(),
+                            };
+                            if *idx < items.len() {
+                                items[*idx] = FieldValue::Point(cell);
+                            } else {
+                                items.push(FieldValue::Point(cell));
+                            }
+                            FieldValue::Array(items)
                         }
-                        FieldValue::Array(items)
                     }
                 };
                 cx.exec(SetEntityFieldValuesCommand::new(
@@ -83,62 +190,78 @@ pub(crate) fn handle_pick_click(
                         value: next_val,
                     }],
                 ));
-                cx.emit(EditorEvent::SetCanvasPickMode(None));
-                cx.status(format!("Picked point ({}, {})", snapped.x, snapped.y));
+                if !*append {
+                    cx.emit(EditorEvent::SetCanvasPickMode(None));
+                    cx.status(format!("Picked point {},{}", cell.x, cell.y));
+                } else {
+                    cx.status(format!(
+                        "Added point {},{} (RMB on point removes, RMB elsewhere or Esc exits)",
+                        cell.x, cell.y
+                    ));
+                }
                 return true;
             }
         }
         CanvasPickMode::EntityRef {
-            level_id: target_lvl,
+            level_id: source_lvl,
             entity_id,
             field_name,
             array_index,
-        } if *target_lvl == level_id => {
+        } => {
+            let Some(source_level) = cx.project().level(*source_lvl) else {
+                cx.emit(EditorEvent::SetCanvasPickMode(None));
+                cx.status("Source entity no longer exists");
+                return true;
+            };
+            let Some(ent) = source_level.entity(*entity_id) else {
+                cx.emit(EditorEvent::SetCanvasPickMode(None));
+                cx.status("Source entity no longer exists");
+                return true;
+            };
             if let Some(hit_id) =
                 pick_entity_at_with_defs(cx.project(), level, local, cv.viewport.zoom)
             {
-                if let Some(ent) = level.entity(*entity_id) {
-                    let allowed = cx
-                        .project()
-                        .defs
-                        .entity(ent.def_id)
-                        .and_then(|d| d.field_def(field_name))
-                        .is_none_or(|f| {
-                            filter_entity_choices(cx.project(), ent.def_id, f)
-                                .iter()
-                                .any(|c| c.id == hit_id)
-                        });
-                    if !allowed {
-                        cx.status("Entity is not allowed by AllowedRefs filter");
-                        return true;
-                    }
-                    let next_val = match array_index {
-                        None => FieldValue::EntityRef(Some(hit_id)),
-                        Some(idx) => {
-                            let mut items = match ent.fields.get(field_name) {
-                                Some(FieldValue::Array(v)) => v.clone(),
-                                _ => Vec::new(),
-                            };
-                            if *idx < items.len() {
-                                items[*idx] = FieldValue::EntityRef(Some(hit_id));
-                            } else {
-                                items.push(FieldValue::EntityRef(Some(hit_id)));
-                            }
-                            FieldValue::Array(items)
-                        }
-                    };
-                    cx.exec(SetEntityFieldValuesCommand::new(
-                        level_id,
-                        vec![EntityFieldUpdate {
-                            entity_id: *entity_id,
-                            field_name: field_name.clone(),
-                            value: next_val,
-                        }],
-                    ));
-                    cx.emit(EditorEvent::SetCanvasPickMode(None));
-                    cx.status(format!("Linked Entity #{}", hit_id.0));
+                let allowed = cx
+                    .project()
+                    .defs
+                    .entity(ent.def_id)
+                    .and_then(|d| d.field_def(field_name))
+                    .is_none_or(|f| {
+                        filter_entity_choices(cx.project(), ent.def_id, f)
+                            .iter()
+                            .any(|c| c.id == hit_id)
+                    });
+                if !allowed {
+                    cx.status("Entity is not allowed by AllowedRefs filter");
                     return true;
                 }
+                let next_val = match array_index {
+                    None => FieldValue::EntityRef(Some(hit_id)),
+                    Some(idx) => {
+                        let mut items = match ent.fields.get(field_name) {
+                            Some(FieldValue::Array(v)) => v.clone(),
+                            _ => Vec::new(),
+                        };
+                        if *idx < items.len() {
+                            items[*idx] = FieldValue::EntityRef(Some(hit_id));
+                        } else {
+                            items.push(FieldValue::EntityRef(Some(hit_id)));
+                        }
+                        FieldValue::Array(items)
+                    }
+                };
+                let target_level_name = level.name.clone();
+                cx.exec(SetEntityFieldValuesCommand::new(
+                    *source_lvl,
+                    vec![EntityFieldUpdate {
+                        entity_id: *entity_id,
+                        field_name: field_name.clone(),
+                        value: next_val,
+                    }],
+                ));
+                cx.emit(EditorEvent::SetCanvasPickMode(None));
+                cx.status(format!("Linked Entity #{} ({target_level_name})", hit_id.0));
+                return true;
             }
         }
         _ => {}

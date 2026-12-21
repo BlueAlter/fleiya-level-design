@@ -5,6 +5,83 @@ use egui::{pos2, vec2, Color32, Painter, Rect, TextureHandle};
 use glam::Vec2;
 use mv_core::defs::{TileRenderMode, TilesetRect};
 
+/// Paints an entity's tile texture inside `dest_rect` with optional horizontal/vertical
+/// flip (UV swap) and clockwise rotation around `pivot` (Tiled parity).
+#[allow(clippy::too_many_arguments)]
+pub fn paint_entity_tile_transformed(
+    painter: &Painter,
+    tex: &TextureHandle,
+    src_px: TilesetRect,
+    dest_rect: Rect,
+    mode: TileRenderMode,
+    nine_slice: [u32; 4],
+    opacity: f32,
+    zoom: f32,
+    pivot: Vec2,
+    flip_x: bool,
+    flip_y: bool,
+    rotation_deg: f32,
+) {
+    if !flip_x && !flip_y && rotation_deg.abs() <= 0.01 {
+        paint_entity_tile(
+            painter, tex, src_px, dest_rect, mode, nine_slice, opacity, zoom, pivot,
+        );
+        return;
+    }
+    let tex_sz = tex.size_vec2();
+    if tex_sz.x <= 0.0 || tex_sz.y <= 0.0 || src_px.w == 0 || src_px.h == 0 {
+        return;
+    }
+    let mut u0 = src_px.x as f32 / tex_sz.x;
+    let mut v0 = src_px.y as f32 / tex_sz.y;
+    let mut u1 = (src_px.x + src_px.w) as f32 / tex_sz.x;
+    let mut v1 = (src_px.y + src_px.h) as f32 / tex_sz.y;
+    if flip_x {
+        std::mem::swap(&mut u0, &mut u1);
+    }
+    if flip_y {
+        std::mem::swap(&mut v0, &mut v1);
+    }
+    let tint = Color32::from_white_alpha((opacity.clamp(0.0, 1.0) * 255.0).round() as u8);
+    let p = pivot.clamp(Vec2::ZERO, Vec2::ONE);
+    let pivot_s = pos2(
+        dest_rect.min.x + dest_rect.width() * p.x,
+        dest_rect.min.y + dest_rect.height() * p.y,
+    );
+    let rad = rotation_deg.to_radians();
+    let (s, c) = rad.sin_cos();
+    let rot = |pt: egui::Pos2| -> egui::Pos2 {
+        let dx = pt.x - pivot_s.x;
+        let dy = pt.y - pivot_s.y;
+        pos2(pivot_s.x + dx * c - dy * s, pivot_s.y + dx * s + dy * c)
+    };
+    let mut mesh = egui::Mesh::with_texture(tex.id());
+    let base = mesh.vertices.len() as u32;
+    mesh.vertices.push(egui::epaint::Vertex {
+        pos: rot(dest_rect.left_top()),
+        uv: pos2(u0, v0),
+        color: tint,
+    });
+    mesh.vertices.push(egui::epaint::Vertex {
+        pos: rot(dest_rect.right_top()),
+        uv: pos2(u1, v0),
+        color: tint,
+    });
+    mesh.vertices.push(egui::epaint::Vertex {
+        pos: rot(dest_rect.right_bottom()),
+        uv: pos2(u1, v1),
+        color: tint,
+    });
+    mesh.vertices.push(egui::epaint::Vertex {
+        pos: rot(dest_rect.left_bottom()),
+        uv: pos2(u0, v1),
+        color: tint,
+    });
+    mesh.indices
+        .extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+    painter.add(egui::Shape::mesh(mesh));
+}
+
 /// Paints an entity's tile texture inside `dest_rect` according to [`TileRenderMode`].
 #[allow(clippy::too_many_arguments)]
 pub fn paint_entity_tile(

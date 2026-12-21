@@ -55,6 +55,8 @@ pub struct CanvasViewInfo {
     pub intgrid_overlay: bool,
     /// Whether tile collision shapes are rendered on the canvas.
     pub collisions_visible: bool,
+    /// Whether auto-layer rules are evaluated and rendered on the canvas.
+    pub auto_rules_visible: bool,
 }
 
 /// Command emitted by the editor top toolbar and applied to a document canvas.
@@ -74,6 +76,8 @@ pub enum CanvasViewCommand {
     ToggleIntGridOverlay,
     /// Toggle tile collision shapes overlay.
     ToggleCollisions,
+    /// Toggle evaluation/rendering of all auto-layer rules.
+    ToggleAutoRules,
 }
 
 /// A document tab hosted in the central editor dock area.

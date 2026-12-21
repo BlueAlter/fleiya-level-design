@@ -30,16 +30,18 @@ use crate::layout::{
 };
 
 /// In-progress drag of a level rectangle in the world canvas.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LevelDrag {
-    /// Level being dragged.
+    /// Primary level being dragged.
     pub level_id: LevelId,
     /// World position where the drag started.
     pub start_world: IVec2,
-    /// Stored position before the drag.
+    /// Stored position of `level_id` before the drag.
     pub original_pos: IVec2,
-    /// Snapped preview position shown under the pointer.
+    /// Snapped preview position of `level_id` shown under the pointer.
     pub preview_pos: IVec2,
+    /// Additional selected levels dragged together `(level_id, original_pos)`.
+    pub extras: Vec<(LevelId, IVec2)>,
     /// Whether the pointer moved far enough to count as a drag.
     pub moved: bool,
 }
@@ -64,8 +66,10 @@ pub struct WorldViewState {
     pub initialized: bool,
     /// Depth that is fully coloured and interactive.
     pub active_depth: i32,
-    /// Level selected in this world tab.
+    /// Primary level selected in this world tab (used by the Inspector).
     pub selected_level: Option<LevelId>,
+    /// All selected levels in this world tab (supports cross-depth multi-select).
+    pub selected_levels: std::collections::BTreeSet<LevelId>,
     /// Whether free-layout drags snap to the world grid.
     pub grid_snap: bool,
     /// Active drag gesture, if any.
@@ -89,6 +93,7 @@ impl Default for WorldViewState {
             initialized: false,
             active_depth: 0,
             selected_level: None,
+            selected_levels: std::collections::BTreeSet::new(),
             grid_snap: true,
             drag: None,
             resize: None,
@@ -101,6 +106,11 @@ impl Default for WorldViewState {
 }
 
 impl WorldViewState {
+    /// Returns `true` if `level_id` is part of the current selection (primary or multi-select).
+    pub fn is_level_selected(&self, level_id: LevelId) -> bool {
+        self.selected_levels.contains(&level_id) || self.selected_level == Some(level_id)
+    }
+
     /// Fits the viewport to the bounds of all levels in `world`.
     pub fn fit_to_world(&mut self, world: &World, canvas_rect: Rect) {
         if canvas_rect.width() <= 0.0 || canvas_rect.height() <= 0.0 {
@@ -203,6 +213,7 @@ impl DocumentView for WorldDocumentView {
             grid_snap: self.state.grid_snap,
             intgrid_overlay: false,
             collisions_visible: false,
+            auto_rules_visible: true,
         })
     }
 
@@ -226,7 +237,8 @@ impl DocumentView for WorldDocumentView {
             }
             CanvasViewCommand::ToggleGrid
             | CanvasViewCommand::ToggleIntGridOverlay
-            | CanvasViewCommand::ToggleCollisions => {}
+            | CanvasViewCommand::ToggleCollisions
+            | CanvasViewCommand::ToggleAutoRules => {}
         }
         true
     }

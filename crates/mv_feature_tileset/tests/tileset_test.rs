@@ -570,6 +570,8 @@ fn test_tiles_layer_handler_render_and_viewport_culling() {
             is_active: true,
             show_intgrid_overlay: false,
             show_collisions: false,
+            show_auto_rules: true,
+            erased_cells: None,
             opacity: 1.0,
             assets: &mv_ui_api::assets::NoopAssetService,
         };
@@ -636,6 +638,8 @@ fn test_intgrid_layer_handler_render() {
             is_active: true,
             show_intgrid_overlay: false,
             show_collisions: false,
+            show_auto_rules: true,
+            erased_cells: None,
             opacity: 1.0,
             assets: &mv_ui_api::assets::NoopAssetService,
         };

@@ -3,9 +3,12 @@
 use egui::{vec2, Button, ComboBox, CornerRadius, Id, RichText, Sense, Stroke, StrokeKind, Ui};
 use mv_canvas::theme::Tokens;
 use mv_core::defs::LayerDef;
+use mv_core::id::{LayerDefId, LevelId};
 use mv_core::layer::LayerKind;
 use mv_core::marking::known_tags_for_project;
-use mv_feature_layers::{BakeAutoLayerCommand, MoveEntitiesToLayerCommand, UpdateLayerDefCommand};
+use mv_feature_layers::{
+    BakeAutoLayerCommand, MoveEntitiesToLayerCommand, RerollAutoSeedCommand, UpdateLayerDefCommand,
+};
 
 use super::attributes_card::attr_row;
 use super::state::LayerViewState;
@@ -33,6 +36,7 @@ pub fn render_type_specific_section(
         LayerKind::Auto => "AUTOLAYER SETTINGS",
         LayerKind::Entities => "ENTITIES SETTINGS",
         LayerKind::Tiles => "TILES SETTINGS",
+        LayerKind::IntGrid if def.layer_has_auto_rules() => "AUTOLAYER SETTINGS",
         LayerKind::IntGrid => return,
     };
 
@@ -41,90 +45,99 @@ pub fn render_type_specific_section(
         t,
         &mut collapse,
         |_| {},
-        |ui| match draft.kind {
-            LayerKind::Auto => {
-                render_autolayer_bindings(app, ui, t, state, &mut draft, &mut changed, true);
-            }
-            LayerKind::Entities => {
-                let all_tags = known_tags_for_project(&app.project);
+        |ui| {
+            match draft.kind {
+                LayerKind::Auto => {
+                    render_autolayer_bindings(app, ui, t, state, &mut draft, &mut changed, true);
+                }
+                LayerKind::Entities => {
+                    let all_tags = known_tags_for_project(&app.project);
 
-                attr_row(ui, t, "Hide entity fields", |ui| {
-                    if styled_checkbox(
-                        ui,
-                        t,
-                        &mut draft.hide_fields_when_inactive,
-                        "Hide entity fields when inactive",
-                    )
-                    .changed()
-                    {
-                        changed = true;
-                    }
-                });
-                ui.add_space(5.0);
-                attr_row(ui, t, "Required tags", |ui| {
-                    ui.spacing_mut().interact_size.y = CONTROL_HEIGHT_FORM;
-                    for ev in tag_row(ui, &draft.required_tags, &all_tags) {
-                        apply_tag_event(&mut draft.required_tags, ev, &mut changed);
-                    }
-                });
-                ui.add_space(5.0);
-                attr_row(ui, t, "Excluded tags", |ui| {
-                    ui.spacing_mut().interact_size.y = CONTROL_HEIGHT_FORM;
-                    for ev in tag_row(ui, &draft.excluded_tags, &all_tags) {
-                        apply_tag_event(&mut draft.excluded_tags, ev, &mut changed);
-                    }
-                });
-                ui.add_space(6.0);
-                let has_other_entities = app
-                    .project
-                    .defs
-                    .layers
-                    .iter()
-                    .any(|l| l.id != def.id && l.kind == LayerKind::Entities);
-                attr_row(ui, t, "Advanced operations", |ui| {
-                    let move_btn = Button::new(
-                        RichText::new("MOVE EXISTING ENTITIES TO ANOTHER LAYER")
-                            .size(11.0)
-                            .strong()
-                            .color(if has_other_entities {
-                                t.invert_fg
-                            } else {
-                                t.muted
-                            }),
-                    )
-                    .fill(if has_other_entities {
-                        t.accent
-                    } else {
-                        t.sunken
-                    })
-                    .corner_radius(CornerRadius::ZERO);
-                    if ui
-                        .add_enabled(
-                            has_other_entities,
-                            move_btn.min_size(vec2(
-                                ui.available_width().max(220.0),
-                                CONTROL_HEIGHT_COMPACT,
-                            )),
+                    attr_row(ui, t, "Hide entity fields", |ui| {
+                        if styled_checkbox(
+                            ui,
+                            t,
+                            &mut draft.hide_fields_when_inactive,
+                            "Hide entity fields when inactive",
                         )
-                        .clicked()
-                    {
-                        let first_other = app
-                            .project
-                            .defs
-                            .layers
-                            .iter()
-                            .find(|l| l.id != def.id && l.kind == LayerKind::Entities)
-                            .map(|l| l.id);
-                        state.pending_move_entities = Some((def.id, first_other));
-                    }
-                });
+                        .changed()
+                        {
+                            changed = true;
+                        }
+                    });
+                    ui.add_space(5.0);
+                    attr_row(ui, t, "Required tags", |ui| {
+                        ui.spacing_mut().interact_size.y = CONTROL_HEIGHT_FORM;
+                        for ev in tag_row(ui, &draft.required_tags, &all_tags) {
+                            apply_tag_event(&mut draft.required_tags, ev, &mut changed);
+                        }
+                    });
+                    ui.add_space(5.0);
+                    attr_row(ui, t, "Excluded tags", |ui| {
+                        ui.spacing_mut().interact_size.y = CONTROL_HEIGHT_FORM;
+                        for ev in tag_row(ui, &draft.excluded_tags, &all_tags) {
+                            apply_tag_event(&mut draft.excluded_tags, ev, &mut changed);
+                        }
+                    });
+                    ui.add_space(6.0);
+                    let has_other_entities = app
+                        .project
+                        .defs
+                        .layers
+                        .iter()
+                        .any(|l| l.id != def.id && l.kind == LayerKind::Entities);
+                    attr_row(ui, t, "Advanced operations", |ui| {
+                        let move_btn = Button::new(
+                            RichText::new("MOVE EXISTING ENTITIES TO ANOTHER LAYER")
+                                .size(11.0)
+                                .strong()
+                                .color(if has_other_entities {
+                                    t.invert_fg
+                                } else {
+                                    t.muted
+                                }),
+                        )
+                        .fill(if has_other_entities {
+                            t.accent
+                        } else {
+                            t.sunken
+                        })
+                        .corner_radius(CornerRadius::ZERO);
+                        if ui
+                            .add_enabled(
+                                has_other_entities,
+                                move_btn.min_size(vec2(
+                                    ui.available_width().max(220.0),
+                                    CONTROL_HEIGHT_COMPACT,
+                                )),
+                            )
+                            .clicked()
+                        {
+                            let first_other = app
+                                .project
+                                .defs
+                                .layers
+                                .iter()
+                                .find(|l| l.id != def.id && l.kind == LayerKind::Entities)
+                                .map(|l| l.id);
+                            state.pending_move_entities = Some((def.id, first_other));
+                        }
+                    });
+                }
+                LayerKind::Tiles => {
+                    attr_row(ui, t, "Tile pivot point", |ui| {
+                        render_tile_pivot_grid(ui, t, &mut draft.tile_pivot, &mut changed);
+                    });
+                }
+                LayerKind::IntGrid => {}
             }
-            LayerKind::Tiles => {
-                attr_row(ui, t, "Tile pivot point", |ui| {
-                    render_tile_pivot_grid(ui, t, &mut draft.tile_pivot, &mut changed);
-                });
+
+            if draft.layer_has_auto_rules() {
+                if draft.kind != LayerKind::IntGrid {
+                    ui.add_space(5.0);
+                }
+                render_auto_seed_row(app, ui, t, def);
             }
-            LayerKind::IntGrid => {}
         },
     );
     state.collapse_kind_config = collapse;
@@ -135,6 +148,74 @@ pub fn render_type_specific_section(
     }
 
     render_layer_ops_modals(app, ui, state, def);
+}
+
+/// Returns `(active_level_id, existing_auto_seed)` if an active level exists in the project.
+/// `existing_auto_seed` is `None` when the level does not yet contain an instance of `layer_def_id`.
+pub(super) fn active_level_auto_seed(
+    app: &ShellApp,
+    layer_def_id: LayerDefId,
+) -> Option<(LevelId, Option<u64>)> {
+    let level_id = app.session.active_level?;
+    let level = app.project.level(level_id)?;
+    let existing = level.layer(layer_def_id).map(|inst| inst.auto_seed);
+    Some((level_id, existing))
+}
+
+fn render_auto_seed_row(app: &mut ShellApp, ui: &mut Ui, t: &Tokens, def: &LayerDef) {
+    let active_seed_target = active_level_auto_seed(app, def.id);
+    let can_randomize = active_seed_target.is_some();
+
+    attr_row(ui, t, "Auto seed", |ui| {
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 4.0;
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                let seed_text = match active_seed_target {
+                    Some((_, Some(s))) => s.to_string(),
+                    Some((_, None)) | None => "—".to_string(),
+                };
+                ui.label(RichText::new(seed_text).size(11.5).color(if can_randomize {
+                    t.ink
+                } else {
+                    t.muted
+                }));
+                let rand_btn = Button::new(
+                    RichText::new("Randomize")
+                        .size(11.0)
+                        .color(if can_randomize { t.ink_strong } else { t.muted }),
+                )
+                .fill(if can_randomize {
+                    t.accent.gamma_multiply(0.75)
+                } else {
+                    t.sunken
+                })
+                .stroke(Stroke::new(
+                    1.0,
+                    if can_randomize { t.accent } else { t.line },
+                ))
+                .corner_radius(CornerRadius::ZERO)
+                .min_size(vec2(88.0, CONTROL_HEIGHT_COMPACT));
+                let resp = ui
+                    .add_enabled(can_randomize, rand_btn)
+                    .on_hover_text("Reroll auto-layer randomization seed for active level")
+                    .on_disabled_hover_text("Open a level that uses this layer");
+                if resp.clicked() {
+                    if let Some((level_id, _)) = active_seed_target {
+                        let next_seed = mv_core::layer::random_auto_seed();
+                        app.execute_command(Box::new(RerollAutoSeedCommand::new(
+                            level_id, def.id, next_seed,
+                        )));
+                    }
+                }
+            });
+            ui.label(
+                RichText::new("Seed ini berlaku per level.")
+                    .size(11.0)
+                    .color(t.muted),
+            );
+        });
+    });
 }
 
 fn render_tile_pivot_grid(ui: &mut Ui, t: &Tokens, pivot: &mut glam::Vec2, changed: &mut bool) {

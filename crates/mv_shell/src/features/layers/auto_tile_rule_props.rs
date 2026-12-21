@@ -4,8 +4,8 @@
 //! so rule cards in the left panel stay clean Fleiya array rows without inline LDtk modifiers.
 
 use egui::{
-    pos2, vec2, Align2, Button, Color32, ComboBox, CornerRadius, DragValue, Frame, Margin, Rect,
-    RichText, Sense, Stroke, StrokeKind, Ui,
+    pos2, vec2, Align2, Button, ComboBox, CornerRadius, DragValue, Frame, Margin, Rect, RichText,
+    Sense, Stroke, StrokeKind, Ui,
 };
 use mv_canvas::icons::Icon;
 use mv_canvas::theme::Tokens;
@@ -62,11 +62,14 @@ pub fn render_right_properties_tab(
     ui.add_enabled_ui(interactive, |ui| {
         render_general_section(ui, t, &mut draft, source_values, &mut changed);
         ui.add_space(8.0);
-        render_offsets_section(ui, t, state, &mut draft, &mut changed);
-        ui.add_space(8.0);
-        render_modulo_section(ui, t, &mut draft, &mut changed);
-        ui.add_space(8.0);
-        render_perlin_section(ui, t, &mut draft, &mut changed);
+        render_rule_offset_modulo_perlin_groups(
+            ui,
+            t,
+            &mut draft,
+            &mut changed,
+            &mut state.offset_link_x,
+            &mut state.offset_link_y,
+        );
     });
 
     if changed && draft != *rule {
@@ -129,7 +132,9 @@ pub(super) fn section_card(ui: &mut Ui, t: &Tokens, title: &str, body: impl FnOn
         .corner_radius(CornerRadius::same(4))
         .inner_margin(Margin::symmetric(8, 6))
         .show(ui, |ui| {
-            ui.set_width(ui.available_width());
+            let w = ui.available_width();
+            ui.set_width(w);
+            ui.set_max_width(w);
             ui.label(RichText::new(title).size(10.5).strong().color(t.muted));
             ui.add_space(4.0);
             body(ui);
@@ -186,6 +191,17 @@ fn render_general_section(
 
                 ui.label(RichText::new("Break on match").size(11.0).color(t.muted));
                 if styled_checkbox(ui, t, &mut draft.break_on_match, "Stop cascade").changed() {
+                    *changed = true;
+                }
+                ui.end_row();
+
+                ui.label(RichText::new("Erase below").size(11.0).color(t.muted));
+                if styled_checkbox(ui, t, &mut draft.erase_rules_below, "Block lower rules")
+                    .on_hover_text(
+                        "Locks every cell covered by this rule's output (including Stamp footprints) so rules below cannot render behind it.",
+                    )
+                    .changed()
+                {
                     *changed = true;
                 }
                 ui.end_row();
@@ -285,12 +301,30 @@ fn render_general_section(
     });
 }
 
+/// Renders the shared TILE OFFSETS, MODULO & CHECKER, and PERLIN NOISE groups for an auto-rule.
+/// Used by both the Layers workspace rule editor and the Level Inspector.
+pub(crate) fn render_rule_offset_modulo_perlin_groups(
+    ui: &mut Ui,
+    t: &Tokens,
+    draft: &mut AutoLayerRuleDef,
+    changed: &mut bool,
+    offset_link_x: &mut bool,
+    offset_link_y: &mut bool,
+) {
+    render_offsets_section(ui, t, draft, changed, offset_link_x, offset_link_y);
+    ui.add_space(8.0);
+    render_modulo_section(ui, t, draft, changed);
+    ui.add_space(8.0);
+    render_perlin_section(ui, t, draft, changed);
+}
+
 fn render_offsets_section(
     ui: &mut Ui,
     t: &Tokens,
-    state: &mut LayerViewState,
     draft: &mut AutoLayerRuleDef,
     changed: &mut bool,
+    offset_link_x: &mut bool,
+    offset_link_y: &mut bool,
 ) {
     section_card(ui, t, "TILE OFFSETS", |ui| {
         egui::Grid::new(("rule_offsets_grid", draft.id))
@@ -333,7 +367,7 @@ fn render_offsets_section(
                     "Random X",
                     &mut draft.tile_random_x_min,
                     &mut draft.tile_random_x_max,
-                    &mut state.offset_link_x,
+                    offset_link_x,
                     changed,
                 );
                 render_random_offset_row(
@@ -342,7 +376,7 @@ fn render_offsets_section(
                     "Random Y",
                     &mut draft.tile_random_y_min,
                     &mut draft.tile_random_y_max,
-                    &mut state.offset_link_y,
+                    offset_link_y,
                     changed,
                 );
             });
@@ -379,7 +413,7 @@ fn render_random_offset_row(
     changed: &mut bool,
 ) {
     ui.label(RichText::new(label).size(11.0).color(t.muted));
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
         if ui
             .add(DragValue::new(min_val).range(-256..=256).prefix("min "))
@@ -391,11 +425,7 @@ fn render_random_offset_row(
             *changed = true;
         }
         let link_ic = if *linked { Icon::Link } else { Icon::Unlink };
-        let link_col = if *linked {
-            Color32::from_rgb(245, 190, 60)
-        } else {
-            t.muted
-        };
+        let link_col = if *linked { t.warn } else { t.muted };
         if ui
             .add(Button::new(link_ic.rich(ui.ctx(), 11.0, link_col)).frame(false))
             .on_hover_text("Link min/max symmetrically")
@@ -428,7 +458,7 @@ fn render_modulo_section(
             .spacing([8.0, 5.0])
             .show(ui, |ui| {
                 ui.label(RichText::new("X modulo").size(11.0).color(t.muted));
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     if ui
                         .add(DragValue::new(&mut draft.x_modulo).range(1..=32))
                         .changed()
@@ -447,7 +477,7 @@ fn render_modulo_section(
                 ui.end_row();
 
                 ui.label(RichText::new("Y modulo").size(11.0).color(t.muted));
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     if ui
                         .add(DragValue::new(&mut draft.y_modulo).range(1..=32))
                         .changed()
@@ -471,9 +501,11 @@ fn render_modulo_section(
                     AutoRuleCheckerMode::Horizontal => "Horizontal",
                     AutoRuleCheckerMode::Vertical => "Vertical",
                 };
+                let chk_w = ui.available_width().clamp(64.0, 120.0);
                 ComboBox::from_id_salt(("rule_detail_checker", draft.id))
                     .selected_text(chk_lbl)
-                    .width(120.0)
+                    .width(chk_w)
+                    .truncate()
                     .show_ui(ui, |ui| {
                         for (mode, lbl) in [
                             (AutoRuleCheckerMode::None, "None"),
@@ -490,14 +522,12 @@ fn render_modulo_section(
             });
 
         ui.add_space(6.0);
-        ui.horizontal(|ui| {
-            paint_modulo_preview_grid(ui, t, draft);
-            ui.add_space(8.0);
-            let mod_active = draft.x_modulo > 1
-                || draft.y_modulo > 1
-                || draft.x_offset != 0
-                || draft.y_offset != 0
-                || draft.checker != AutoRuleCheckerMode::None;
+        let mod_active = draft.x_modulo > 1
+            || draft.y_modulo > 1
+            || draft.x_offset != 0
+            || draft.y_offset != 0
+            || draft.checker != AutoRuleCheckerMode::None;
+        let reset_modulo = |ui: &mut Ui, draft: &mut AutoLayerRuleDef, changed: &mut bool| {
             if ui
                 .add_enabled(mod_active, Button::new("Reset Modulo").small())
                 .clicked()
@@ -509,7 +539,20 @@ fn render_modulo_section(
                 draft.checker = AutoRuleCheckerMode::None;
                 *changed = true;
             }
-        });
+        };
+        if ui.available_width() < 210.0 {
+            ui.vertical(|ui| {
+                paint_modulo_preview_grid(ui, t, draft);
+                ui.add_space(6.0);
+                reset_modulo(ui, draft, changed);
+            });
+        } else {
+            ui.horizontal(|ui| {
+                paint_modulo_preview_grid(ui, t, draft);
+                ui.add_space(8.0);
+                reset_modulo(ui, draft, changed);
+            });
+        }
     });
 }
 
@@ -537,15 +580,7 @@ fn paint_modulo_preview_grid(ui: &mut Ui, t: &Tokens, draft: &AutoLayerRuleDef) 
                 AutoRuleCheckerMode::Vertical => (cx + cy) % 2 != 0,
             };
             let pass = pass_mod && pass_chk;
-            p.rect_filled(
-                cr,
-                CornerRadius::ZERO,
-                if pass {
-                    Color32::from_rgb(60, 140, 75)
-                } else {
-                    t.canvas
-                },
-            );
+            p.rect_filled(cr, CornerRadius::ZERO, if pass { t.good } else { t.canvas });
             p.rect_stroke(cr, CornerRadius::ZERO, t.hairline(), StrokeKind::Inside);
             if pass {
                 p.text(
@@ -553,7 +588,7 @@ fn paint_modulo_preview_grid(ui: &mut Ui, t: &Tokens, draft: &AutoLayerRuleDef) 
                     Align2::CENTER_CENTER,
                     Icon::Check.glyph(),
                     egui::FontId::new(8.0, mv_canvas::icons::family(ui.ctx())),
-                    Color32::WHITE,
+                    t.invert_fg,
                 );
             }
         }
@@ -576,12 +611,18 @@ fn render_perlin_section(
             .spacing([8.0, 5.0])
             .show(ui, |ui| {
                 ui.label(RichText::new("Seed").size(11.0).color(t.muted));
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     if ui.add(DragValue::new(&mut draft.perlin_seed)).changed() {
                         draft.perlin_active = true;
                         *changed = true;
                     }
-                    if ui.small_button("Random").clicked() {
+                    let rand_btn =
+                        Button::new(RichText::new("Random").size(10.5).color(t.ink_strong))
+                            .fill(t.accent.gamma_multiply(0.75))
+                            .stroke(Stroke::new(1.0, t.accent))
+                            .corner_radius(CornerRadius::ZERO)
+                            .small();
+                    if ui.add(rand_btn).clicked() {
                         let nanos = ui.ctx().input(|i| (i.time * 100_000.0) as i32);
                         draft.perlin_seed = draft
                             .perlin_seed

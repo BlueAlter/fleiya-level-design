@@ -305,7 +305,7 @@ fn render_entity_tile_picker(
         TilePickerEvent::Closed => {
             close_picker = true;
         }
-        TilePickerEvent::None => {}
+        TilePickerEvent::None | TilePickerEvent::SecondaryClicked(_) => {}
     }
 
     if !close_picker {

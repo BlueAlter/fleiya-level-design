@@ -86,12 +86,12 @@ pub fn render_animation_preview_card(
             // Background & outline matching #badge and zoom %
             p.rect_filled(
                 card_rect,
-                CornerRadius::ZERO,
+                CornerRadius::same(3),
                 mv_canvas::theme::tint(t.bg, 0.90),
             );
             p.rect_stroke(
                 card_rect,
-                CornerRadius::ZERO,
+                CornerRadius::same(3),
                 t.outline(),
                 StrokeKind::Inside,
             );
@@ -166,10 +166,10 @@ pub fn render_animation_preview_card(
                 ),
                 vec2(thumb_size, thumb_size),
             );
-            p.rect_filled(thumb_rect, CornerRadius::ZERO, t.sunken);
+            p.rect_filled(thumb_rect, CornerRadius::same(2), t.sunken);
             p.rect_stroke(
                 thumb_rect,
-                CornerRadius::ZERO,
+                CornerRadius::same(2),
                 t.hairline(),
                 StrokeKind::Inside,
             );

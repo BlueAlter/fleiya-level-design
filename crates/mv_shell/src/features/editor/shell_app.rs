@@ -650,6 +650,81 @@ impl ShellApp {
         Ok(())
     }
 
+    /// Opens a project or any Mapveil sub-file (`.mvproj`, `.mvw`, `.mvlevel`,
+    /// `.mve`, `.mvn`, `.mvt`, `.mvl`), locates the owning project file, loads
+    /// it, and routes directly to the matching workspace or document.
+    pub fn open_target_from_path(&mut self, path: &std::path::Path) -> Result<(), mv_io::IoError> {
+        let Some((project_path, kind)) = mv_io::resolve_project_for_file(path) else {
+            self.open_project_from_path(path)?;
+            self.active_mode = crate::features::editor::app_mode::AppMode::Editor;
+            self.open_first_level();
+            return Ok(());
+        };
+        self.open_project_from_path(&project_path)?;
+        match kind {
+            mv_io::OpenedFileKind::Project => {
+                self.active_mode = crate::features::editor::app_mode::AppMode::Editor;
+                self.open_first_level();
+            }
+            mv_io::OpenedFileKind::Enum => {
+                self.active_mode = crate::features::editor::app_mode::AppMode::Enums;
+                self.status_message = "Opened Enums workspace".to_string();
+            }
+            mv_io::OpenedFileKind::Entity => {
+                self.active_mode = crate::features::editor::app_mode::AppMode::Entities;
+                self.status_message = "Opened Entities workspace".to_string();
+            }
+            mv_io::OpenedFileKind::Tileset(tileset_id) => {
+                self.active_mode = crate::features::editor::app_mode::AppMode::Tilesets;
+                if let Some(ts_id) = tileset_id {
+                    self.selected_tileset_def = Some(ts_id);
+                    self.tileset_view_state.select_tileset(ts_id);
+                }
+                self.status_message = "Opened Tilesets workspace".to_string();
+            }
+            mv_io::OpenedFileKind::Layer(layer_id) => {
+                self.active_mode = crate::features::editor::app_mode::AppMode::Layers;
+                if let Some(lay_id) = layer_id {
+                    self.selected_layer_def = Some(lay_id);
+                    self.layer_view_state.select_layer(lay_id);
+                }
+                self.status_message = "Opened Layers workspace".to_string();
+            }
+            mv_io::OpenedFileKind::World(world_id) => {
+                self.active_mode = crate::features::editor::app_mode::AppMode::Editor;
+                let target_world = world_id
+                    .filter(|wid| self.project.worlds.iter().any(|w| w.id == *wid))
+                    .or_else(|| self.project.worlds.first().map(|w| w.id));
+                if let Some(wid) = target_world {
+                    self.session.active_world_mode = Some(wid);
+                    self.open_document(DocKind::World(wid));
+                    self.session.active_document = Some(DocKind::World(wid));
+                    self.session.active_level = None;
+                } else {
+                    self.open_first_level();
+                }
+            }
+            mv_io::OpenedFileKind::Level(level_id) => {
+                self.active_mode = crate::features::editor::app_mode::AppMode::Editor;
+                let target_level = level_id.filter(|lid| self.project.level(*lid).is_some());
+                if let Some(lid) = target_level {
+                    self.open_document(DocKind::Level(lid));
+                    self.session.active_level = Some(lid);
+                    self.session.active_document = Some(DocKind::Level(lid));
+                    self.session.active_world_mode = None;
+                    if let Some(first_layer) =
+                        self.project.level(lid).and_then(|l| l.layers.first())
+                    {
+                        self.session.active_layer = Some(first_layer.def_id);
+                    }
+                } else {
+                    self.open_first_level();
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub fn open_project_from_path(&mut self, path: &std::path::Path) -> Result<(), mv_io::IoError> {
         let loaded = mv_io::load_project(path)?;
         self.project = loaded;
@@ -697,6 +772,7 @@ impl ShellApp {
             .set_project_dir(path.parent().map(|p| p.to_path_buf()));
         self.undo_stack.clear();
         self.open_documents.clear();
+        self.session.pick_mode = None;
         self.dock_state = DockState::new(Vec::new());
         self.is_dirty = false;
         self.launcher.opened_settings_from_launcher = false;
@@ -827,7 +903,7 @@ impl ShellApp {
         match outcome {
             FileDialogOutcome::Selected(path) => match action {
                 FileDialogAction::OpenProject => {
-                    if let Err(error) = self.open_project_from_path(&path) {
+                    if let Err(error) = self.open_target_from_path(&path) {
                         tracing::error!(
                             %error,
                             path = %path.display(),
@@ -835,8 +911,6 @@ impl ShellApp {
                         );
                         self.status_message = format!("Failed to open project: {error}");
                     } else {
-                        self.open_first_level();
-                        self.active_mode = crate::features::editor::app_mode::AppMode::Editor;
                         self.launcher.close();
                     }
                 }
@@ -1461,6 +1535,7 @@ impl ShellApp {
                     self,
                     ui.ctx(),
                 );
+                self.render_entity_field_tile_picker(ui.ctx());
             }
             crate::features::editor::app_mode::AppMode::Layers => {
                 crate::features::layers::view::render_layer_view(self, ui);
@@ -1697,6 +1772,12 @@ impl ShellApp {
                     }
                     self.session.active_layer = id;
                 }
+                EditorEvent::SetSelectedAutoRule { group_id, rule_id } => {
+                    self.session.selected_auto_rule_group = group_id;
+                    self.session.selected_auto_rule = rule_id;
+                    self.layer_view_state.selected_group_id = group_id;
+                    self.layer_view_state.selected_rule_id = rule_id;
+                }
                 EditorEvent::SetActiveTool(name) => {
                     if let Some(raw) = name.strip_prefix("Place #") {
                         if let Ok(uid) = raw.trim().parse::<u64>() {
@@ -1716,6 +1797,60 @@ impl ShellApp {
                 }
                 EditorEvent::SetCanvasPickMode(mode) => {
                     self.session.pick_mode = mode;
+                }
+                EditorEvent::PickEntityRef {
+                    source_level_id,
+                    source_entity_id,
+                    field_name,
+                    array_index,
+                    target_level_id,
+                    target_entity_id,
+                } => {
+                    let source_ent = self
+                        .project
+                        .level(source_level_id)
+                        .and_then(|l| l.entity(source_entity_id))
+                        .cloned();
+                    let Some(ent) = source_ent else {
+                        self.session.pick_mode = None;
+                        self.status_message = "Source entity no longer exists".to_string();
+                        continue;
+                    };
+                    let next_val = match array_index {
+                        None => mv_core::fields::FieldValue::EntityRef(Some(target_entity_id)),
+                        Some(idx) => {
+                            let mut items = match ent.fields.get(&field_name) {
+                                Some(mv_core::fields::FieldValue::Array(v)) => v.clone(),
+                                _ => Vec::new(),
+                            };
+                            if idx < items.len() {
+                                items[idx] =
+                                    mv_core::fields::FieldValue::EntityRef(Some(target_entity_id));
+                            } else {
+                                items.push(mv_core::fields::FieldValue::EntityRef(Some(
+                                    target_entity_id,
+                                )));
+                            }
+                            mv_core::fields::FieldValue::Array(items)
+                        }
+                    };
+                    let cmd = mv_feature_entities::SetEntityFieldValuesCommand::new(
+                        source_level_id,
+                        vec![mv_feature_entities::EntityFieldUpdate {
+                            entity_id: source_entity_id,
+                            field_name,
+                            value: next_val,
+                        }],
+                    );
+                    self.execute_command(Box::new(cmd));
+                    let target_lvl_name = self
+                        .project
+                        .level(target_level_id)
+                        .map(|l| l.name.clone())
+                        .unwrap_or_else(|| format!("Level {}", target_level_id.0));
+                    self.session.pick_mode = None;
+                    self.status_message =
+                        format!("Linked Entity #{} ({target_lvl_name})", target_entity_id.0);
                 }
                 EditorEvent::OpenEntityFieldTilePicker {
                     level_id,
@@ -1740,7 +1875,11 @@ impl ShellApp {
                             .iter()
                             .map(|ts| (ts.id, ts.name.clone()))
                             .collect();
-                        picker.open(None, Some(ts_id), None);
+                        let selected_rect = current_rect.and_then(|r| {
+                            let ts = self.project.defs.tileset(ts_id)?;
+                            Some(tileset_rect_to_tile_rect(r, ts))
+                        });
+                        picker.open(None, Some(ts_id), selected_rect);
                         self.entity_field_tile_picker =
                             Some((level_id, entity_ids, field_name, array_index, picker));
                     } else {
@@ -1816,5 +1955,138 @@ impl ShellApp {
             }
         }
         self.session.active_entity_def = self.selected_entity_def;
+    }
+
+    /// Renders the shared `TilePicker` modal for entity instance `Tile` / `Array<Tile>` fields.
+    pub fn render_entity_field_tile_picker(&mut self, ctx: &egui::Context) {
+        use crate::shared::ui::tile_picker::{TilePickerEvent, TilesetData};
+        use mv_core::fields::FieldValue;
+        use mv_feature_entities::field_instance_commands::{
+            EntityFieldUpdate, SetEntityFieldValuesCommand,
+        };
+
+        let Some((level_id, entity_ids, field_name, array_index, mut picker)) =
+            self.entity_field_tile_picker.take()
+        else {
+            return;
+        };
+        let Some(ts_id) = picker.tileset_id else {
+            return;
+        };
+        let Some(ts) = self.project.defs.tileset(ts_id).cloned() else {
+            return;
+        };
+        let ts_data = TilesetData::from(&ts);
+        let current_sel = picker.selected_tile_rect;
+        picker.set_project_root(self.project_path.as_deref().and_then(|p| p.parent()));
+
+        let mut close = false;
+        match picker.show(ctx, &ts_data, current_sel) {
+            TilePickerEvent::Selected(tile_rect) => {
+                let rect = tile_rect_to_tileset_rect(tile_rect, &ts);
+                let mut updates = Vec::new();
+                if let Some(level) = self.project.level(level_id) {
+                    for ent_id in &entity_ids {
+                        let next_val = match array_index {
+                            None => FieldValue::Tile(Some(rect)),
+                            Some(idx) => {
+                                let mut items = level
+                                    .entity(*ent_id)
+                                    .and_then(|e| match e.fields.get(&field_name) {
+                                        Some(FieldValue::Array(v)) => Some(v.clone()),
+                                        _ => None,
+                                    })
+                                    .unwrap_or_default();
+                                if idx < items.len() {
+                                    items[idx] = FieldValue::Tile(Some(rect));
+                                } else {
+                                    items.push(FieldValue::Tile(Some(rect)));
+                                }
+                                FieldValue::Array(items)
+                            }
+                        };
+                        updates.push(EntityFieldUpdate {
+                            entity_id: *ent_id,
+                            field_name: field_name.clone(),
+                            value: next_val,
+                        });
+                    }
+                }
+                if !updates.is_empty() {
+                    self.execute_command(Box::new(SetEntityFieldValuesCommand::new(
+                        level_id, updates,
+                    )));
+                }
+                close = true;
+            }
+            TilePickerEvent::Closed => {
+                close = true;
+            }
+            TilePickerEvent::None | TilePickerEvent::SecondaryClicked(_) => {}
+        }
+
+        if !close {
+            self.entity_field_tile_picker =
+                Some((level_id, entity_ids, field_name, array_index, picker));
+        }
+    }
+}
+
+/// Converts a grid-based [`crate::shared::ui::tile_bounds::TileRect`] to pixel [`mv_core::defs::TilesetRect`].
+pub(crate) fn tile_rect_to_tileset_rect(
+    tile_rect: crate::shared::ui::tile_bounds::TileRect,
+    ts: &mv_core::defs::TilesetDef,
+) -> mv_core::defs::TilesetRect {
+    let tw = ts.tile_size.x.max(1);
+    let th = ts.tile_size.y.max(1);
+    let px_x = ts.padding + tile_rect.col * (tw + ts.spacing);
+    let px_y = ts.padding + tile_rect.row * (th + ts.spacing);
+    let px_w = tile_rect.w * tw + tile_rect.w.saturating_sub(1) * ts.spacing;
+    let px_h = tile_rect.h * th + tile_rect.h.saturating_sub(1) * ts.spacing;
+    mv_core::defs::TilesetRect::new(ts.id, px_x, px_y, px_w, px_h)
+}
+
+/// Converts a pixel [`mv_core::defs::TilesetRect`] back to a grid-based [`crate::shared::ui::tile_bounds::TileRect`].
+pub(crate) fn tileset_rect_to_tile_rect(
+    rect: mv_core::defs::TilesetRect,
+    ts: &mv_core::defs::TilesetDef,
+) -> crate::shared::ui::tile_bounds::TileRect {
+    let tw = ts.tile_size.x.max(1);
+    let th = ts.tile_size.y.max(1);
+    let stride_x = tw + ts.spacing;
+    let stride_y = th + ts.spacing;
+    let col = rect.x.saturating_sub(ts.padding) / stride_x;
+    let row = rect.y.saturating_sub(ts.padding) / stride_y;
+    let w = ((rect.w + ts.spacing) / stride_x).max(1);
+    let h = ((rect.h + ts.spacing) / stride_y).max(1);
+    crate::shared::ui::tile_bounds::TileRect { col, row, w, h }
+}
+
+#[cfg(test)]
+mod tile_rect_tests {
+    use super::*;
+
+    #[test]
+    fn tile_rect_and_tileset_rect_round_trip() {
+        let ts = mv_core::defs::TilesetDef {
+            id: mv_core::id::TilesetDefId(7),
+            tile_size: glam::UVec2::new(16, 20),
+            padding: 2,
+            spacing: 1,
+            ..Default::default()
+        };
+        let orig = crate::shared::ui::tile_bounds::TileRect {
+            col: 3,
+            row: 2,
+            w: 2,
+            h: 3,
+        };
+        let px = tile_rect_to_tileset_rect(orig, &ts);
+        assert_eq!(px.tileset_id, ts.id);
+        assert_eq!(px.x, 2 + 3 * 17);
+        assert_eq!(px.y, 2 + 2 * 21);
+        assert_eq!(px.w, 2 * 16 + 1);
+        assert_eq!(px.h, 3 * 20 + 2);
+        assert_eq!(tileset_rect_to_tile_rect(px, &ts), orig);
     }
 }

@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 pub mod canvas;
+pub mod ref_pick_overlay;
 pub mod view;
 
 pub use canvas::{render_level_canvas, LevelCanvasState};

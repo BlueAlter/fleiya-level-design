@@ -106,6 +106,12 @@ impl Command for DuplicateLevelCommand {
         copy.iid = p.allocate_iid();
         for layer in &mut copy.layers {
             layer.iid = p.allocate_iid();
+            if p.defs
+                .layer(layer.def_id)
+                .is_some_and(|d| d.layer_has_auto_rules())
+            {
+                layer.auto_seed = mv_core::layer::random_auto_seed();
+            }
         }
 
         let mut entity_map: HashMap<EntityId, EntityId> = HashMap::new();
@@ -477,6 +483,9 @@ mod tests {
                     pos_px: IVec2::new(10, 10),
                     size_px: UVec2::splat(16),
                     fields: first_fields,
+                    flip_x: false,
+                    flip_y: false,
+                    rotation: 0.0,
                     ..Default::default()
                 },
                 EntityInstance {
@@ -485,6 +494,9 @@ mod tests {
                     pos_px: IVec2::new(30, 10),
                     size_px: UVec2::splat(16),
                     fields: second_fields,
+                    flip_x: false,
+                    flip_y: false,
+                    rotation: 0.0,
                     ..Default::default()
                 },
             ]),

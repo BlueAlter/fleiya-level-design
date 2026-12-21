@@ -5,11 +5,11 @@
 //! and Tileset-specific Enum, Color, Point, and Tile pickers.
 
 use egui::{
-    vec2, Button, Color32, CornerRadius, CursorIcon, Frame, Margin, RichText, Sense, Stroke,
-    TextEdit, Ui,
+    vec2, Button, Color32, CornerRadius, CursorIcon, Frame, Margin, RichText, Sense, Stroke, Ui,
 };
 use mv_canvas::icons::Icon;
-use mv_canvas::theme::Tokens;
+use mv_canvas::theme::{self, Tokens};
+use mv_canvas::widgets::{form_drag_value, split_row_widths, RowSlot};
 use mv_core::fields::FieldType;
 use mv_core::project::Project;
 
@@ -95,7 +95,7 @@ pub struct CustomDataCardOutcome {
     pub browse_file: Option<Option<usize>>,
 }
 
-/// Renders a Tileset-specific custom data card with adaptive height and uniform 22px controls.
+/// Renders a Tileset-specific custom data card with adaptive height and uniform [`CONTROL_H`] controls.
 pub fn render_custom_data_card(
     ui: &mut Ui,
     t: &Tokens,
@@ -109,40 +109,68 @@ pub fn render_custom_data_card(
     let mut browse_file = None;
     let mut drag_resp_out: Option<egui::Response> = None;
 
-    let card_w = ui.available_width();
-    let inner_w = (card_w - 16.0).max(1.0);
+    let card_w = ui.available_width().max(1.0);
+    // Margin::symmetric(8, 6) = 16px horizontal + Stroke(1.0) on both sides = 2px.
+    let inner_w = (card_w - 18.0).max(1.0);
     let frame_resp = Frame::new()
         .fill(t.panel)
         .stroke(Stroke::new(1.0, t.line))
         .corner_radius(CornerRadius::same(4))
         .inner_margin(Margin::symmetric(8, 6))
         .show(ui, |ui| {
+            theme::apply_form_style(ui, t);
+            ui.set_min_width(inner_w);
             ui.set_max_width(inner_w);
             ui.spacing_mut().item_spacing.y = 6.0;
 
             // Row 1: Drag handle + Type icon + Key input + Delete button
+            let row1_gap = 6.0;
+            let row1_w = split_row_widths(
+                inner_w,
+                row1_gap,
+                &[
+                    RowSlot::Fixed(14.0),
+                    RowSlot::Fixed(14.0),
+                    RowSlot::Flex(1.0),
+                    RowSlot::Fixed(22.0),
+                ],
+            );
             ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
+                ui.set_min_width(inner_w);
+                ui.set_max_width(inner_w);
+                ui.spacing_mut().item_spacing.x = row1_gap;
                 let drag_resp = ui
-                    .add(
-                        egui::Label::new(Icon::Drag.rich(ui.ctx(), 13.0, t.muted))
-                            .sense(Sense::drag()),
+                    .allocate_ui_with_layout(
+                        vec2(row1_w[0], CONTROL_H),
+                        egui::Layout::centered_and_justified(egui::Direction::LeftToRight),
+                        |ui| {
+                            ui.add(
+                                egui::Label::new(Icon::Drag.rich(ui.ctx(), 13.0, t.muted))
+                                    .sense(Sense::drag()),
+                            )
+                            .on_hover_cursor(CursorIcon::Grab)
+                            .on_hover_text("Drag to reorder")
+                        },
                     )
-                    .on_hover_cursor(CursorIcon::Grab)
-                    .on_hover_text("Drag to reorder");
+                    .inner;
                 drag_resp_out = Some(drag_resp);
 
                 let icon = icon_for_type(&entry.field_type);
                 let badge = short_badge_for_type(&entry.field_type);
-                ui.label(icon.rich(ui.ctx(), 13.0, t.accent_ink))
-                    .on_hover_text(badge);
+                ui.allocate_ui_with_layout(
+                    vec2(row1_w[1], CONTROL_H),
+                    egui::Layout::centered_and_justified(egui::Direction::LeftToRight),
+                    |ui| {
+                        ui.label(icon.rich(ui.ctx(), 13.0, t.accent_ink))
+                            .on_hover_text(badge);
+                    },
+                );
 
-                let key_w = (ui.available_width() - 28.0).max(1.0);
                 if ui
                     .add_sized(
-                        [key_w, CONTROL_H],
-                        TextEdit::singleline(&mut entry.key)
-                            .desired_width(key_w)
+                        [row1_w[2].max(1.0), CONTROL_H],
+                        theme::form_text_edit(&mut entry.key)
+                            .desired_width(row1_w[2].max(1.0))
                             .hint_text("key"),
                     )
                     .changed()
@@ -150,12 +178,18 @@ pub fn render_custom_data_card(
                     changed = true;
                 }
 
-                if icon_button(ui, Icon::Delete, 13.0, IconButtonStyle::ghost())
-                    .on_hover_text("Delete custom data")
-                    .clicked()
-                {
-                    delete_requested = true;
-                }
+                ui.allocate_ui_with_layout(
+                    vec2(row1_w[3], CONTROL_H),
+                    egui::Layout::centered_and_justified(egui::Direction::LeftToRight),
+                    |ui| {
+                        if icon_button(ui, Icon::Delete, 13.0, IconButtonStyle::ghost())
+                            .on_hover_text("Delete custom data")
+                            .clicked()
+                        {
+                            delete_requested = true;
+                        }
+                    },
+                );
             });
 
             // Row 2: Value editor (or full Array element list)
@@ -227,17 +261,28 @@ pub fn render_custom_data_card(
                         let mut elem_rects = Vec::with_capacity(elems.len());
 
                         ui.vertical(|ui| {
+                            ui.set_min_width(inner_w);
                             ui.set_max_width(inner_w);
                             ui.spacing_mut().item_spacing.y = 4.0;
-                            let avail_w = ui.available_width();
                             let display_slots = arr_drag.layout(elems.len());
+                            let arr_gap = 4.0;
+                            let arr_w = split_row_widths(
+                                inner_w,
+                                arr_gap,
+                                &[
+                                    RowSlot::Fixed(14.0),
+                                    RowSlot::Fixed(24.0),
+                                    RowSlot::Flex(1.0),
+                                    RowSlot::Fixed(22.0),
+                                ],
+                            );
 
                             for slot in display_slots {
                                 match slot {
                                     DragSlot::Placeholder => {
                                         let ph_h = arr_drag.row_size().map_or(CONTROL_H, |s| s.y);
                                         let (ph_rect, _) = ui.allocate_exact_size(
-                                            vec2(avail_w, ph_h),
+                                            vec2(inner_w, ph_h),
                                             Sense::hover(),
                                         );
                                         paint_placeholder(ui.painter(), ph_rect, &drag_theme);
@@ -262,23 +307,40 @@ pub fn render_custom_data_card(
                                             continue;
                                         };
                                         let row_resp = ui.horizontal(|ui| {
-                                            ui.spacing_mut().item_spacing.x = 4.0;
+                                            ui.set_min_width(inner_w);
+                                            ui.set_max_width(inner_w);
+                                            ui.spacing_mut().item_spacing.x = arr_gap;
                                             let handle_resp = ui
-                                                .add(
-                                                    egui::Label::new(Icon::Drag.rich(
-                                                        ui.ctx(),
-                                                        12.0,
-                                                        t.muted,
-                                                    ))
-                                                    .sense(Sense::drag()),
+                                                .allocate_ui_with_layout(
+                                                    vec2(arr_w[0], CONTROL_H),
+                                                    egui::Layout::centered_and_justified(
+                                                        egui::Direction::LeftToRight,
+                                                    ),
+                                                    |ui| {
+                                                        ui.add(
+                                                            egui::Label::new(Icon::Drag.rich(
+                                                                ui.ctx(),
+                                                                12.0,
+                                                                t.muted,
+                                                            ))
+                                                            .sense(Sense::drag()),
+                                                        )
+                                                        .on_hover_cursor(CursorIcon::Grab)
+                                                        .on_hover_text("Drag to reorder")
+                                                    },
                                                 )
-                                                .on_hover_cursor(CursorIcon::Grab)
-                                                .on_hover_text("Drag to reorder");
-                                            ui.label(
-                                                RichText::new(format!("[{e_idx}]"))
-                                                    .size(10.5)
-                                                    .monospace()
-                                                    .color(t.muted),
+                                                .inner;
+                                            ui.allocate_ui_with_layout(
+                                                vec2(arr_w[1], CONTROL_H),
+                                                egui::Layout::left_to_right(egui::Align::Center),
+                                                |ui| {
+                                                    ui.label(
+                                                        RichText::new(format!("[{e_idx}]"))
+                                                            .size(10.5)
+                                                            .monospace()
+                                                            .color(t.muted),
+                                                    );
+                                                },
                                             );
                                             let (ev_changed, ev_pick, ev_browse) = match inner
                                                 .as_ref()
@@ -294,7 +356,7 @@ pub fn render_custom_data_card(
                                                         &mut elem_ft,
                                                         &mut ev_str,
                                                         ("ts_cd_arr_elem", idx, e_idx),
-                                                        true,
+                                                        arr_w[2],
                                                     );
                                                     if c {
                                                         if let FieldType::Enum(new_eid) = elem_ft {
@@ -313,7 +375,7 @@ pub fn render_custom_data_card(
                                                         &mut elem_ft,
                                                         elem_val,
                                                         ("ts_cd_arr_elem", idx, e_idx),
-                                                        true,
+                                                        arr_w[2],
                                                     )
                                                 }
                                             };
@@ -326,17 +388,25 @@ pub fn render_custom_data_card(
                                             if ev_browse {
                                                 browse_file = Some(Some(e_idx));
                                             }
-                                            if icon_button(
-                                                ui,
-                                                Icon::Delete,
-                                                12.0,
-                                                IconButtonStyle::ghost(),
-                                            )
-                                            .on_hover_text("Remove element")
-                                            .clicked()
-                                            {
-                                                remove_elem = Some(e_idx);
-                                            }
+                                            ui.allocate_ui_with_layout(
+                                                vec2(arr_w[3], CONTROL_H),
+                                                egui::Layout::centered_and_justified(
+                                                    egui::Direction::LeftToRight,
+                                                ),
+                                                |ui| {
+                                                    if icon_button(
+                                                        ui,
+                                                        Icon::Delete,
+                                                        12.0,
+                                                        IconButtonStyle::ghost(),
+                                                    )
+                                                    .on_hover_text("Remove element")
+                                                    .clicked()
+                                                    {
+                                                        remove_elem = Some(e_idx);
+                                                    }
+                                                },
+                                            );
                                             handle_resp
                                         });
                                         let row_rect = row_resp.response.rect;
@@ -379,7 +449,7 @@ pub fn render_custom_data_card(
                         other_ft,
                         &mut entry.value,
                         ("ts_cd_val", idx, &entry.key),
-                        false,
+                        inner_w,
                     );
                     if v_changed {
                         changed = true;
@@ -436,7 +506,7 @@ pub fn join_array_values(elems: &[String]) -> String {
     out
 }
 
-/// Renders a single value editor with uniform 32px height.
+/// Renders a single value editor with uniform [`CONTROL_H`] height and fixed width `avail`.
 /// Returns `(changed, tile_pick_clicked, browse_file_clicked)`.
 fn render_single_value_editor(
     ui: &mut Ui,
@@ -445,60 +515,65 @@ fn render_single_value_editor(
     ft: &mut FieldType,
     val: &mut String,
     salt: impl egui::AsId,
-    has_trailing_btn: bool,
+    avail: f32,
 ) -> (bool, bool, bool) {
     let mut changed = false;
     let mut pick_tile = false;
     let mut browse_file = false;
-    let reserve = if has_trailing_btn { 26.0 } else { 0.0 };
-    let avail = (ui.available_width() - reserve).max(1.0);
+    let avail = avail.max(1.0);
 
     match ft {
         FieldType::Bool => {
             let mut b = val.trim() == "true";
-            ui.horizontal(|ui| {
-                ui.set_min_height(CONTROL_H);
-                let label = if b { "true" } else { "false" };
-                if ui.checkbox(&mut b, label).changed() {
-                    *val = if b { "true" } else { "false" }.to_string();
-                    changed = true;
-                }
-            });
+            ui.allocate_ui_with_layout(
+                vec2(avail, CONTROL_H),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| {
+                    let label = if b { "true" } else { "false" };
+                    if ui.checkbox(&mut b, label).changed() {
+                        *val = if b { "true" } else { "false" }.to_string();
+                        changed = true;
+                    }
+                },
+            );
         }
         FieldType::Int => {
             let mut v = val.trim().parse::<i64>().unwrap_or(0);
-            if ui
-                .add_sized([avail, CONTROL_H], egui::DragValue::new(&mut v))
-                .changed()
-            {
+            if form_drag_value(ui, avail, &mut v, |dv| dv).changed() {
                 *val = v.to_string();
                 changed = true;
             }
         }
         FieldType::Float => {
             let mut v = val.trim().parse::<f64>().unwrap_or(0.0);
-            if ui
-                .add_sized([avail, CONTROL_H], egui::DragValue::new(&mut v).speed(0.1))
-                .changed()
-            {
+            if form_drag_value(ui, avail, &mut v, |dv| dv.speed(0.1)).changed() {
                 *val = format!("{v:.3}");
                 changed = true;
             }
         }
         FieldType::Color => {
             let mut c = parse_hex_color(val).unwrap_or(Color32::WHITE);
+            let gap = 4.0;
+            let cols = split_row_widths(avail, gap, &[RowSlot::Fixed(32.0), RowSlot::Flex(1.0)]);
             ui.horizontal(|ui| {
-                ui.set_min_height(CONTROL_H);
-                if ui.color_edit_button_srgba(&mut c).changed() {
-                    *val = format!("#{:02x}{:02x}{:02x}", c.r(), c.g(), c.b());
-                    changed = true;
-                }
-                let text_w = (avail - 46.0).max(1.0);
+                ui.set_min_width(avail);
+                ui.set_max_width(avail);
+                ui.spacing_mut().item_spacing.x = gap;
+                ui.allocate_ui_with_layout(
+                    vec2(cols[0], CONTROL_H),
+                    egui::Layout::centered_and_justified(egui::Direction::LeftToRight),
+                    |ui| {
+                        if ui.color_edit_button_srgba(&mut c).changed() {
+                            *val = format!("#{:02x}{:02x}{:02x}", c.r(), c.g(), c.b());
+                            changed = true;
+                        }
+                    },
+                );
                 if ui
                     .add_sized(
-                        [text_w, CONTROL_H],
-                        TextEdit::singleline(val)
-                            .desired_width(text_w)
+                        [cols[1].max(1.0), CONTROL_H],
+                        theme::form_text_edit(val)
+                            .desired_width(cols[1].max(1.0))
                             .hint_text("#rrggbb"),
                     )
                     .changed()
@@ -509,22 +584,40 @@ fn render_single_value_editor(
         }
         FieldType::Point => {
             let (mut x, mut y) = parse_point(val);
+            let gap = 4.0;
+            let cols = split_row_widths(
+                avail,
+                gap,
+                &[
+                    RowSlot::Fixed(10.0),
+                    RowSlot::Flex(1.0),
+                    RowSlot::Fixed(10.0),
+                    RowSlot::Flex(1.0),
+                ],
+            );
             ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 4.0;
-                let half = ((avail - 28.0) / 2.0).max(1.0);
-                ui.label(RichText::new("X").size(10.5).color(t.muted));
-                if ui
-                    .add_sized([half, CONTROL_H], egui::DragValue::new(&mut x))
-                    .changed()
-                {
+                ui.set_min_width(avail);
+                ui.set_max_width(avail);
+                ui.spacing_mut().item_spacing.x = gap;
+                ui.allocate_ui_with_layout(
+                    vec2(cols[0], CONTROL_H),
+                    egui::Layout::centered_and_justified(egui::Direction::LeftToRight),
+                    |ui| {
+                        ui.label(RichText::new("X").size(10.5).color(t.muted));
+                    },
+                );
+                if form_drag_value(ui, cols[1], &mut x, |dv| dv).changed() {
                     *val = format!("{x},{y}");
                     changed = true;
                 }
-                ui.label(RichText::new("Y").size(10.5).color(t.muted));
-                if ui
-                    .add_sized([half, CONTROL_H], egui::DragValue::new(&mut y))
-                    .changed()
-                {
+                ui.allocate_ui_with_layout(
+                    vec2(cols[2], CONTROL_H),
+                    egui::Layout::centered_and_justified(egui::Direction::LeftToRight),
+                    |ui| {
+                        ui.label(RichText::new("Y").size(10.5).color(t.muted));
+                    },
+                );
+                if form_drag_value(ui, cols[3], &mut y, |dv| dv).changed() {
                     *val = format!("{x},{y}");
                     changed = true;
                 }
@@ -532,10 +625,12 @@ fn render_single_value_editor(
         }
         FieldType::Enum(enum_id) => {
             let id_hash = egui::Id::new(salt);
+            let gap = 4.0;
+            let cols = split_row_widths(avail, gap, &[RowSlot::Flex(1.0), RowSlot::Flex(1.0)]);
             ui.horizontal(|ui| {
+                ui.set_min_width(avail);
                 ui.set_max_width(avail);
-                ui.spacing_mut().item_spacing.x = 4.0;
-                let half = ((avail - 4.0) / 2.0).max(1.0);
+                ui.spacing_mut().item_spacing.x = gap;
                 let enum_name = project
                     .defs
                     .enums
@@ -543,12 +638,11 @@ fn render_single_value_editor(
                     .find(|e| e.id == *enum_id)
                     .map(|e| e.name.as_str())
                     .unwrap_or("Pick Enum");
-                let row_h = mv_canvas::theme::FORM_CONTROL_H;
-                ui.allocate_ui(egui::vec2(half, row_h), |ui| {
+                ui.allocate_ui(egui::vec2(cols[0].max(1.0), CONTROL_H), |ui| {
                     egui::ComboBox::from_id_salt(id_hash.with("def"))
                         .selected_text(enum_name)
-                        .width(half)
-                        .height(row_h)
+                        .width(cols[0].max(1.0))
+                        .height(CONTROL_H)
                         .truncate()
                         .show_ui(ui, |ui| {
                             if project.defs.enums.is_empty() {
@@ -576,15 +670,15 @@ fn render_single_value_editor(
                     .find(|e| e.id == *enum_id)
                     .map(|e| e.values.iter().map(|v| v.id.clone()).collect())
                     .unwrap_or_default();
-                ui.allocate_ui(egui::vec2(half, row_h), |ui| {
+                ui.allocate_ui(egui::vec2(cols[1].max(1.0), CONTROL_H), |ui| {
                     egui::ComboBox::from_id_salt(id_hash.with("val"))
                         .selected_text(if val.is_empty() {
                             "(value)"
                         } else {
                             val.as_str()
                         })
-                        .width(half)
-                        .height(row_h)
+                        .width(cols[1].max(1.0))
+                        .height(CONTROL_H)
                         .truncate()
                         .show_ui(ui, |ui| {
                             for v in &values {
@@ -635,15 +729,17 @@ fn render_single_value_editor(
             }
         }
         FieldType::FilePath => {
+            let gap = 4.0;
+            let cols = split_row_widths(avail, gap, &[RowSlot::Flex(1.0), RowSlot::Fixed(28.0)]);
             ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 4.0;
-                let btn_w = 26.0;
-                let text_w = (avail - btn_w - 4.0).max(1.0);
+                ui.set_min_width(avail);
+                ui.set_max_width(avail);
+                ui.spacing_mut().item_spacing.x = gap;
                 if ui
                     .add_sized(
-                        [text_w, CONTROL_H],
-                        TextEdit::singleline(val)
-                            .desired_width(text_w)
+                        [cols[0].max(1.0), CONTROL_H],
+                        theme::form_text_edit(val)
+                            .desired_width(cols[0].max(1.0))
                             .hint_text("relative/path/to/file"),
                     )
                     .changed()
@@ -651,7 +747,7 @@ fn render_single_value_editor(
                     changed = true;
                 }
                 if ui
-                    .add_sized([btn_w, CONTROL_H], Button::new("..."))
+                    .add_sized([cols[1].max(1.0), CONTROL_H], Button::new("..."))
                     .on_hover_text("Browse file")
                     .clicked()
                 {
@@ -663,7 +759,7 @@ fn render_single_value_editor(
             if ui
                 .add_sized(
                     [avail, CONTROL_H],
-                    TextEdit::singleline(val)
+                    theme::form_text_edit(val)
                         .desired_width(avail)
                         .hint_text("value"),
                 )

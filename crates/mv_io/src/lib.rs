@@ -15,6 +15,7 @@ pub mod format;
 pub mod io;
 pub mod log;
 pub mod migrate;
+pub mod open_target;
 pub mod preferences;
 pub mod shortcuts;
 
@@ -24,10 +25,13 @@ pub use enum_file::*;
 pub use error::IoError;
 pub use format::{
     DefRef, DefRefs, LevelFile, LevelManifestEntry, ProjectFile, WorldFile, WorldManifestEntry,
-    PROJECT_FORMAT,
+    LEVEL_EXT, LEVEL_FORMAT, PROJECT_FORMAT, WORLD_FILE, WORLD_FORMAT,
 };
 pub use io::{load_project, read_bytes, save_project, SUPPORTED_VERSION};
 pub use log::{RotatingLogConfig, RotatingLogWriter};
+pub use open_target::{
+    classify_opened_file, find_parent_project_file, resolve_project_for_file, OpenedFileKind,
+};
 pub use preferences::{
     default_preferences_path, load_editor_layout_file, load_preferences,
     load_preferences_or_default, recent_project_name, record_recent_project,

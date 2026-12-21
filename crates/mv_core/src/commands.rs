@@ -298,6 +298,13 @@ impl Command for AddLevelCommand {
             if layer.iid.is_empty() {
                 layer.iid = p.allocate_iid();
             }
+            if layer.auto_seed == 0
+                && p.defs
+                    .layer(layer.def_id)
+                    .is_some_and(|d| d.layer_has_auto_rules())
+            {
+                layer.auto_seed = crate::layer::random_auto_seed();
+            }
             if let LayerData::Entities(entities) = &mut layer.data {
                 for entity in entities {
                     if entity.iid.is_empty() {

@@ -134,6 +134,9 @@ fn limit_behaviors_move_discard_and_prevent_revert_cleanly() {
         pos_px: IVec2::new(16, 16),
         size_px: UVec2::splat(16),
         fields: FieldValues::new(),
+        flip_x: false,
+        flip_y: false,
+        rotation: 0.0,
     };
     stack
         .execute(
@@ -151,6 +154,9 @@ fn limit_behaviors_move_discard_and_prevent_revert_cleanly() {
         pos_px: IVec2::new(64, 48),
         size_px: UVec2::splat(16),
         fields: FieldValues::new(),
+        flip_x: false,
+        flip_y: false,
+        rotation: 0.0,
     };
     stack
         .execute(
@@ -185,6 +191,9 @@ fn limit_behaviors_move_discard_and_prevent_revert_cleanly() {
         pos_px: IVec2::new(96, 96),
         size_px: UVec2::splat(16),
         fields: FieldValues::new(),
+        flip_x: false,
+        flip_y: false,
+        rotation: 0.0,
     };
     stack
         .execute(
@@ -220,6 +229,9 @@ fn limit_behaviors_move_discard_and_prevent_revert_cleanly() {
         pos_px: IVec2::ZERO,
         size_px: UVec2::splat(16),
         fields: FieldValues::new(),
+        flip_x: false,
+        flip_y: false,
+        rotation: 0.0,
     };
     assert!(stack
         .execute(
@@ -251,6 +263,9 @@ fn symmetrical_entity_ref_updates_and_reverts_both_ends() {
                 pos_px: IVec2::new(idx as i32 * 32, 0),
                 size_px: UVec2::splat(16),
                 fields: FieldValues::new(),
+                flip_x: false,
+                flip_y: false,
+                rotation: 0.0,
             });
         }
     }
@@ -329,6 +344,9 @@ fn allowed_refs_filters_and_smart_color_resolves() {
             pos_px: IVec2::ZERO,
             size_px: UVec2::splat(16),
             fields: FieldValues::new(),
+            flip_x: false,
+            flip_y: false,
+            rotation: 0.0,
         });
         list.push(EntityInstance {
             iid: Default::default(),
@@ -337,6 +355,9 @@ fn allowed_refs_filters_and_smart_color_resolves() {
             pos_px: IVec2::new(32, 0),
             size_px: UVec2::splat(16),
             fields: FieldValues::new(),
+            flip_x: false,
+            flip_y: false,
+            rotation: 0.0,
         });
     }
 

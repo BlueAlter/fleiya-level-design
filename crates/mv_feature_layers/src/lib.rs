@@ -5,6 +5,7 @@
 pub mod auto_rule_commands;
 pub mod auto_rule_group_commands;
 pub mod commands;
+pub mod exclude_tile_commands;
 pub mod helpers;
 pub mod kind_icons;
 pub mod layer_ops_commands;
@@ -23,17 +24,22 @@ pub use commands::{
     AddLayerDefCommand, RemoveLayerDefCommand, ReorderLayerDefsCommand,
     ToggleLayerVisibilityCommand, UpdateLayerDefCommand,
 };
+pub use exclude_tile_commands::{
+    AddExcludeTileCommand, RemoveExcludeTileCommand, ReorderExcludeTilesCommand,
+    UpdateExcludeTileCommand,
+};
 pub use helpers::{
     count_layer_def_usage, generate_unique_layer_name, next_int_grid_value_id, LayerUsageStats,
 };
 pub use layer_ops_commands::{
-    BakeAutoLayerCommand, MoveEntitiesToLayerCommand, UpdateLayerInstanceCommand,
+    BakeAutoLayerCommand, MoveEntitiesToLayerCommand, RerollAutoSeedCommand,
+    UpdateLayerInstanceCommand,
 };
 pub use panel::LayersPanel;
 pub use view::LayerDefDocumentView;
 pub use wizard::{
     build_wizard_group, ApplyAutoRuleWizardCommand, AutoRuleWizardPreset, AutoRuleWizardSpec,
-    AutotileSlotSpec, AUTOTILE_ASSISTANT_SLOTS,
+    AutotileSlotSpec, ReplaceWizardGroupCommand, AUTOTILE_ASSISTANT_SLOTS,
 };
 
 use mv_core::command::DocKind;

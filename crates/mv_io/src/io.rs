@@ -3,16 +3,17 @@
 use crate::def_files::{prune_def_files, read_def_files, write_def_files};
 use crate::error::IoError;
 use crate::format::{
-    LevelFile, LevelManifestEntry, ProjectFile, WorldFile, WorldManifestEntry, PROJECT_FORMAT,
+    LevelFile, LevelManifestEntry, ProjectFile, WorldFile, WorldManifestEntry, LEVEL_EXT,
+    LEVEL_FORMAT, PROJECT_FORMAT, WORLD_FILE, WORLD_FORMAT,
 };
 use mv_core::{Level, Project, World};
 use std::fs;
 use std::path::Path;
 
 /// Version currently supported by this binary.
-pub const SUPPORTED_VERSION: u32 = 3;
+pub const SUPPORTED_VERSION: u32 = 4;
 
-/// Version written to `world.json` and level files. Version 2 added `iid`
+/// Version written to `world.mvw` and `.mvlevel` files. Version 2 added `iid`
 /// fields to worlds, levels and their instances.
 const WORLD_LEVEL_VERSION: u32 = 2;
 
@@ -105,6 +106,15 @@ pub fn load_project(project_file: &Path) -> Result<Project, IoError> {
             return Err(err);
         }
 
+        if let Some(format) = world_file_data.format.as_deref() {
+            if format != WORLD_FORMAT {
+                return Err(IoError::Corrupt {
+                    path: world_path,
+                    details: format!("expected format {WORLD_FORMAT}, found {format}"),
+                });
+            }
+        }
+
         let mut levels = Vec::with_capacity(world_file_data.levels.len());
 
         // 3. Load each level in world
@@ -135,6 +145,15 @@ pub fn load_project(project_file: &Path) -> Result<Project, IoError> {
                 };
                 tracing::error!(%err, "Unsupported level version");
                 return Err(err);
+            }
+
+            if let Some(format) = level_file_data.format.as_deref() {
+                if format != LEVEL_FORMAT {
+                    return Err(IoError::Corrupt {
+                        path: level_path,
+                        details: format!("expected format {LEVEL_FORMAT}, found {format}"),
+                    });
+                }
             }
 
             levels.push(Level {
@@ -180,7 +199,11 @@ pub fn load_project(project_file: &Path) -> Result<Project, IoError> {
     };
     // Old files have no IIDs; fill them in memory and report the current
     // version so the next save writes the upgraded schema.
+    if project_file_data.version < 4 {
+        project.migrate_point_fields_px_to_cell();
+    }
     project.ensure_iids();
+    project.ensure_auto_seeds();
     project.version = SUPPORTED_VERSION;
     Ok(project)
 }
@@ -214,17 +237,18 @@ pub fn save_project(project: &Project, project_file: &Path) -> Result<(), IoErro
             }
         })?;
 
-        let rel_world_file = rel_world_dir.join("world.json");
+        let rel_world_file = rel_world_dir.join(WORLD_FILE);
         let abs_world_file = project_dir.join(&rel_world_file);
 
         let mut level_manifest_entries = Vec::with_capacity(world.levels.len());
 
         for level in &world.levels {
-            let level_filename = format!("level_{}.json", level.id.raw());
+            let level_filename = format!("level_{}.{LEVEL_EXT}", level.id.raw());
             let rel_level_file = Path::new("levels").join(&level_filename);
             let abs_level_file = abs_world_dir.join(&rel_level_file);
 
             let level_file_data = LevelFile {
+                format: Some(LEVEL_FORMAT.to_string()),
                 version: WORLD_LEVEL_VERSION,
                 id: level.id,
                 iid: level.iid.clone(),
@@ -250,6 +274,7 @@ pub fn save_project(project: &Project, project_file: &Path) -> Result<(), IoErro
         }
 
         let world_file_data = WorldFile {
+            format: Some(WORLD_FORMAT.to_string()),
             version: WORLD_LEVEL_VERSION,
             id: world.id,
             iid: world.iid.clone(),
@@ -268,7 +293,7 @@ pub fn save_project(project: &Project, project_file: &Path) -> Result<(), IoErro
         world_manifest_entries.push(WorldManifestEntry {
             id: world.id,
             name: world.name.clone(),
-            file: format!("worlds/{world_folder_name}/world.json"),
+            file: format!("worlds/{world_folder_name}/{WORLD_FILE}"),
         });
     }
 

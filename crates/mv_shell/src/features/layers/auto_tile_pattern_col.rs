@@ -544,6 +544,8 @@ pub fn render_pattern_and_output_col(
                     t,
                     &mut draft,
                     state.pattern_brush_value,
+                    state.active_exclude_uid,
+                    &def.exclude_tiles,
                     source_values,
                     source_groups,
                     icon_tileset,
