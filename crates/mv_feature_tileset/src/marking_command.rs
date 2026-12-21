@@ -97,6 +97,7 @@ mod tests {
             custom_data: Default::default(),
             animations: Default::default(),
             collisions: Default::default(),
+            collection: None,
         });
         (p, ts_id)
     }

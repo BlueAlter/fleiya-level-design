@@ -454,6 +454,7 @@ mod tests {
             custom_data: Default::default(),
             animations: Default::default(),
             collisions: Default::default(),
+            collection: None,
         });
         project.defs.enums.push(EnumDef {
             id: EnumDefId(1),

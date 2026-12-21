@@ -59,6 +59,7 @@ fn setup_app(enum_count: usize) -> ShellApp {
         custom_data: Default::default(),
         animations: Default::default(),
         collisions: Default::default(),
+        collection: None,
     });
 
     for i in 1..=enum_count {

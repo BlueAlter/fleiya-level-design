@@ -62,6 +62,7 @@ fn setup_test_app() -> ShellApp {
         custom_data: Default::default(),
         animations: Default::default(),
         collisions: Default::default(),
+        collection: None,
     });
 
     let enum_id = EnumDefId(1);

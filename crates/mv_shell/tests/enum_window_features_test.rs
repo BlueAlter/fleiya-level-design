@@ -81,6 +81,7 @@ fn test_enum_window_renders_when_opened() {
         custom_data: Default::default(),
         animations: Default::default(),
         collisions: Default::default(),
+        collection: None,
     });
     app.project.defs.enums.push(EnumDef {
         id: EnumDefId(1),

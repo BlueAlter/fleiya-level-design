@@ -149,6 +149,7 @@ pub fn render_left_panel(
                         custom_data: source.custom_data.clone(),
                         animations: source.animations.clone(),
                         collisions: source.collisions.clone(),
+                        collection: source.collection.clone(),
                     };
                     app.execute_command(Box::new(AddTilesetDefCommand::new(dup)));
                     app.tileset_view_state.select_tileset(next_id);

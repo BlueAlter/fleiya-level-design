@@ -69,6 +69,7 @@ fn sample_project() -> Project {
         custom_data: Default::default(),
         animations: Default::default(),
         collisions: Default::default(),
+        collection: None,
     }];
     p
 }

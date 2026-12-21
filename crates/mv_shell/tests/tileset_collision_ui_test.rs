@@ -45,6 +45,7 @@ fn setup_test_project() -> Project {
         custom_data: Default::default(),
         animations: Default::default(),
         collisions,
+        collection: None,
     });
 
     project

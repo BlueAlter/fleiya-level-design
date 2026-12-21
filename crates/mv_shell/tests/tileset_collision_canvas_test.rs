@@ -197,6 +197,7 @@ fn test_collision_focus_interaction_box_creation() {
             custom_data: Default::default(),
             animations: Default::default(),
             collisions: Default::default(),
+            collection: None,
         };
 
         let grid = TileGrid {
@@ -266,6 +267,7 @@ fn test_collision_overlay_headless_rendering() {
             custom_data: Default::default(),
             animations: Default::default(),
             collisions: Default::default(),
+            collection: None,
         };
 
         // Add shapes: one box, one polygon, one slope

@@ -23,6 +23,7 @@ fn setup_test_project() -> (Project, TilesetDefId, EnumDefId) {
         custom_data: Default::default(),
         animations: Default::default(),
         collisions: Default::default(),
+        collection: None,
     };
 
     let enum_def = EnumDef {

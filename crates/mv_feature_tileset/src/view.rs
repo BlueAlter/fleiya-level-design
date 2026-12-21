@@ -97,6 +97,7 @@ impl TilesetDocumentView {
             custom_data: def.custom_data.clone(),
             animations: def.animations.clone(),
             collisions: def.collisions.clone(),
+            collection: def.collection.clone(),
         };
 
         if *def != updated {

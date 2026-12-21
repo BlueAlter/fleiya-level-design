@@ -92,6 +92,7 @@ pub fn create_tileset_from_png(
         custom_data: Default::default(),
         animations: Default::default(),
         collisions: Default::default(),
+        collection: None,
     })
 }
 

@@ -48,6 +48,7 @@ fn test_tileset_data_empty_and_conversion() {
         custom_data: Default::default(),
         animations: Default::default(),
         collisions: Default::default(),
+        collection: None,
     };
     let data = TilesetData::from(&def);
     assert!(!data.is_empty());
@@ -116,6 +117,7 @@ fn test_tile_picker_keyboard_shortcuts() {
         custom_data: Default::default(),
         animations: Default::default(),
         collisions: Default::default(),
+        collection: None,
     };
     let data = TilesetData::from(&def);
 
@@ -181,6 +183,7 @@ fn test_tile_picker_texture_caching_and_registration() {
         custom_data: Default::default(),
         animations: Default::default(),
         collisions: Default::default(),
+        collection: None,
     };
     let dungeon_data = TilesetData::from(&dungeon_def);
 
@@ -197,6 +200,7 @@ fn test_tile_picker_texture_caching_and_registration() {
         custom_data: Default::default(),
         animations: Default::default(),
         collisions: Default::default(),
+        collection: None,
     };
     let icons_data = TilesetData::from(&icons_def);
 
@@ -237,6 +241,7 @@ fn test_tile_picker_page_centering_and_view() {
         custom_data: Default::default(),
         animations: Default::default(),
         collisions: Default::default(),
+        collection: None,
     };
     let data = TilesetData::from(&def);
 
@@ -281,6 +286,7 @@ fn test_tile_picker_multi_select_right_drag_and_cancel() {
         custom_data: Default::default(),
         animations: Default::default(),
         collisions: Default::default(),
+        collection: None,
     };
     let data = TilesetData::from(&def);
 
@@ -412,6 +418,7 @@ fn test_tile_picker_floating_combo_renders_top_left_and_switches_without_picking
         custom_data: Default::default(),
         animations: Default::default(),
         collisions: Default::default(),
+        collection: None,
     };
     let data = TilesetData::from(&def);
     let screen = Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 800.0));

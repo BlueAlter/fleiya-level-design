@@ -58,6 +58,7 @@ fn create_test_project_with_tileset() -> (Project, TilesetDefId) {
         custom_data: Default::default(),
         animations: Default::default(),
         collisions: Default::default(),
+        collection: None,
     };
 
     let mut project = Project::new("Test Project");
@@ -353,6 +354,7 @@ fn test_tileset_commands_undo_redo_round_trip() {
         custom_data: Default::default(),
         animations: Default::default(),
         collisions: Default::default(),
+        collection: None,
     };
 
     // 1. Add

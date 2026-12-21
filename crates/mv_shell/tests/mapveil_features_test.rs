@@ -62,6 +62,7 @@ fn test_definition_tabs_and_windows_behavior() {
         custom_data: Default::default(),
         animations: Default::default(),
         collisions: Default::default(),
+        collection: None,
     });
     shell.project.defs.enums.push(mv_core::defs::EnumDef {
         id: EnumDefId(1),
@@ -131,6 +132,7 @@ fn test_add_tileset_command_and_persistence() {
         custom_data: Default::default(),
         animations: Default::default(),
         collisions: Default::default(),
+        collection: None,
     };
 
     shell
@@ -182,6 +184,7 @@ fn test_combined_tileset_panel_renders_per_layer_type() {
         custom_data: Default::default(),
         animations: Default::default(),
         collisions: Default::default(),
+        collection: None,
     });
 
     // Add a Tiles layer def

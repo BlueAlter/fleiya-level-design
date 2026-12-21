@@ -125,6 +125,7 @@ fn test_b5_tab_switch_glitch_and_stability() {
         custom_data: Default::default(),
         animations: Default::default(),
         collisions: Default::default(),
+        collection: None,
     });
 
     let mut app = ShellApp::new(project);
@@ -234,6 +235,7 @@ fn test_tileset_five_sub_tabs_and_card_focus_scoping() {
         custom_data: Default::default(),
         animations: Default::default(),
         collisions: Default::default(),
+        collection: None,
     });
 
     let mut app = ShellApp::new(p);
@@ -355,6 +357,7 @@ fn test_tileset_def_inspector_marking_full_width_animation_shortcut_and_photocra
         custom_data: Default::default(),
         animations: Default::default(),
         collisions: Default::default(),
+        collection: None,
     });
 
     let mut app = ShellApp::new(p);

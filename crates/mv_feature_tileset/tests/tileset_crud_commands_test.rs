@@ -24,6 +24,7 @@ fn setup_test_project() -> (Project, TilesetDefId, IdGenerator) {
         custom_data: Default::default(),
         animations: Default::default(),
         collisions: Default::default(),
+        collection: None,
     };
 
     let mut project = Project::new("Test Project");
@@ -47,6 +48,7 @@ fn test_add_tileset_def_command_apply_and_revert() {
         custom_data: Default::default(),
         animations: Default::default(),
         collisions: Default::default(),
+        collection: None,
     };
 
     let mut cmd = AddTilesetDefCommand::new(new_def.clone());

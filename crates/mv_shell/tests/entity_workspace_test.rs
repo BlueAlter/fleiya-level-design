@@ -40,6 +40,7 @@ fn make_entity_app() -> ShellApp {
         custom_data: Default::default(),
         animations: Default::default(),
         collisions: Default::default(),
+        collection: None,
     });
 
     let mut player = EntityDef::new(EntityDefId::new(1), "Player");

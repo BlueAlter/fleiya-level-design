@@ -88,6 +88,7 @@ fn test_tileset_tags_and_marking_json_round_trip() {
         custom_data: Default::default(),
         animations: Default::default(),
         collisions: Default::default(),
+        collection: None,
     };
 
     let mut defs = Definitions::new();
@@ -176,6 +177,7 @@ fn test_tileset_marking_multi_file_disk_round_trip() {
         custom_data: Default::default(),
         animations: Default::default(),
         collisions: Default::default(),
+        collection: None,
     };
 
     let enum_def = EnumDef {

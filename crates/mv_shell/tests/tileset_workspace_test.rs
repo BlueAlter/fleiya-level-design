@@ -51,6 +51,7 @@ fn test_headless_render_one_tileset() {
         custom_data: Default::default(),
         animations: Default::default(),
         collisions: Default::default(),
+        collection: None,
     });
 
     let mut app = ShellApp::new(p);
@@ -87,6 +88,7 @@ fn test_headless_render_many_tilesets() {
             custom_data: Default::default(),
             animations: Default::default(),
             collisions: Default::default(),
+            collection: None,
         });
     }
 
@@ -122,6 +124,7 @@ fn test_headless_render_missing_image_no_panic() {
         custom_data: Default::default(),
         animations: Default::default(),
         collisions: Default::default(),
+        collection: None,
     });
 
     let mut app = ShellApp::new(p);
@@ -154,6 +157,7 @@ fn test_headless_render_document_tab() {
         custom_data: Default::default(),
         animations: Default::default(),
         collisions: Default::default(),
+        collection: None,
     });
 
     let mut app = ShellApp::new(p);
@@ -223,6 +227,7 @@ fn test_headless_render_long_names() {
         custom_data: Default::default(),
         animations: Default::default(),
         collisions: Default::default(),
+        collection: None,
     });
 
     let mut app = ShellApp::new(p);
@@ -322,6 +327,7 @@ fn test_tileset_workspace_headless_rect_target_layout_1366x768() {
             custom_data: Default::default(),
             animations: Default::default(),
             collisions: Default::default(),
+            collection: None,
         });
     }
 

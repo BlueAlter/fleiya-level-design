@@ -32,6 +32,7 @@ fn make_layer_app() -> ShellApp {
         custom_data: Default::default(),
         animations: Default::default(),
         collisions: Default::default(),
+        collection: None,
     });
 
     project.defs.layers.push(LayerDef {
