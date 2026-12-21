@@ -1862,7 +1862,7 @@ impl ShellApp {
                 } => {
                     let target_ts = tileset_id
                         .or_else(|| current_rect.map(|r| r.tileset_id))
-                        .or_else(|| self.project.defs.tilesets.first().map(|t| t.id));
+                        .or_else(|| self.project.defs.atlas_tilesets().next().map(|t| t.id));
                     if let Some(ts_id) = target_ts {
                         let mut picker = crate::shared::ui::tile_picker::TilePicker::new();
                         picker.set_project_root(
@@ -1871,8 +1871,7 @@ impl ShellApp {
                         picker.project_tilesets = self
                             .project
                             .defs
-                            .tilesets
-                            .iter()
+                            .atlas_tilesets()
                             .map(|ts| (ts.id, ts.name.clone()))
                             .collect();
                         let selected_rect = current_rect.and_then(|r| {

@@ -126,12 +126,12 @@ impl PanelView for CombinedTilesetPanel {
         if mark_atlas_dirty
             || !self
                 .atlas_tileset
-                .is_some_and(|id| cx.project().defs.tilesets.iter().any(|ts| ts.id == id))
+                .is_some_and(|id| cx.project().defs.atlas_tilesets().any(|ts| ts.id == id))
         {
             self.atlas_tileset = active_layer_def
                 .as_ref()
                 .and_then(LayerDef::primary_tileset_id)
-                .or_else(|| cx.project().defs.tilesets.first().map(|ts| ts.id));
+                .or_else(|| cx.project().defs.atlas_tilesets().next().map(|ts| ts.id));
             self.atlas.needs_initial_fit = true;
         }
 
@@ -140,8 +140,8 @@ impl PanelView for CombinedTilesetPanel {
             Some(LayerKind::Tiles) | Some(LayerKind::Auto) => active_layer_def
                 .as_ref()
                 .and_then(LayerDef::primary_tileset_id)
-                .or_else(|| cx.project().defs.tilesets.first().map(|ts| ts.id)),
-            None => cx.project().defs.tilesets.first().map(|ts| ts.id),
+                .or_else(|| cx.project().defs.atlas_tilesets().next().map(|ts| ts.id)),
+            None => cx.project().defs.atlas_tilesets().next().map(|ts| ts.id),
         };
 
         match active_layer_def.as_ref().map(|l| l.kind) {
@@ -346,8 +346,7 @@ impl CombinedTilesetPanel {
         let tilesets: Vec<(TilesetDefId, String)> = cx
             .project()
             .defs
-            .tilesets
-            .iter()
+            .atlas_tilesets()
             .map(|ts| (ts.id, ts.name.clone()))
             .collect();
 

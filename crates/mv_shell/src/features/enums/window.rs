@@ -615,7 +615,7 @@ fn render_enum_window_contents(app: &mut ShellApp, ui: &mut Ui, t: &Tokens) {
 
                 if state.selected_tileset_id.is_none() {
                     state.selected_tileset_id =
-                        app.project.defs.tilesets.first().map(|ts| ts.id);
+                        app.project.defs.atlas_tilesets().next().map(|ts| ts.id);
                 }
 
                 let is_val_dragging = state.dragging_val_idx.is_some();
@@ -756,7 +756,7 @@ fn render_enum_window_contents(app: &mut ShellApp, ui: &mut Ui, t: &Tokens) {
 
                             ui.horizontal(|ui| {
                                 ui.label(RichText::new("Tileset").strong().color(t.ink_strong));
-                                let tilesets = &app.project.defs.tilesets;
+                                let tilesets: Vec<_> = app.project.defs.atlas_tilesets().collect();
                                 let current_tileset_name = state
                                     .selected_tileset_id
                                     .and_then(|id| tilesets.iter().find(|ts| ts.id == id))

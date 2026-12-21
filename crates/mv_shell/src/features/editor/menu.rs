@@ -275,7 +275,7 @@ fn dispatch_shortcut_action(app: &mut ShellApp, action: ShortcutAction) {
         ShortcutAction::WorkspaceTilesets => {
             app.active_mode = AppMode::Tilesets;
             if app.selected_tileset_def.is_none() {
-                app.selected_tileset_def = app.project.defs.tilesets.first().map(|t| t.id);
+                app.selected_tileset_def = app.project.defs.atlas_tilesets().next().map(|t| t.id);
             }
             if let Some(id) = app.selected_tileset_def {
                 app.tileset_view_state.select_tileset(id);

@@ -63,28 +63,28 @@ impl TilePalettePanel {
         p: &'a Project,
         cx: &EditorCtx,
     ) -> Option<&'a mv_core::defs::TilesetDef> {
-        if p.defs.tilesets.is_empty() {
+        if p.defs.atlas_tilesets().next().is_none() {
             self.active_tileset_id = None;
             return None;
         }
 
         // 1. If currently selected ID is still in project, use it
         if let Some(id) = self.active_tileset_id {
-            if let Some(t) = p.defs.tileset(id) {
+            if let Some(t) = p.defs.tileset(id).filter(|t| !t.is_collection()) {
                 return Some(t);
             }
         }
 
         // 2. If session tile selection has a tileset ID in project, use that
         if let Some(ts) = cx.tile_selection() {
-            if let Some(t) = p.defs.tileset(ts.tileset_id) {
+            if let Some(t) = p.defs.tileset(ts.tileset_id).filter(|t| !t.is_collection()) {
                 self.active_tileset_id = Some(ts.tileset_id);
                 return Some(t);
             }
         }
 
         // 3. Fallback to first tileset
-        let first = p.defs.tilesets.first()?;
+        let first = p.defs.atlas_tilesets().next()?;
         self.active_tileset_id = Some(first.id);
         Some(first)
     }
@@ -123,7 +123,7 @@ impl PanelView for TilePalettePanel {
                             .width(combo_w)
                             .selected_text(&def.name)
                             .show_ui(ui, |ui| {
-                                for t_def in &cx.project().defs.tilesets {
+                                for t_def in cx.project().defs.atlas_tilesets() {
                                     let selected = self.active_tileset_id == Some(t_def.id);
                                     if ui.selectable_label(selected, &t_def.name).clicked() {
                                         self.active_tileset_id = Some(t_def.id);

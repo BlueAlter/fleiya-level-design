@@ -237,7 +237,7 @@ impl DocumentView for LayerDefDocumentView {
                                         self.tileset_id = None;
                                         commit_needed = true;
                                     }
-                                    for t_def in &cx.project().defs.tilesets {
+                                    for t_def in cx.project().defs.atlas_tilesets() {
                                         let selected = self.tileset_id == Some(t_def.id);
                                         if ui.selectable_label(selected, &t_def.name).clicked() {
                                             self.tileset_id = Some(t_def.id);

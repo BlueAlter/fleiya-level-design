@@ -35,7 +35,7 @@ pub fn create_layer_def_with_kind(app: &mut ShellApp, kind: LayerKind) -> LayerD
             + 1,
     );
     let default_grid = app.project.settings.default_grid_size;
-    let default_tileset = app.project.defs.tilesets.first().map(|ts| ts.id);
+    let default_tileset = app.project.defs.atlas_tilesets().next().map(|ts| ts.id);
     let int_grid_values = if kind == LayerKind::IntGrid {
         vec![IntGridValueDef {
             value: 1,
@@ -79,7 +79,7 @@ pub fn create_layer_def_with_kind(app: &mut ShellApp, kind: LayerKind) -> LayerD
 
 /// Creates and adds a new [`LayerDef`] with sensible defaults, returning its assigned ID.
 pub fn create_new_layer_def(app: &mut ShellApp) -> LayerDefId {
-    let default_tileset = app.project.defs.tilesets.first().map(|ts| ts.id);
+    let default_tileset = app.project.defs.atlas_tilesets().next().map(|ts| ts.id);
     let kind = if default_tileset.is_some() {
         LayerKind::Tiles
     } else {

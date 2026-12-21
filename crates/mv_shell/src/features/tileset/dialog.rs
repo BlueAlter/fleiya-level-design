@@ -218,11 +218,10 @@ pub fn show_tileset_dialog(
     if state.selected_tileset_id.is_none()
         || !project
             .defs
-            .tilesets
-            .iter()
+            .atlas_tilesets()
             .any(|ts| Some(ts.id) == state.selected_tileset_id)
     {
-        state.selected_tileset_id = project.defs.tilesets.first().map(|ts| ts.id);
+        state.selected_tileset_id = project.defs.atlas_tilesets().next().map(|ts| ts.id);
         state.needs_fit = true;
     }
 
@@ -293,7 +292,7 @@ pub fn show_tileset_dialog(
                                     .unwrap_or("Select Tileset"),
                             )
                             .show_ui(ui, |ui| {
-                                for ts in &project.defs.tilesets {
+                                for ts in project.defs.atlas_tilesets() {
                                     ui.selectable_value(
                                         &mut state.selected_tileset_id,
                                         Some(ts.id),

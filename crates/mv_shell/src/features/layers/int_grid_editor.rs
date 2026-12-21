@@ -189,7 +189,7 @@ fn render_intgrid_icons_tileset_modal(
                                     .show(ui, |ui| {
                                         ui.set_width(ui.available_width());
                                         let mut any = false;
-                                        for ts in &app.project.defs.tilesets {
+                                        for ts in app.project.defs.atlas_tilesets() {
                                             if !query.is_empty()
                                                 && !ts.name.to_lowercase().contains(&query)
                                             {

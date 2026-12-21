@@ -512,7 +512,7 @@ pub(crate) fn configure_tile_picker(
     let ts_id = initial_ts_id
         .or(primary_id)
         .or_else(|| tileset_ids.first().copied())
-        .or_else(|| app.project.defs.tilesets.first().map(|ts| ts.id))?;
+        .or_else(|| app.project.defs.atlas_tilesets().next().map(|ts| ts.id))?;
     let primary_id = primary_id.or_else(|| tileset_ids.first().copied());
     let mut picker = TilePicker::new();
     picker.available_tilesets = tileset_ids

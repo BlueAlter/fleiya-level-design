@@ -498,7 +498,7 @@ pub(super) fn render_exclude_tiles_panel(
         let ts_id = state
             .active_auto_tileset_id
             .or_else(|| bound_ts.first().copied())
-            .or_else(|| app.project.defs.tilesets.first().map(|t| t.id));
+            .or_else(|| app.project.defs.atlas_tilesets().next().map(|t| t.id));
         if let Some(ts_id) = ts_id {
             let mut picker = TilePicker::new();
             picker.set_project_root(app.project_path.as_deref().and_then(|p| p.parent()));
