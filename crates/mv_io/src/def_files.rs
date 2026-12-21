@@ -117,11 +117,20 @@ pub fn write_def_files(project: &Project, project_dir: &Path) -> Result<DefRefs,
     );
     for (def, stem) in project.defs.tilesets.iter().zip(tileset_stems) {
         let file = format!("{TILESETS_DIR}/{stem}.mvt");
-        let image_size = read_png_dimensions(&project_dir.join(&def.path))
-            .map(|(width, height)| [width, height]);
+        let image_size = if def.is_collection() {
+            None
+        } else {
+            read_png_dimensions(&project_dir.join(&def.path)).map(|(width, height)| [width, height])
+        };
 
         let mut file_def = def.clone();
-        file_def.path = relative_path(TILESETS_DIR, &def.path);
+        if let Some(collection) = file_def.collection.as_mut() {
+            for image in &mut collection.images {
+                image.path = relative_path(TILESETS_DIR, &image.path);
+            }
+        } else {
+            file_def.path = relative_path(TILESETS_DIR, &def.path);
+        }
         write_json(
             &project_dir.join(&file),
             &TilesetDefFile {
@@ -213,8 +222,14 @@ pub fn read_def_files(project_dir: &Path, refs: &DefRefs) -> Result<Definitions,
         }
 
         let mut def = parsed.tileset;
-        def.path = resolve_path(TILESETS_DIR, &def.path);
-        warn_on_image_size_mismatch(project_dir, &def, parsed.image_size);
+        if let Some(collection) = def.collection.as_mut() {
+            for image in &mut collection.images {
+                image.path = resolve_path(TILESETS_DIR, &image.path);
+            }
+        } else {
+            def.path = resolve_path(TILESETS_DIR, &def.path);
+            warn_on_image_size_mismatch(project_dir, &def, parsed.image_size);
+        }
         defs.tilesets.push(def);
     }
 
