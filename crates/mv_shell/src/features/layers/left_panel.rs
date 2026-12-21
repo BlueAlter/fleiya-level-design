@@ -1,8 +1,8 @@
 //! Left sidebar list of layer definitions with search, tag grouping, drag-reorder, and context actions.
 
-use egui::{vec2, Color32, CornerRadius, Image, RichText, Stroke, StrokeKind, Ui};
+use egui::{vec2, Ui};
 use mv_canvas::icons::Icon;
-use mv_canvas::theme::{self, Tokens};
+use mv_canvas::theme::Tokens;
 use mv_core::defs::{IntGridValueDef, LayerDef};
 use mv_core::id::LayerDefId;
 use mv_core::layer::LayerKind;
@@ -15,12 +15,49 @@ use mv_feature_layers::{
 use super::i18n::keys;
 use crate::features::editor::shell_app::ShellApp;
 use crate::shared::i18n::tr;
+use crate::shared::ui::card_grid::{
+    show_card_popup_area, CardGridStyle, CardPopupResult, CardVisual, GridCard,
+};
 use crate::shared::ui::context_menu::{show_context_menu_contents, ContextMenuTheme, MenuItem};
 use crate::shared::ui::def_workspace::{
     def_left_panel, DefItem, DefItemIcon, DefLeftPanelAction, DefLeftPanelConfig,
 };
 use crate::shared::ui::drag_list::DragListState;
 use crate::shared::ui::modal::{modal, ModalButton, ModalButtonKind, ModalSpec};
+
+/// Card table for the NEW LAYER popup. Add a layer kind by adding one entry.
+fn layer_kind_cards() -> [GridCard<LayerKind>; 4] {
+    [
+        GridCard {
+            key: LayerKind::IntGrid,
+            title: "IntGrid",
+            hint: "Integer cell grid for collisions/logic (+ optional auto-tiles)",
+            color: layer_kind_color(LayerKind::IntGrid),
+            visual: CardVisual::Icon(|| layer_kind_svg(LayerKind::IntGrid)),
+        },
+        GridCard {
+            key: LayerKind::Tiles,
+            title: "Tilemap",
+            hint: "Manual tilemap painted from a bound Tileset",
+            color: layer_kind_color(LayerKind::Tiles),
+            visual: CardVisual::Icon(|| layer_kind_svg(LayerKind::Tiles)),
+        },
+        GridCard {
+            key: LayerKind::Auto,
+            title: "Auto Rules",
+            hint: "Pure procedural Auto-Layer driven by an IntGrid source",
+            color: layer_kind_color(LayerKind::Auto),
+            visual: CardVisual::Icon(|| layer_kind_svg(LayerKind::Auto)),
+        },
+        GridCard {
+            key: LayerKind::Entities,
+            title: "Entities",
+            hint: "Vector plane for entity instances and custom fields",
+            color: layer_kind_color(LayerKind::Entities),
+            visual: CardVisual::Icon(|| layer_kind_svg(LayerKind::Entities)),
+        },
+    ]
+}
 
 /// Creates and adds a new [`LayerDef`] of a specific [`LayerKind`] with LDtk-compatible defaults.
 pub fn create_layer_def_with_kind(app: &mut ShellApp, kind: LayerKind) -> LayerDefId {
@@ -188,120 +225,26 @@ pub fn render_left_panel(
         }
     }
 
-    // New Layer colored type-grid popup (matching Entity's Add Value popup)
+    // New Layer popup (shared card grid)
     if app.layer_view_state.show_new_layer_modal {
-        let popup_id = egui::Id::new("layer_new_kind_grid_popup");
         let popup_pos = ui.min_rect().left_top() + vec2(12.0, 44.0);
-        let mut chosen_kind: Option<LayerKind> = None;
-        let mut close_popup = false;
-
-        let area_resp = egui::Area::new(popup_id)
-            .order(egui::Order::Foreground)
-            .fixed_pos(popup_pos)
-            .show(ui.ctx(), |ui| {
-                egui::Frame::popup(ui.style())
-                    .fill(t.panel)
-                    .stroke(t.outline())
-                    .corner_radius(CornerRadius::ZERO)
-                    .inner_margin(egui::Margin::same(10))
-                    .show(ui, |ui| {
-                        ui.label(
-                            RichText::new("NEW LAYER")
-                                .size(11.0)
-                                .strong()
-                                .color(t.accent_ink),
-                        );
-                        ui.add_space(6.0);
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 6.0;
-                            for (kind, title, hint) in [
-                                (
-                                    LayerKind::IntGrid,
-                                    "IntGrid",
-                                    "Integer cell grid for collisions/logic (+ optional auto-tiles)",
-                                ),
-                                (
-                                    LayerKind::Tiles,
-                                    "Tilemap",
-                                    "Manual tilemap painted from a bound Tileset",
-                                ),
-                                (
-                                    LayerKind::Auto,
-                                    "Auto Rules",
-                                    "Pure procedural Auto-Layer driven by an IntGrid source",
-                                ),
-                                (
-                                    LayerKind::Entities,
-                                    "Entities",
-                                    "Vector plane for entity instances and custom fields",
-                                ),
-                            ] {
-                                let col = layer_kind_color(kind);
-                                let card_size = vec2(84.0, 72.0);
-                                let (rect, mut resp) =
-                                    ui.allocate_exact_size(card_size, egui::Sense::click());
-                                resp = resp
-                                    .on_hover_cursor(egui::CursorIcon::PointingHand)
-                                    .on_hover_text(hint);
-                                if ui.is_rect_visible(rect) {
-                                    let p = ui.painter();
-                                    let bg = if resp.hovered() {
-                                        theme::tint(col, 0.92)
-                                    } else {
-                                        theme::tint(col, 0.72)
-                                    };
-                                    p.rect_filled(rect, CornerRadius::ZERO, bg);
-                                    p.rect_stroke(
-                                        rect,
-                                        CornerRadius::ZERO,
-                                        Stroke::new(1.0, col),
-                                        StrokeKind::Inside,
-                                    );
-                                    let mut child = ui.new_child(
-                                        egui::UiBuilder::new().max_rect(rect).layout(
-                                            egui::Layout::top_down(egui::Align::Center),
-                                        ),
-                                    );
-                                    child.add_space(10.0);
-                                    child.add(
-                                        Image::new(layer_kind_svg(kind))
-                                            .tint(Color32::WHITE)
-                                            .fit_to_exact_size(vec2(24.0, 24.0)),
-                                    );
-                                    child.add_space(6.0);
-                                    child.add(
-                                        egui::Label::new(
-                                            RichText::new(title)
-                                                .size(11.0)
-                                                .strong()
-                                                .color(Color32::WHITE),
-                                        )
-                                        .selectable(false),
-                                    );
-                                }
-                                if resp.clicked() {
-                                    chosen_kind = Some(kind);
-                                }
-                            }
-                        });
-                    });
-            });
-
-        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-            close_popup = true;
-        } else if let Some(pointer_pos) = ui.input(|i| i.pointer.interact_pos()) {
-            if ui.input(|i| i.pointer.any_pressed())
-                && !area_resp.response.rect.contains(pointer_pos)
-            {
-                close_popup = true;
+        match show_card_popup_area(
+            ui.ctx(),
+            egui::Id::new("layer_new_kind_grid_popup"),
+            popup_pos,
+            "NEW LAYER",
+            t,
+            &layer_kind_cards(),
+            &CardGridStyle::LAYER_KINDS,
+        ) {
+            CardPopupResult::Picked(kind) => {
+                app.layer_view_state.show_new_layer_modal = false;
+                create_layer_def_with_kind(app, kind);
             }
-        }
-
-        if let Some(kind) = chosen_kind {
-            app.layer_view_state.show_new_layer_modal = false;
-            create_layer_def_with_kind(app, kind);
-        } else if close_popup {
-            app.layer_view_state.show_new_layer_modal = false;
+            CardPopupResult::Closed => {
+                app.layer_view_state.show_new_layer_modal = false;
+            }
+            CardPopupResult::Open => {}
         }
     }
 

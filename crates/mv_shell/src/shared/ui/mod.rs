@@ -1,4 +1,5 @@
 pub mod atlas_canvas;
+pub mod card_grid;
 pub mod checkbox;
 pub mod context_menu;
 pub mod custom_data_dialog;
