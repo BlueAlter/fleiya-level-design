@@ -355,6 +355,40 @@ impl InspectorSection for EntityInspectorSection {
                             .inner_margin(egui::Margin::symmetric(8, 6))
                             .show(ui, |ui| {
                                 ui.spacing_mut().item_spacing.y = 4.0;
+                                let show_reset = start != def_default;
+                                let show_null = field.can_be_null
+                                    && !field.is_array()
+                                    && !matches!(field.field_type, FieldType::Point);
+                                let controls_w = (if show_reset { 26.0 } else { 0.0 })
+                                    + (if show_null { 54.0 } else { 0.0 });
+                                // Too narrow for name + controls on one line: controls drop to their own row.
+                                let narrow = controls_w > 0.0 && ui.available_width() < 190.0;
+
+                                let mut draw_controls = |ui: &mut egui::Ui| {
+                                    if show_reset
+                                        && crate::field_editors::uniform_button(ui, "↺", 22.0, true)
+                                            .on_hover_text("Reset to default")
+                                            .clicked()
+                                    {
+                                        reset_clicked = true;
+                                    }
+                                    if show_null {
+                                        let mut is_null = matches!(scratch, FieldValue::Null);
+                                        if ui
+                                            .checkbox(&mut is_null, "null")
+                                            .on_hover_text("Toggle null value")
+                                            .changed()
+                                        {
+                                            scratch = if is_null {
+                                                FieldValue::Null
+                                            } else {
+                                                default_field_value(&field.field_type, &enum_defs)
+                                            };
+                                            null_toggled = true;
+                                        }
+                                    }
+                                };
+
                                 ui.horizontal(|ui| {
                                     let doc_text =
                                         field.doc.as_deref().filter(|s| !s.trim().is_empty());
@@ -437,52 +471,45 @@ impl InspectorSection for EntityInspectorSection {
                                             .monospace()
                                             .color(t.accent_ink),
                                     );
-                                    ui.label(
-                                        RichText::new(&field.name).strong().color(t.ink_strong),
-                                    );
+                                    let reserve = (if narrow { 0.0 } else { controls_w })
+                                        + (if mixed { 46.0 } else { 0.0 })
+                                        + 8.0;
+                                    let name_w = (ui.available_width() - reserve).max(40.0);
+                                    ui.scope(|ui| {
+                                        ui.set_max_width(name_w);
+                                        ui.add(
+                                            egui::Label::new(
+                                                RichText::new(&field.name)
+                                                    .strong()
+                                                    .color(t.ink_strong),
+                                            )
+                                            .truncate()
+                                            .show_tooltip_when_elided(false),
+                                        )
+                                        .on_hover_text(&field.name);
+                                    });
                                     if mixed {
                                         ui.label(
                                             RichText::new("(mixed)").size(10.5).color(t.faint),
                                         );
                                     }
 
-                                    ui.with_layout(
-                                        egui::Layout::right_to_left(egui::Align::Center),
-                                        |ui| {
-                                            if start != def_default
-                                                && crate::field_editors::uniform_button(
-                                                    ui, "↺", 22.0, true,
-                                                )
-                                                .on_hover_text("Reset to default")
-                                                .clicked()
-                                            {
-                                                reset_clicked = true;
-                                            }
-                                            if field.can_be_null
-                                                && !field.is_array()
-                                                && !matches!(field.field_type, FieldType::Point)
-                                            {
-                                                let mut is_null =
-                                                    matches!(scratch, FieldValue::Null);
-                                                if ui
-                                                    .checkbox(&mut is_null, "null")
-                                                    .on_hover_text("Toggle null value")
-                                                    .changed()
-                                                {
-                                                    scratch = if is_null {
-                                                        FieldValue::Null
-                                                    } else {
-                                                        default_field_value(
-                                                            &field.field_type,
-                                                            &enum_defs,
-                                                        )
-                                                    };
-                                                    null_toggled = true;
-                                                }
-                                            }
-                                        },
-                                    );
+                                    if !narrow {
+                                        ui.with_layout(
+                                            egui::Layout::right_to_left(egui::Align::Center),
+                                            |ui| draw_controls(ui),
+                                        );
+                                    }
                                 });
+
+                                if narrow {
+                                    ui.horizontal(|ui| {
+                                        ui.with_layout(
+                                            egui::Layout::right_to_left(egui::Align::Center),
+                                            |ui| draw_controls(ui),
+                                        );
+                                    });
+                                }
 
                                 if !matches!(scratch, FieldValue::Null)
                                     || matches!(field.field_type, FieldType::Point)
