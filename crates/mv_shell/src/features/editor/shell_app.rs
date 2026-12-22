@@ -2165,8 +2165,20 @@ impl ShellApp {
                         .as_deref()
                         .filter(|d| d.exists())
                         .or_else(|| self.project_path.as_deref().and_then(|p| p.parent()));
-                    if let Some(path) = crate::shared::file_dialog::pick_level_file(initial_dir) {
-                        self.import_level_from_path(world_id, &path, world_pos);
+                    let paths = crate::shared::file_dialog::pick_level_files(initial_dir);
+                    let mut cursor = world_pos;
+                    let mut imported_count = 0usize;
+                    for path in &paths {
+                        if let Some(size) = self.import_level_from_path(world_id, path, cursor) {
+                            imported_count += 1;
+                            // Next level goes to the right of this one with a 64 px gap.
+                            cursor = cursor
+                                .map(|p| glam::IVec2::new(p.x + size.x as i32 + 64, p.y));
+                        }
+                    }
+                    if paths.len() > 1 {
+                        self.status_message =
+                            format!("Imported {imported_count} of {} levels", paths.len());
                     }
                 }
                 EditorEvent::SaveProject => {
@@ -2190,25 +2202,32 @@ impl ShellApp {
         self.session.active_entity_def = self.selected_entity_def;
     }
 
-    /// Imports a `.mvlevel` file into `world_id`, rejecting levels already owned by that world.
+    /// Imports a `.mvlevel` file into `world_id`.
+    ///
+    /// Only a file that already lives inside the target world's own `levels`
+    /// folder is rejected. Any id / iid clash is resolved by allocating fresh
+    /// values, so levels can be imported into a world that already has levels.
     pub(crate) fn import_level_from_path(
         &mut self,
         world_id: mv_core::id::WorldId,
         path: &std::path::Path,
         world_pos: Option<glam::IVec2>,
-    ) {
+    ) -> Option<glam::UVec2> {
+        use mv_core::layer::LayerData;
+        use std::collections::HashMap;
+
         let mut imported = match mv_io::load_level(path) {
             Ok(level) => level,
             Err(e) => {
                 tracing::error!(path = %path.display(), error = %e, "Failed to import level");
                 self.status_message = format!("Failed to import level: {e}");
-                return;
+                return None;
             }
         };
 
         let Some(world) = self.project.world(world_id) else {
             self.status_message = "Target world not found".to_string();
-            return;
+            return None;
         };
         let world_name = world.name.clone();
 
@@ -2227,27 +2246,21 @@ impl ShellApp {
                     std::fs::canonicalize(&world_levels_dir).unwrap_or(world_levels_dir);
                 picked_canon.starts_with(&dir_canon)
             });
-
-        let owned_by_id_or_iid = world.levels.iter().any(|l| {
-            l.id == imported.id
-                || (imported.iid != mv_core::iid::Iid::nil() && l.iid == imported.iid)
-        });
-
-        if owned_by_path || owned_by_id_or_iid {
+        if owned_by_path {
             self.status_message = format!(
-                "Cannot import '{}': level is already owned by world '{}'",
+                "Cannot import '{}': file already belongs to world '{}'",
                 imported.name, world_name
             );
-            return;
+            return None;
         }
 
-        // Keep LevelId globally unique if importing a level from another world/project.
-        let id_used_elsewhere = self
+        // LevelId must be unique across the whole project.
+        let id_used = self
             .project
             .worlds
             .iter()
-            .any(|w| w.id != world_id && w.levels.iter().any(|l| l.id == imported.id));
-        if id_used_elsewhere {
+            .any(|w| w.levels.iter().any(|l| l.id == imported.id));
+        if id_used {
             let next_id = self
                 .project
                 .worlds
@@ -2260,14 +2273,52 @@ impl ShellApp {
             imported.id = mv_core::id::LevelId(next_id);
         }
 
-        let iid_used_elsewhere = imported.iid != mv_core::iid::Iid::nil()
-            && self
-                .project
-                .worlds
-                .iter()
-                .any(|w| w.id != world_id && w.levels.iter().any(|l| l.iid == imported.iid));
-        if iid_used_elsewhere {
-            imported.iid = self.project.allocate_iid();
+        // Clear every iid so AddLevelCommand allocates fresh unique ones.
+        imported.iid = mv_core::iid::Iid::nil();
+        for layer in &mut imported.layers {
+            layer.iid = mv_core::iid::Iid::nil();
+            if let LayerData::Entities(entities) = &mut layer.data {
+                for entity in entities {
+                    entity.iid = mv_core::iid::Iid::nil();
+                }
+            }
+        }
+
+        // Entity ids must not collide with entities already in the project.
+        let used_entity_ids: std::collections::HashSet<_> = self
+            .project
+            .worlds
+            .iter()
+            .flat_map(|w| &w.levels)
+            .flat_map(|l| &l.layers)
+            .filter_map(|layer| match &layer.data {
+                LayerData::Entities(es) => Some(es.iter().map(|e| e.id)),
+                _ => None,
+            })
+            .flatten()
+            .collect();
+        let mut entity_map: HashMap<mv_core::id::EntityId, mv_core::id::EntityId> =
+            HashMap::new();
+        for layer in &mut imported.layers {
+            if let LayerData::Entities(entities) = &mut layer.data {
+                for entity in entities {
+                    if used_entity_ids.contains(&entity.id) {
+                        let new_id = self.project.allocate_entity_id();
+                        entity_map.insert(entity.id, new_id);
+                        entity.id = new_id;
+                    }
+                }
+            }
+        }
+        if !entity_map.is_empty() {
+            imported.fields.remap_entity_refs(&entity_map);
+            for layer in &mut imported.layers {
+                if let LayerData::Entities(entities) = &mut layer.data {
+                    for entity in entities {
+                        entity.fields.remap_entity_refs(&entity_map);
+                    }
+                }
+            }
         }
 
         if let Some(pos) = world_pos {
@@ -2275,10 +2326,12 @@ impl ShellApp {
         }
 
         let level_name = imported.name.clone();
+        let size_px = imported.size_px;
         self.execute_command(Box::new(mv_core::commands::AddLevelCommand::new(
             world_id, imported,
         )));
         self.status_message = format!("Imported level '{level_name}' into '{world_name}'");
+        Some(size_px)
     }
 
     /// Renders the shared `TilePicker` modal for entity instance `Tile` / `Array<Tile>` fields.
