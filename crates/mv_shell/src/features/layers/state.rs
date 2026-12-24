@@ -249,6 +249,10 @@ pub struct LayerViewState {
     pub renaming_group_id: Option<AutoRuleGroupId>,
     /// Transient text buffer for inline group renaming.
     pub group_rename_buf: String,
+    /// Exclude tile UID currently being renamed inline (label mode otherwise).
+    pub renaming_exclude_uid: Option<u32>,
+    /// Transient text buffer for inline exclude renaming.
+    pub exclude_rename_buf: String,
     /// Clipboard buffer for rule group copy/cut/paste.
     pub copied_rule_group: Option<AutoLayerRuleGroup>,
     pub copied_exclude_tile: Option<mv_core::auto_rules::ExcludeTileDef>,
@@ -328,6 +332,8 @@ impl Default for LayerViewState {
             intgrid_icons_tileset_search: String::new(),
             renaming_group_id: None,
             group_rename_buf: String::new(),
+            renaming_exclude_uid: None,
+            exclude_rename_buf: String::new(),
             copied_rule_group: None,
             copied_exclude_tile: None,
             copied_rule: None,

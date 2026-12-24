@@ -262,7 +262,7 @@ pub fn render_groups_and_rules_col(
     ui.add_space(6.0);
 
     if def.auto_rule_groups.is_empty() {
-        Frame::new()
+        let empty_resp = Frame::new()
             .fill(t.panel)
             .stroke(t.hairline())
             .corner_radius(CornerRadius::ZERO)
@@ -271,12 +271,54 @@ pub fn render_groups_and_rules_col(
                 ui.set_width(ui.available_width());
                 ui.label(
                     RichText::new(
-                        "No rule groups yet. Click '+ GROUP' -> 'USE ASSISTANT' or 'CREATE AN EMPTY GROUP'.",
+                        "No rule groups yet. Right-click here to paste a group, or click '+ GROUP'.",
                     )
                     .size(11.5)
                     .color(t.muted),
                 );
-            });
+            })
+            .response;
+        if interactive {
+            // Sense::click so the empty panel itself can receive a right-click.
+            let panel_resp = ui.interact(
+                empty_resp.rect,
+                ui.make_persistent_id(("auto_rules_empty_panel", def.id)),
+                Sense::click(),
+            );
+            match show_context_menu(
+                ui,
+                MenuAnchor::context_menu(&panel_resp),
+                &[
+                    MenuItem::action_enabled(
+                        state.copied_rule_group.is_some(),
+                        "paste_group",
+                        "Paste Group",
+                        Icon::Paste,
+                    ),
+                    MenuItem::action("empty_group", "Create Empty Group", Icon::Folder),
+                ],
+            ) {
+                Some("paste_group") => {
+                    if let Some(clip) = state.copied_rule_group.clone() {
+                        let cloned = clone_group_with_new_ids(def, &clip, false);
+                        let new_gid = cloned.id;
+                        app.execute_command(Box::new(AddAutoRuleGroupCommand::new(
+                            def.id, cloned,
+                        )));
+                        state.selected_group_id = Some(new_gid);
+                    }
+                }
+                Some("empty_group") => {
+                    let gid = next_group_id(def);
+                    let grp = AutoLayerRuleGroup::new(gid, format!("Group_{}", gid.0));
+                    app.execute_command(Box::new(AddAutoRuleGroupCommand::new(def.id, grp)));
+                    state.selected_group_id = Some(gid);
+                    state.selected_rule_id = None;
+                    state.center_auto_mode = CenterAutoMode::RuleEditor;
+                }
+                _ => {}
+            }
+        }
         return;
     }
 
@@ -338,6 +380,32 @@ pub fn render_groups_and_rules_col(
                     }
                 }
                 ui.add_space(6.0);
+            }
+
+            if interactive {
+                // Empty strip below the groups: right-click target for Paste Group
+                // (e.g. pasting into another layer) when no group row is under the cursor.
+                let (_strip_rect, strip_resp) =
+                    ui.allocate_exact_size(vec2(list_w, 36.0), Sense::click());
+                if let Some("paste_group") = show_context_menu(
+                    ui,
+                    MenuAnchor::context_menu(&strip_resp),
+                    &[MenuItem::action_enabled(
+                        state.copied_rule_group.is_some(),
+                        "paste_group",
+                        "Paste Group",
+                        Icon::Paste,
+                    )],
+                ) {
+                    if let Some(clip) = state.copied_rule_group.clone() {
+                        let cloned = clone_group_with_new_ids(def, &clip, false);
+                        let new_gid = cloned.id;
+                        app.execute_command(Box::new(AddAutoRuleGroupCommand::new(
+                            def.id, cloned,
+                        )));
+                        state.selected_group_id = Some(new_gid);
+                    }
+                }
             }
 
             if interactive {
@@ -725,6 +793,30 @@ fn render_colored_group_block(
                 source_values,
             );
         }
+        // Right-click anywhere else on the card (meta row / empty rules area) opens the
+        // group menu too, so Paste Rule works without aiming at a rule row. Skipped over
+        // the name (its own menu above) and over a rule row (the rule's own menu).
+        let over_name = header_ctx_resp.as_ref().is_some_and(|r| {
+            ui.input(|i| i.pointer.hover_pos().is_some_and(|p| r.rect.contains(p)))
+        });
+        let menu_id = ui.make_persistent_id(("group_block_ctx", def.id, grp.id));
+        if !over_name
+            && state.hovered_rule_id.is_none()
+            && state.renaming_group_id != Some(grp.id)
+            && blk_resp.response.hovered()
+            && ui.input(|i| i.pointer.secondary_clicked())
+        {
+            egui::Popup::open_id(ui.ctx(), menu_id);
+        }
+        show_group_context_menu(
+            app,
+            ui,
+            MenuAnchor::context_menu_with_id(&blk_resp.response, menu_id),
+            state,
+            def,
+            grp,
+            source_values,
+        );
     }
 
     // Left-center drag handle centered vertically across the full group card rail

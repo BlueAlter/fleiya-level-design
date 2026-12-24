@@ -572,7 +572,7 @@ pub(crate) fn open_rule_tile_picker_at(
     }
 }
 
-fn next_rule_id(def: &LayerDef) -> AutoRuleId {
+pub(crate) fn next_rule_id(def: &LayerDef) -> AutoRuleId {
     AutoRuleId(
         def.auto_rule_groups
             .iter()

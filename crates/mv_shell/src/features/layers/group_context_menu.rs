@@ -5,7 +5,8 @@ use mv_canvas::icons::Icon;
 use mv_core::auto_rules::{AutoLayerRuleGroup, BiomeRequirementMode};
 use mv_core::defs::{EnumDef, EnumValueDef, IntGridValueDef, LayerDef};
 use mv_feature_layers::{
-    AddAutoRuleGroupCommand, RemoveAutoRuleGroupCommand, UpdateAutoRuleGroupCommand,
+    AddAutoRuleCommand, AddAutoRuleGroupCommand, RemoveAutoRuleGroupCommand,
+    UpdateAutoRuleGroupCommand,
 };
 use mv_ui_api::AssetService;
 
@@ -24,6 +25,7 @@ pub enum GroupMenuAction {
     EditInAssistant,
     UnlockManual,
     AddRule,
+    PasteRule,
     Rename,
     ToggleOptional,
     Copy,
@@ -144,6 +146,7 @@ pub fn biome_menu_items(
 pub fn build_group_menu_items(
     grp: &AutoLayerRuleGroup,
     has_clipboard: bool,
+    has_rule_clipboard: bool,
     biome_enum: Option<&EnumDef>,
     value_icons: &[MenuCheckIcon],
 ) -> Vec<MenuItem<GroupMenuAction>> {
@@ -166,6 +169,14 @@ pub fn build_group_menu_items(
             GroupMenuAction::AddRule,
             "Add Rule",
             Icon::Add,
+        ));
+    }
+    if !grp.terrain_locked && !grp.uses_wizard {
+        items.push(MenuItem::action_enabled(
+            has_rule_clipboard,
+            GroupMenuAction::PasteRule,
+            "Paste Rule",
+            Icon::Paste,
         ));
     }
     items.push(MenuItem::action(
@@ -270,6 +281,7 @@ pub fn show_group_context_menu(
     let items = build_group_menu_items(
         grp,
         state.copied_rule_group.is_some(),
+        state.copied_rule.is_some(),
         biome_enum.as_ref(),
         &value_icons,
     );
@@ -392,6 +404,18 @@ pub fn execute_group_menu_action(
             }
             add_rule_to_group(app, state, def, grp.id, source_values);
         }
+        GroupMenuAction::PasteRule => {
+            if grp.terrain_locked || grp.uses_wizard {
+                return;
+            }
+            if let Some(mut pasted) = state.copied_rule.clone() {
+                pasted.id = super::auto_tile_rule_card::next_rule_id(def);
+                let rid = pasted.id;
+                app.execute_command(Box::new(AddAutoRuleCommand::new(def.id, grp.id, pasted)));
+                state.selected_group_id = Some(grp.id);
+                state.selected_rule_id = Some(rid);
+            }
+        }
         GroupMenuAction::Rename => {
             state.selected_group_id = Some(grp.id);
             state.renaming_group_id = Some(grp.id);
@@ -487,7 +511,7 @@ mod tests {
     fn fleiya_group_menu_uses_title_case_without_ldtk_all_caps() {
         let mut grp = AutoLayerRuleGroup::new(AutoRuleGroupId(1), "Walls");
         grp.uses_wizard = true;
-        let items = build_group_menu_items(&grp, true, None, &[]);
+        let items = build_group_menu_items(&grp, true, true, None, &[]);
         let labels: Vec<&str> = items.iter().filter_map(|it| it.label()).collect();
         assert!(labels.contains(&"Unlock Manual Rules"));
         assert!(labels.contains(&"Choose Group Icon..."));

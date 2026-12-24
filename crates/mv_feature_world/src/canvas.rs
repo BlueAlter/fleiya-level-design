@@ -18,6 +18,43 @@ use mv_ui_api::viewport::Viewport;
 use crate::commands::{SetLevelPositionsCommand, WorldScopedCommand};
 use crate::layout::{arrange_linear, linear_order, pick_level_at, snap_position, LINEAR_SPACING};
 use crate::view::{LevelDrag, WorldViewState};
+use std::time::{Duration, Instant};
+
+/// Opt-in per-frame timing/counts for the world canvas (`MAPVEIL_PERF=1`).
+#[derive(Default)]
+struct WorldPerfFrame {
+    enabled: bool,
+    start: Option<Instant>,
+    hash: Duration,
+    mesh: Duration,
+    submit: Duration,
+    overlay: Duration,
+    levels_visible: u32,
+    intgrid_cells: u64,
+    mesh_vertices: u64,
+}
+
+impl WorldPerfFrame {
+    fn start() -> Self {
+        fn env_enabled() -> bool {
+            static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+            *ENABLED.get_or_init(|| {
+                std::env::var("MAPVEIL_PERF")
+                    .map(|v| v == "1")
+                    .unwrap_or(false)
+            })
+        }
+        if env_enabled() {
+            Self {
+                enabled: true,
+                start: Some(Instant::now()),
+                ..Self::default()
+            }
+        } else {
+            Self::default()
+        }
+    }
+}
 
 /// Renders the world canvas and dispatches pointer input for the active depth.
 pub fn render_world_canvas(
@@ -28,6 +65,7 @@ pub fn render_world_canvas(
     cx: &mut EditorCtx,
 ) {
     let t = Tokens::get(ui.ctx());
+    let mut perf = WorldPerfFrame::start();
     let rect = ui.available_rect_before_wrap();
     state.viewport.screen_rect = rect;
 
@@ -63,7 +101,7 @@ pub fn render_world_canvas(
         cx,
     );
 
-    draw_levels(&painter, rect, world, state, cx, &t);
+    draw_levels(&painter, rect, world, state, cx, &t, &mut perf);
 
     if !is_panning {
         if let Some(sel_id) = state.selected_level {
@@ -286,6 +324,9 @@ pub fn render_world_canvas(
 
     draw_drag_preview(&painter, world, state, &t);
     draw_footer(&painter, rect, world, state, &t);
+    if perf.enabled {
+        draw_perf_overlay(&painter, rect, &perf, &t);
+    }
 
     // Keep `EntityRef` pick mode visible and cancellable while browsing World mode.
     if let Some(mv_ui_api::session::CanvasPickMode::EntityRef {
@@ -598,12 +639,16 @@ fn draw_levels(
     state: &WorldViewState,
     cx: &EditorCtx,
     t: &Tokens,
+    perf: &mut WorldPerfFrame,
 ) {
     let mut visible: Vec<&Level> = world
         .levels
         .iter()
         .filter(|level| level_screen_rect(level, &state.viewport).intersects(canvas_rect))
         .collect();
+    if perf.enabled {
+        perf.levels_visible += visible.len() as u32;
+    }
     // Paint order: unselected inactive -> unselected active -> selected inactive -> selected active,
     // so selected levels across any depth stay readable and are never covered by unselected levels.
     visible.sort_by_key(|level| {
@@ -647,6 +692,11 @@ fn draw_levels(
                             continue;
                         }
                         if let mv_core::layer::LayerData::IntGrid(grid) = &layer_inst.data {
+                            if perf.enabled {
+                                perf.intgrid_cells +=
+                                    u64::from(grid.width()) * u64::from(grid.height());
+                            }
+                            let mesh_timer = perf.enabled.then(Instant::now);
                             let mut color_lut =
                                 std::collections::HashMap::<i32, egui::Color32>::new();
                             for v in &layer_def.int_grid_values {
@@ -712,10 +762,20 @@ fn draw_levels(
                                     ]);
                                 }
                             }
+                            if let Some(timer) = mesh_timer {
+                                perf.mesh += timer.elapsed();
+                            }
                         }
                     }
                     if !fill_mesh.is_empty() {
+                        if perf.enabled {
+                            perf.mesh_vertices += fill_mesh.vertices.len() as u64;
+                        }
+                        let submit_timer = perf.enabled.then(Instant::now);
                         int_painter.add(egui::Shape::mesh(fill_mesh));
+                        if let Some(timer) = submit_timer {
+                            perf.submit += timer.elapsed();
+                        }
                     }
                 }
                 crate::view::WorldRenderMode::TileColor | crate::view::WorldRenderMode::Tiles => {
@@ -731,11 +791,13 @@ fn draw_levels(
                         depth_alpha,
                         flat_color_block,
                         cx,
+                        perf,
                     );
                 }
             }
         }
 
+        let overlay_timer = perf.enabled.then(Instant::now);
         let smart_col = mv_canvas::field_overlays::level_smart_color(cx.project(), level);
         let stroke = if is_selected {
             Stroke::new(1.5, smart_col.unwrap_or(t.accent))
@@ -792,7 +854,38 @@ fn draw_levels(
                 );
             }
         }
+        if let Some(timer) = overlay_timer {
+            perf.overlay += timer.elapsed();
+        }
     }
+}
+
+fn draw_perf_overlay(
+    painter: &egui::Painter,
+    canvas_rect: Rect,
+    perf: &WorldPerfFrame,
+    t: &Tokens,
+) {
+    let frame_ms = perf
+        .start
+        .map_or(0.0, |s| s.elapsed().as_secs_f64() * 1000.0);
+    let text = format!(
+        "PERF frame {frame_ms:.2}ms | levels {} | intgrid cells {} | verts {}\nhash {:.2}ms | mesh {:.2}ms | submit {:.2}ms | overlay {:.2}ms",
+        perf.levels_visible,
+        perf.intgrid_cells,
+        perf.mesh_vertices,
+        perf.hash.as_secs_f64() * 1000.0,
+        perf.mesh.as_secs_f64() * 1000.0,
+        perf.submit.as_secs_f64() * 1000.0,
+        perf.overlay.as_secs_f64() * 1000.0,
+    );
+    painter.text(
+        canvas_rect.left_top() + vec2(8.0, 8.0),
+        Align2::LEFT_TOP,
+        text,
+        FontId::new(10.0, FontFamily::Monospace),
+        t.warn,
+    );
 }
 
 fn draw_drag_preview(painter: &egui::Painter, world: &World, state: &WorldViewState, t: &Tokens) {
@@ -1006,6 +1099,7 @@ fn render_world_level_tiles_batched(
     depth_alpha: f32,
     flat_color_block: bool,
     cx: &EditorCtx,
+    perf: &mut WorldPerfFrame,
 ) {
     use std::cell::RefCell;
     use std::collections::{hash_map::DefaultHasher, HashMap};
@@ -1128,6 +1222,8 @@ fn render_world_level_tiles_batched(
     let mut fallback_mesh = egui::Mesh::default();
     let mut batches: HashMap<TilesetDefId, Option<TexBatch>> = HashMap::new();
     let mut draw_order: Vec<TilesetDefId> = Vec::new();
+    let mut hash_time = Duration::ZERO;
+    let mesh_timer = perf.enabled.then(Instant::now);
 
     for def in cx.project().defs.layers.iter().rev() {
         if !world.layer_renders_in_world(def, &cx.project().defs.layers) {
@@ -1196,6 +1292,11 @@ fn render_world_level_tiles_batched(
                         (g, def.int_grid_values.as_slice())
                     };
                     let auto_seed = layer_inst.map_or(0, |i| i.auto_seed);
+                    if perf.enabled {
+                        perf.intgrid_cells +=
+                            u64::from(src_grid.width()) * u64::from(src_grid.height());
+                    }
+                    let hash_timer = perf.enabled.then(Instant::now);
                     let mut h = DefaultHasher::new();
                     level.id.hash(&mut h);
                     def.id.hash(&mut h);
@@ -1227,6 +1328,11 @@ fn render_world_level_tiles_batched(
                         }
                     }
                     let fp = fp_h.finish();
+                    if let Some(timer) = hash_timer {
+                        let elapsed = timer.elapsed();
+                        hash_time += elapsed;
+                        perf.hash += elapsed;
+                    }
                     let tiles = WORLD_AUTO_CACHE.with(|c| {
                         let cached = c
                             .borrow()
@@ -1276,6 +1382,9 @@ fn render_world_level_tiles_batched(
                         );
                     }
                 } else if let Some(LayerData::IntGrid(grid)) = layer_inst.map(|i| &i.data) {
+                    if perf.enabled {
+                        perf.intgrid_cells += u64::from(grid.width()) * u64::from(grid.height());
+                    }
                     let mut color_lut = HashMap::<i32, egui::Color32>::new();
                     for v in &def.int_grid_values {
                         color_lut.insert(
@@ -1343,14 +1452,27 @@ fn render_world_level_tiles_batched(
         }
     }
 
+    if let Some(timer) = mesh_timer {
+        perf.mesh += timer.elapsed().saturating_sub(hash_time);
+    }
+    if perf.enabled {
+        perf.mesh_vertices += fallback_mesh.vertices.len() as u64;
+    }
+    let submit_timer = perf.enabled.then(Instant::now);
     if !fallback_mesh.is_empty() {
         painter.add(egui::Shape::mesh(fallback_mesh));
     }
     for ts_id in draw_order {
         if let Some(Some(b)) = batches.remove(&ts_id) {
+            if perf.enabled {
+                perf.mesh_vertices += b.mesh.vertices.len() as u64;
+            }
             if !b.mesh.is_empty() {
                 painter.add(egui::Shape::mesh(b.mesh));
             }
         }
+    }
+    if let Some(timer) = submit_timer {
+        perf.submit += timer.elapsed();
     }
 }

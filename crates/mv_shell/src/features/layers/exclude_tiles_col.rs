@@ -4,8 +4,8 @@
 //! active layer. Each entry blocks matching tiles emitted by **earlier** rules.
 
 use egui::{
-    vec2, Button, Color32, CornerRadius, CursorIcon, Frame, Margin, RichText, ScrollArea, Sense,
-    Stroke, StrokeKind, Ui,
+    vec2, Align2, Button, Color32, CornerRadius, CursorIcon, FontId, Frame, Margin, RichText,
+    ScrollArea, Sense, Stroke, StrokeKind, Ui,
 };
 use mv_canvas::icons::Icon;
 use mv_canvas::theme::{self, Tokens};
@@ -135,6 +135,7 @@ pub(super) fn render_exclude_tiles_panel(
     let mut dup_req: Option<ExcludeTileDef> = None;
     let mut open_picker_uid: Option<u32> = None;
     let mut reorder_req: Option<(usize, usize)> = None;
+    let mut panel_add_req = false;
 
     ScrollArea::vertical()
         .id_salt(("auto_exclude_tiles_scroll", def.id))
@@ -150,11 +151,42 @@ pub(super) fn render_exclude_tiles_panel(
                     ui.spacing_mut().item_spacing.y = 5.0;
 
                     if def.exclude_tiles.is_empty() {
-                        ui.label(
-                            RichText::new("No exclude tiles. Click + Add.")
-                                .size(11.0)
-                                .color(t.muted),
+                        // Sense::click so the empty panel itself can receive a right-click.
+                        let (rect, resp) =
+                            ui.allocate_exact_size(vec2(avail_w, 56.0), Sense::click());
+                        ui.painter().text(
+                            rect.min + vec2(2.0, 2.0),
+                            Align2::LEFT_TOP,
+                            "No exclude tiles. Right-click here to paste, or click + Add.",
+                            FontId::proportional(11.0),
+                            t.muted,
                         );
+                        match show_context_menu(
+                            ui,
+                            MenuAnchor::context_menu(&resp),
+                            &[
+                                MenuItem::action_enabled(
+                                    interactive,
+                                    "add",
+                                    "Add Exclude Tile",
+                                    Icon::Add,
+                                ),
+                                MenuItem::action_enabled(
+                                    state.copied_exclude_tile.is_some(),
+                                    "paste",
+                                    "Paste Exclude Tile",
+                                    Icon::Paste,
+                                ),
+                            ],
+                        ) {
+                            Some("add") => panel_add_req = true,
+                            Some("paste") => {
+                                if let Some(clip) = state.copied_exclude_tile.clone() {
+                                    dup_req = Some(clip);
+                                }
+                            }
+                            _ => {}
+                        }
                         return;
                     }
 
@@ -288,18 +320,82 @@ pub(super) fn render_exclude_tiles_panel(
                                                 );
 
                                                 let name_w = r1[2].max(1.0);
-                                                if ui
-                                                    .add_sized(
-                                                        [name_w, 22.0],
-                                                        egui::TextEdit::singleline(&mut draft.name)
-                                                            .desired_width(name_w)
-                                                            .margin(Margin::symmetric(4, 3))
-                                                            .clip_text(true)
-                                                            .hint_text("Exclude name"),
-                                                    )
-                                                    .changed()
-                                                {
-                                                    item_dirty = true;
+                                                if state.renaming_exclude_uid == Some(item.uid) {
+                                                    let edit_resp = ui
+                                                        .allocate_ui(vec2(name_w, 24.0), |ui| {
+                                                            ui.add(
+                                                                egui::TextEdit::singleline(
+                                                                    &mut state.exclude_rename_buf,
+                                                                )
+                                                                .desired_width(name_w)
+                                                                .clip_text(true)
+                                                                .hint_text("Exclude name"),
+                                                            )
+                                                        })
+                                                        .inner;
+                                                    if !edit_resp.has_focus() {
+                                                        edit_resp.request_focus();
+                                                    }
+                                                    let enter =
+                                                        ui.input(|i| i.key_pressed(egui::Key::Enter));
+                                                    let esc =
+                                                        ui.input(|i| i.key_pressed(egui::Key::Escape));
+                                                    let clicked_outside = ui.input(|i| {
+                                                        i.pointer.any_pressed()
+                                                            && i.pointer.interact_pos().is_some_and(
+                                                                |pos| !edit_resp.rect.contains(pos),
+                                                            )
+                                                    });
+                                                    if esc {
+                                                        state.renaming_exclude_uid = None;
+                                                    } else if enter
+                                                        || edit_resp.lost_focus()
+                                                        || clicked_outside
+                                                    {
+                                                        let trimmed =
+                                                            state.exclude_rename_buf.trim();
+                                                        if !trimmed.is_empty()
+                                                            && trimmed != item.name
+                                                        {
+                                                            draft.name = trimmed.to_string();
+                                                            item_dirty = true;
+                                                        }
+                                                        state.renaming_exclude_uid = None;
+                                                    }
+                                                } else {
+                                                    let name_resp = ui
+                                                        .allocate_ui(vec2(name_w, 24.0), |ui| {
+                                                            ui.with_layout(
+                                                                egui::Layout::left_to_right(
+                                                                    egui::Align::Center,
+                                                                ),
+                                                                |ui| {
+                                                                    ui.add(
+                                                                        egui::Label::new(
+                                                                            RichText::new(&item.name)
+                                                                                .size(12.0)
+                                                                                .color(t.ink_strong),
+                                                                        )
+                                                                        .truncate()
+                                                                        .sense(Sense::click()),
+                                                                    )
+                                                                },
+                                                            )
+                                                            .inner
+                                                        })
+                                                        .inner;
+                                                    if name_resp.double_clicked() {
+                                                        state.selected_exclude_uid =
+                                                            Some(item.uid);
+                                                        state.renaming_exclude_uid =
+                                                            Some(item.uid);
+                                                        state.exclude_rename_buf =
+                                                            item.name.clone();
+                                                        ui.ctx().request_repaint();
+                                                    } else if name_resp.clicked() {
+                                                        state.selected_exclude_uid =
+                                                            Some(item.uid);
+                                                    }
                                                 }
 
                                                 let del_tip = if usage > 0 {
@@ -443,6 +539,7 @@ pub(super) fn render_exclude_tiles_panel(
                                             Icon::Paste,
                                         ),
                                         MenuItem::action("dup", "Duplicate", Icon::Duplicate),
+                                        MenuItem::action("rename", "Rename", Icon::Pencil),
                                         MenuItem::separator(),
                                         MenuItem::action_enabled(
                                             !item.tiles.is_empty(),
@@ -467,6 +564,12 @@ pub(super) fn render_exclude_tiles_panel(
                                         }
                                     }
                                     Some("dup") => dup_req = Some(item.clone()),
+                                    Some("rename") => {
+                                        state.selected_exclude_uid = Some(item.uid);
+                                        state.renaming_exclude_uid = Some(item.uid);
+                                        state.exclude_rename_buf = item.name.clone();
+                                        ui.ctx().request_repaint();
+                                    }
                                     Some("clear") => {
                                         draft.tiles.clear();
                                         item_dirty = true;
@@ -487,9 +590,47 @@ pub(super) fn render_exclude_tiles_panel(
                     if let DragOutcome::Dropped { from, to } = state.exclude_drag.finish(ui) {
                         reorder_req = Some((from, to));
                     }
+
+                    // Empty strip below the list: right-click target for Add/Paste
+                    // even when no item exists to open a menu from.
+                    let (_strip_rect, strip_resp) =
+                        ui.allocate_exact_size(vec2(avail_w, 36.0), Sense::click());
+                    match show_context_menu(
+                        ui,
+                        MenuAnchor::context_menu(&strip_resp),
+                        &[
+                            MenuItem::action("add", "Add Exclude Tile", Icon::Add),
+                            MenuItem::action_enabled(
+                                state.copied_exclude_tile.is_some(),
+                                "paste",
+                                "Paste Exclude Tile",
+                                Icon::Paste,
+                            ),
+                        ],
+                    ) {
+                        Some("add") => panel_add_req = true,
+                        Some("paste") => {
+                            if let Some(clip) = state.copied_exclude_tile.clone() {
+                                dup_req = Some(clip);
+                            }
+                        }
+                        _ => {}
+                    }
                 });
         });
 
+    if panel_add_req {
+        let next_uid = def
+            .exclude_tiles
+            .iter()
+            .map(|e| e.uid)
+            .max()
+            .unwrap_or(0)
+            .saturating_add(1);
+        let item = ExcludeTileDef::new(next_uid, format!("Exclude {next_uid}"));
+        state.selected_exclude_uid = Some(next_uid);
+        app.execute_command(Box::new(AddExcludeTileCommand::new(def.id, item)));
+    }
     if let Some((from, to)) = reorder_req {
         app.execute_command(Box::new(ReorderExcludeTilesCommand::new(def.id, from, to)));
     }
@@ -544,6 +685,9 @@ pub(super) fn render_exclude_tiles_panel(
         app.execute_command(Box::new(AddExcludeTileCommand::new(def.id, copy)));
     }
     if let Some(uid) = remove_req {
+        if state.renaming_exclude_uid == Some(uid) {
+            state.renaming_exclude_uid = None;
+        }
         if state.selected_exclude_uid == Some(uid) {
             state.selected_exclude_uid = None;
         }
