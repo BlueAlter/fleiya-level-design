@@ -145,13 +145,13 @@ fn measure_workspace(collected: &CollectedShapes, height: f32) -> MeasuredWorksp
         .find(|r| approx_eq(r.min.x, 0.0) && approx_eq(r.min.y, 0.0) && approx_eq(r.max.y, height))
         .expect("left panel background rect not found");
 
-    // 2. New Enum button (starts at 12, 12, height 28)
+    // 2. New Enum button (starts at 12, 40 below the 28px dock tab header, height 28)
     let new_enum_button_rect = collected
         .rects
         .iter()
         .map(|r| r.rect)
         .find(|r| {
-            approx_eq(r.min.x, 12.0) && approx_eq(r.min.y, 12.0) && approx_eq(r.height(), 28.0)
+            approx_eq(r.min.x, 12.0) && approx_eq(r.min.y, 44.0) && approx_eq(r.height(), 28.0)
         })
         .expect("New Enum button rect not found");
 
@@ -163,7 +163,7 @@ fn measure_workspace(collected: &CollectedShapes, height: f32) -> MeasuredWorksp
         .find(|r| {
             r.min.x > 200.0
                 && r.min.x < 260.0
-                && approx_eq(r.min.y, 12.0)
+                && approx_eq(r.min.y, 44.0)
                 && approx_eq(r.height(), 28.0)
         })
         .expect("left kebab button rect not found");
@@ -471,17 +471,22 @@ fn assert_workspace_rects(m: &MeasuredWorkspace, screen_width: f32) {
         m.detail_card_rect
     );
 
-    // 4. sub_tabs row and the "+ New Enum" button share the same top and the same height (28)
+    // 4. sub_tabs row sits at workspace padding y=12 (h=28) while the left
+    // toolbar sits below its own 28px dock tab header at y=40 (h=28).
     assert!(
-        approx_eq(m.sub_tabs_rect.min.y, m.new_enum_button_rect.min.y),
-        "sub_tabs top ({}) must equal new enum button top ({})",
-        m.sub_tabs_rect.min.y,
+        approx_eq(m.sub_tabs_rect.min.y, 12.0),
+        "sub_tabs top must be 12, was {}",
+        m.sub_tabs_rect.min.y
+    );
+    assert!(
+        approx_eq(m.new_enum_button_rect.min.y, 44.0),
+        "new enum button top must be 44 below the dock header, was {}",
         m.new_enum_button_rect.min.y
     );
     assert!(
-        approx_eq(m.sub_tabs_rect.height(), 28.0),
-        "sub_tabs height must be 28, was {}",
-        m.sub_tabs_rect.height()
+        approx_eq(m.sub_tabs_rect.height(), 28.0)
+            && approx_eq(m.new_enum_button_rect.height(), 28.0),
+        "sub_tabs and New Enum must both be 28 high"
     );
 
     // 5. First control of Identifier, Tileset and Tags rows start at the same x

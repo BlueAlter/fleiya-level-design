@@ -10,13 +10,17 @@ use mv_canvas::widgets::{button, hud, ButtonKind};
 
 use super::i18n::{self, keys};
 use super::sections::render_category_sections;
-use super::state::{SettingsCategory, SettingsViewState};
+use super::state::{SettingsCategory, SettingsViewState, SETTINGS_PANEL_CATEGORIES};
 use crate::features::editor::shell_app::ShellApp;
 use crate::shared::i18n::tr;
 use crate::shared::ui::def_workspace::{def_footer, def_panel_width, DEF_FOOTER_HEIGHT};
 use crate::shared::ui::dock_tabs::{panel_header, DOCK_TAB_HEADER_HEIGHT};
 use crate::shared::ui::text_field::{text_field, FieldStyle};
 use crate::shared::ui::workspace_metrics::{CONTROL_HEIGHT_COMPACT, WORKSPACE_PADDING};
+use crate::shared::ui::workspace_dock::{
+    handle_scoped_drag_and_drop, render_left_dock_slot, WorkspaceDockGeometry,
+};
+use mv_ui_api::view::PanelWorkspaceScope;
 
 /// Renders the full Settings Workspace page (`AppMode::Settings`).
 pub fn render_settings_view(app: &mut ShellApp, ui: &mut Ui) {
@@ -31,19 +35,30 @@ pub fn render_settings_view(app: &mut ShellApp, ui: &mut Ui) {
         state.selected_category = SettingsCategory::General;
     }
 
-    // The category list is a resizable left panel, matching the Enums,
+    // The category list is a scoped draggable dock panel, matching the Enums,
     // Entities, Layers, and Tilesets workspaces.
-    egui::Panel::left("settings_mode_left_panel")
-        .default_size(def_panel_width())
-        .min_size(def_panel_width())
-        .max_size(440.0)
-        .resizable(true)
-        .frame(Frame::new().fill(t.panel))
-        .show(ui, |ui| {
-            crate::shared::ui::split_panel::lock_panel_content_width(ui, |ui| {
+    let full_rect = ui.available_rect_before_wrap();
+    let mut layout = state.settings_dock_layout.clone();
+    let mut geometry = WorkspaceDockGeometry {
+        scope: PanelWorkspaceScope::Settings,
+        content_rect: full_rect,
+        ..Default::default()
+    };
+    render_left_dock_slot(
+        ui,
+        &t,
+        &mut layout,
+        &mut geometry,
+        "settings_mode_left_panel",
+        def_panel_width(),
+        def_panel_width(),
+        440.0,
+        |ui, panel_id| {
+            if panel_id.as_str() == SETTINGS_PANEL_CATEGORIES {
                 render_left_categories(ui, &t, &mut state, show_project_settings);
-            });
-        });
+            }
+        },
+    );
 
     egui::CentralPanel::default()
         .frame(Frame::new().fill(t.bg))
@@ -67,6 +82,8 @@ pub fn render_settings_view(app: &mut ShellApp, ui: &mut Ui) {
             });
         });
 
+    handle_scoped_drag_and_drop(ui, &mut layout, &geometry);
+    state.settings_dock_layout = layout;
     app.settings_view_state = state;
 }
 
@@ -76,7 +93,7 @@ fn render_left_categories(
     state: &mut SettingsViewState,
     show_project: bool,
 ) {
-    let rect = ui.max_rect();
+    let rect = ui.available_rect_before_wrap();
     let inner = rect.shrink(WORKSPACE_PADDING);
     ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
         ui.set_width(inner.width());

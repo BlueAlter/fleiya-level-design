@@ -83,6 +83,16 @@ pub fn render_general_layer_settings(
                     }
                 });
 
+                // 2. Type (read-only summary of the layer kind)
+                attr_row(ui, t, "Type", |ui| {
+                    ui.label(
+                        RichText::new(super::left_panel::layer_kind_label(draft.kind))
+                            .size(11.5)
+                            .strong()
+                            .color(t.ink_strong),
+                    );
+                });
+
                 // 3. Documentation
                 attr_row(ui, t, "Documentation", |ui| {
                     let mut doc_buf = draft.doc.clone().unwrap_or_default();

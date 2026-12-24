@@ -1,6 +1,6 @@
 //! Primary full-window Layer Definitions Workspace (`AppMode::Layers`, Ctrl+2).
 
-use egui::{CornerRadius, Frame, Id, RichText, ScrollArea, Stroke, Ui};
+use egui::{CornerRadius, Frame, Id, Margin, RichText, ScrollArea, Stroke, Ui};
 use mv_canvas::theme::Tokens;
 use mv_core::defs::LayerDef;
 use mv_core::layer::LayerKind;
@@ -11,7 +11,10 @@ use super::auto_tile_tab::render_auto_tile_tab;
 use super::i18n::{self, keys};
 use super::int_grid_editor::render_intgrid_settings_section;
 use super::left_panel::render_left_panel;
-use super::state::LayerViewState;
+use super::preview::render_layer_preview_panel;
+use super::state::{
+    LayerViewState, LAYER_DEFS_PANEL_LIST, LAYER_DEFS_PANEL_PREVIEW,
+};
 use super::type_settings_card::render_type_specific_section;
 use super::visuals_card::render_display_options_section;
 use crate::features::editor::shell_app::ShellApp;
@@ -19,7 +22,12 @@ use crate::shared::i18n::{doc, tr};
 use crate::shared::ui::def_workspace::def_panel_width;
 use crate::shared::ui::drag_list::DragListState;
 use crate::shared::ui::markdown_document::render_document_page;
+use crate::shared::ui::workspace_dock::{
+    handle_scoped_drag_and_drop, render_bottom_dock_slot, render_left_dock_slot,
+    render_right_dock_slots, render_top_dock_slot, WorkspaceDockGeometry,
+};
 use crate::shared::ui::workspace_metrics::WORKSPACE_PADDING;
+use mv_ui_api::view::PanelWorkspaceScope;
 
 /// Sub-tab index for the layer definition editor (`LAYERS DEF`).
 pub const LAYER_DEF_SUB_TAB: usize = 0;
@@ -71,6 +79,7 @@ pub fn render_layer_view(app: &mut ShellApp, ui: &mut Ui) {
         .and_then(|id| app.project.defs.layer(id).cloned());
 
     let mut auto_dock_geometry = None;
+    let mut layer_defs_dock_geometry = None;
     if state.active_sub_tab == AUTO_TILE_SUB_TAB {
         if let Some(ref def) = active_def {
             app.layer_view_state = state.clone();
@@ -83,21 +92,91 @@ pub fn render_layer_view(app: &mut ShellApp, ui: &mut Ui) {
         }
     } else {
         let left_enabled = state.multi_tileset_modal.is_none();
+        let mut layout = state.layer_defs_dock_layout.clone();
+        let mut geometry = WorkspaceDockGeometry {
+            scope: PanelWorkspaceScope::LayerDefs,
+            content_rect: full_rect,
+            ..Default::default()
+        };
         app.layer_view_state = state.clone();
-        egui::Panel::left("layer_mode_left_panel")
-            .default_size(def_panel_width())
-            .min_size(def_panel_width())
-            .max_size(440.0)
-            .resizable(true)
-            .frame(Frame::new().fill(t.panel))
-            .show(ui, |ui| {
-                crate::shared::ui::split_panel::lock_panel_content_width(ui, |ui| {
+        let selected_for_preview = active_def.clone();
+        render_left_dock_slot(
+            ui,
+            &t,
+            &mut layout,
+            &mut geometry,
+            "layer_mode_left_panel",
+            def_panel_width(),
+            def_panel_width(),
+            440.0,
+            |ui, panel_id| {
+                ui.add_enabled_ui(left_enabled, |ui| {
+                    if panel_id.as_str() == LAYER_DEFS_PANEL_LIST {
+                        render_left_panel(app, ui, &t, &mut drag_state);
+                    } else if panel_id.as_str() == LAYER_DEFS_PANEL_PREVIEW {
+                        if let Some(ref def) = selected_for_preview {
+                            Frame::new()
+                                .inner_margin(egui::Margin::same(WORKSPACE_PADDING as i8))
+                                .show(ui, |ui| {
+                                    render_layer_preview_panel(app, ui, &t, def);
+                                });
+                        }
+                    }
+                });
+            },
+        );
+        render_right_dock_slots(
+            ui,
+            &t,
+            &mut layout,
+            &mut geometry,
+            "layer_mode_right_panel",
+            def_panel_width(),
+            def_panel_width(),
+            520.0,
+            |ui, _slot, panel_id| {
+                if panel_id.as_str() == LAYER_DEFS_PANEL_PREVIEW {
+                    if let Some(ref def) = selected_for_preview {
+                        render_layer_preview_panel(app, ui, &t, def);
+                    }
+                } else if panel_id.as_str() == LAYER_DEFS_PANEL_LIST {
                     ui.add_enabled_ui(left_enabled, |ui| {
                         render_left_panel(app, ui, &t, &mut drag_state);
                     });
-                });
-            });
+                }
+            },
+        );
+        render_top_dock_slot(
+            ui,
+            &t,
+            &mut layout,
+            &mut geometry,
+            "layer_mode_top_panel",
+            |ui, panel_id| {
+                if panel_id.as_str() == LAYER_DEFS_PANEL_LIST {
+                    render_left_panel(app, ui, &t, &mut drag_state);
+                } else if let Some(ref def) = selected_for_preview {
+                    render_layer_preview_panel(app, ui, &t, def);
+                }
+            },
+        );
+        render_bottom_dock_slot(
+            ui,
+            &t,
+            &mut layout,
+            &mut geometry,
+            "layer_mode_bottom_panel",
+            |ui, panel_id| {
+                if panel_id.as_str() == LAYER_DEFS_PANEL_LIST {
+                    render_left_panel(app, ui, &t, &mut drag_state);
+                } else if let Some(ref def) = selected_for_preview {
+                    render_layer_preview_panel(app, ui, &t, def);
+                }
+            },
+        );
         state = std::mem::take(&mut app.layer_view_state);
+        state.layer_defs_dock_layout = layout;
+        layer_defs_dock_geometry = Some(geometry);
         ui.ctx()
             .data_mut(|d| d.insert_temp(drag_state_id, drag_state));
 
@@ -132,6 +211,9 @@ pub fn render_layer_view(app: &mut ShellApp, ui: &mut Ui) {
             &mut state.auto_dock_layout,
             geom,
         );
+    }
+    if let Some(ref geom) = layer_defs_dock_geometry {
+        handle_scoped_drag_and_drop(ui, &mut state.layer_defs_dock_layout, geom);
     }
 
     app.layer_view_state = state;
@@ -172,13 +254,19 @@ fn render_detail_area(
     };
 
     let panel_h = ui.available_height();
+    // Keep the central content aligned to the workspace 12 px grid (x=272, y=12)
+    // while retaining the 1 px outer hairline: inner margin = 12 - stroke(1).
+    let inset = (WORKSPACE_PADDING as i8 - 1).max(0);
     Frame::new()
         .fill(t.bg)
         .stroke(t.hairline())
         .corner_radius(CornerRadius::ZERO)
+        .inner_margin(Margin::same(inset))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.set_min_height((panel_h - 2.0).max(0.0));
+            ui.set_min_height(
+                (panel_h - 2.0 * WORKSPACE_PADDING - 2.0).max(0.0),
+            );
             ui.spacing_mut().item_spacing.y = 0.0;
 
             let doc_mode = app.preferences.appearance.documentation_mode;
@@ -206,7 +294,7 @@ fn render_detail_area(
             }
 
             Frame::new()
-                .inner_margin(egui::Margin::same(WORKSPACE_PADDING as i8))
+                .inner_margin(Margin::ZERO)
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     if doc_mode == mv_io::DocumentationDisplayMode::Dialog {

@@ -17,6 +17,11 @@ use crate::shared::ui::tile_picker::TilePicker;
 use crate::shared::ui::workspace_dock::{WorkspaceDockLayout, WorkspacePanelSpec};
 use mv_ui_api::view::{PanelId, PanelWorkspaceScope};
 
+/// Panel ID for the layer definitions list inside `PanelWorkspaceScope::LayerDefs`.
+pub const LAYER_DEFS_PANEL_LIST: &str = "layer_defs_list";
+/// Panel ID for the right `LAYER PREVIEW` panel inside `PanelWorkspaceScope::LayerDefs`.
+pub const LAYER_DEFS_PANEL_PREVIEW: &str = "layer_preview";
+
 /// Panel IDs isolated inside `PanelWorkspaceScope::AutoTile`.
 pub const AUTO_PANEL_RULES: &str = "auto_rules";
 pub const AUTO_PANEL_LAYER: &str = "auto_layer";
@@ -203,6 +208,8 @@ pub struct LayerViewState {
     pub auto_tile_picker: Option<AutoRuleTilePickerState>,
     /// Scoped dock layout governing draggable panels inside the `AUTO TILE` workspace.
     pub auto_dock_layout: WorkspaceDockLayout,
+    /// Scoped dock layout governing draggable left/right panels in the `LAYERS DEF` workspace.
+    pub layer_defs_dock_layout: WorkspaceDockLayout,
     /// Whether the `[x] Render` toggle renders auto-tiled output in Live Sandbox.
     pub show_render_preview: bool,
     /// Whether the green `Enable help` strip is expanded in the Rule Pattern Editor.
@@ -305,6 +312,7 @@ impl Default for LayerViewState {
             rule_drag: DragListState::new(),
             auto_tile_picker: None,
             auto_dock_layout: default_auto_dock_layout(),
+            layer_defs_dock_layout: default_layer_defs_dock_layout(),
             show_render_preview: true,
             show_rule_help: false,
             sandbox_grid,
@@ -422,6 +430,38 @@ pub fn default_auto_dock_layout() -> WorkspaceDockLayout {
             ],
             Some(PanelId::new(AUTO_PANEL_PREVIEW)),
         ),
+        BottomDockState::new(Vec::new(), None),
+    )
+}
+
+/// Builds the default [`WorkspaceDockLayout`] strictly scoped to [`PanelWorkspaceScope::LayerDefs`].
+pub fn default_layer_defs_dock_layout() -> WorkspaceDockLayout {
+    let specs = vec![
+        WorkspacePanelSpec::new(
+            LAYER_DEFS_PANEL_LIST,
+            "LAYER DEFINITIONS",
+            PanelWorkspaceScope::LayerDefs,
+            true,
+        ),
+        WorkspacePanelSpec::new(
+            LAYER_DEFS_PANEL_PREVIEW,
+            "LAYER PREVIEW",
+            PanelWorkspaceScope::LayerDefs,
+            true,
+        ),
+    ];
+    WorkspaceDockLayout::new(
+        PanelWorkspaceScope::LayerDefs,
+        specs,
+        DockSlotState::new(
+            vec![PanelId::new(LAYER_DEFS_PANEL_LIST)],
+            Some(PanelId::new(LAYER_DEFS_PANEL_LIST)),
+        ),
+        DockSlotState::new(
+            vec![PanelId::new(LAYER_DEFS_PANEL_PREVIEW)],
+            Some(PanelId::new(LAYER_DEFS_PANEL_PREVIEW)),
+        ),
+        DockSlotState::new(Vec::new(), None),
         BottomDockState::new(Vec::new(), None),
     )
 }

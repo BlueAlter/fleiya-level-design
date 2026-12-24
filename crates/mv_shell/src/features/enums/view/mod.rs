@@ -21,7 +21,7 @@ pub use tile_picker::*;
 pub use types::*;
 pub use values::*;
 
-use egui::{CornerRadius, CursorIcon, Frame, Id, Margin, ScrollArea, Ui};
+use egui::{CornerRadius, CursorIcon, Frame, Id, Margin, RichText, ScrollArea, Ui};
 use mv_canvas::theme::Tokens;
 
 use crate::features::editor::shell_app::ShellApp;
@@ -31,6 +31,12 @@ use crate::features::enums::file::{
 };
 use crate::features::enums::i18n;
 use crate::features::enums::metrics::WORKSPACE_PADDING;
+use crate::shared::ui::def_workspace::def_panel_width;
+use crate::shared::ui::workspace_dock::{
+    handle_scoped_drag_and_drop, render_bottom_dock_slot, render_left_dock_slot,
+    render_right_dock_slots, render_top_dock_slot, WorkspaceDockGeometry,
+};
+use mv_ui_api::view::PanelWorkspaceScope;
 
 /// Primary entrypoint rendering the Enum Definitions workspace.
 pub fn render_enum_view(app: &mut ShellApp, ui: &mut Ui) {
@@ -81,8 +87,69 @@ pub fn render_enum_view(app: &mut ShellApp, ui: &mut Ui) {
         s.interaction.multi_widget_text_select = false;
     });
 
-    // 1. LEFT PANEL: Enum cards list & quick actions
-    render_left_panel(app, ui, &mut state, &dialog_manager);
+    // 1. LEFT PANEL: Enum cards list & quick actions (scoped dock slot)
+    let full_rect = ui.available_rect_before_wrap();
+    let mut layout = state.enum_dock_layout.clone();
+    let mut geometry = WorkspaceDockGeometry {
+        scope: PanelWorkspaceScope::Enums,
+        content_rect: full_rect,
+        ..Default::default()
+    };
+    render_left_dock_slot(
+        ui,
+        &t,
+        &mut layout,
+        &mut geometry,
+        "enum_mode_left_panel",
+        def_panel_width(),
+        def_panel_width(),
+        440.0,
+        |ui, panel_id| {
+            if panel_id.as_str() == super::view::types::ENUM_PANEL_LIST {
+                render_left_panel(app, ui, &mut state, &dialog_manager);
+            }
+        },
+    );
+    render_right_dock_slots(
+        ui,
+        &t,
+        &mut layout,
+        &mut geometry,
+        "enum_mode_right_panel",
+        def_panel_width(),
+        def_panel_width(),
+        520.0,
+        |ui, _slot, panel_id| {
+            if panel_id.as_str() == super::view::types::ENUM_PANEL_LIST {
+                render_left_panel(app, ui, &mut state, &dialog_manager);
+            }
+        },
+    );
+    render_top_dock_slot(
+        ui,
+        &t,
+        &mut layout,
+        &mut geometry,
+        "enum_mode_top_panel",
+        |ui, panel_id| {
+            if panel_id.as_str() == super::view::types::ENUM_PANEL_LIST {
+                render_left_panel(app, ui, &mut state, &dialog_manager);
+            }
+        },
+    );
+    render_bottom_dock_slot(
+        ui,
+        &t,
+        &mut layout,
+        &mut geometry,
+        "enum_mode_bottom_panel",
+        |ui, panel_id| {
+            if panel_id.as_str() == super::view::types::ENUM_PANEL_LIST {
+                render_left_panel(app, ui, &mut state, &dialog_manager);
+            }
+        },
+    );
+    state.enum_dock_layout = layout;
 
     // 2. DETAIL PANEL: bordered panel whose header tabs switch between the
     // definition form and the Markdown document.
@@ -102,13 +169,16 @@ pub fn render_enum_view(app: &mut ShellApp, ui: &mut Ui) {
             };
 
             let panel_h = ui.available_height();
+            let inset = (WORKSPACE_PADDING as i8 - 1).max(0);
             Frame::new()
                 .fill(t.bg)
                 .stroke(t.hairline())
                 .corner_radius(CornerRadius::ZERO)
+                .inner_margin(Margin::same(inset))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.set_min_height((panel_h - 2.0).max(0.0));
+                    ui.set_min_height((panel_h - 2.0 * WORKSPACE_PADDING - 2.0).max(0.0));
+                    ui.spacing_mut().item_spacing.y = 0.0;
 
                     let doc_mode = app.preferences.appearance.documentation_mode;
                     if doc_mode != mv_io::DocumentationDisplayMode::TabBar
@@ -134,7 +204,12 @@ pub fn render_enum_view(app: &mut ShellApp, ui: &mut Ui) {
                     }
 
                     Frame::new()
-                        .inner_margin(Margin::same(WORKSPACE_PADDING as i8))
+                        .inner_margin(Margin {
+                            left: 0,
+                            right: 0,
+                            top: WORKSPACE_PADDING as i8,
+                            bottom: 0,
+                        })
                         .show(ui, |ui| {
                             ui.set_width(ui.available_width());
                             if doc_mode == mv_io::DocumentationDisplayMode::Dialog {
@@ -149,6 +224,7 @@ pub fn render_enum_view(app: &mut ShellApp, ui: &mut Ui) {
                                 );
                             }
                             if state.active_sub_tab == DOCUMENT_SUB_TAB {
+                                ui.add_space(-15.0);
                                 render_enum_document(
                                     ui,
                                     &t,
@@ -160,6 +236,17 @@ pub fn render_enum_view(app: &mut ShellApp, ui: &mut Ui) {
                                     .id_salt("enum_right_panel_scroll")
                                     .auto_shrink([false, false])
                                     .show(ui, |ui| {
+                                        let title = format!(
+                                            "{} (Enum)",
+                                            app.enum_draft[enum_idx].name
+                                        );
+                                        ui.label(
+                                            RichText::new(title)
+                                                .size(14.0)
+                                                .strong()
+                                                .color(t.ink_strong),
+                                        );
+                                        ui.add_space(8.0);
                                         render_attributes(
                                             app,
                                             ui,
@@ -174,6 +261,8 @@ pub fn render_enum_view(app: &mut ShellApp, ui: &mut Ui) {
                         });
                 });
         });
+
+    handle_scoped_drag_and_drop(ui, &mut state.enum_dock_layout, &geometry);
 
     // Reset color picker drag tracking on mouse release
     if ui.input(|i| i.pointer.any_released()) {

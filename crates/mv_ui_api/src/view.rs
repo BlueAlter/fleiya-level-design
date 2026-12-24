@@ -133,6 +133,8 @@ pub enum PanelWorkspaceScope {
     Enums,
     /// Tileset Workspace (`AppMode::Tilesets`).
     Tilesets,
+    /// Settings Workspace (`AppMode::Settings`).
+    Settings,
     /// Shared across all workspaces.
     Global,
 }

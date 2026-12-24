@@ -275,11 +275,7 @@ pub fn tag_row(ui: &mut Ui, tags: &[String], recall: &[String]) -> Vec<TagEvent>
             ui,
             Icon::ChevronDown,
             ICON_BUTTON_SIZE_FORM,
-            if has_unused {
-                IconButtonStyle::bordered()
-            } else {
-                IconButtonStyle::ghost()
-            },
+            IconButtonStyle::bordered(),
         )
         .on_hover_text("Choose from existing tags");
 

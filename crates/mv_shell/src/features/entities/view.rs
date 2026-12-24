@@ -12,13 +12,18 @@ use super::attributes_card::{render_entity_attributes, render_entity_identifier_
 use super::fields_editor::render_entity_fields_section;
 use super::i18n::{self, keys};
 use super::left_panel::render_left_panel;
-use super::preview_panel::render_right_preview_panel;
-use super::state::{EntityTileSlot, EntityViewState};
+use super::preview_panel::render_entity_preview_body;
+use super::state::{EntityTileSlot, EntityViewState, ENTITY_PANEL_LIST, ENTITY_PANEL_PREVIEW};
 use crate::features::editor::shell_app::ShellApp;
 use crate::shared::i18n::{doc, tr};
 use crate::shared::ui::def_workspace::def_panel_width;
 use crate::shared::ui::drag_list::DragListState;
 use crate::shared::ui::markdown_document::render_document_page;
+use crate::shared::ui::workspace_dock::{
+    handle_scoped_drag_and_drop, render_bottom_dock_slot, render_left_dock_slot,
+    render_right_dock_slots, render_top_dock_slot, WorkspaceDockGeometry,
+};
+use mv_ui_api::view::PanelWorkspaceScope;
 use crate::shared::ui::tile_picker::{TilePickerEvent, TilesetData};
 use crate::shared::ui::workspace_metrics::WORKSPACE_PADDING;
 
@@ -65,36 +70,91 @@ pub fn render_entity_view(app: &mut ShellApp, ui: &mut Ui) {
             .unwrap_or_default()
     });
 
-    app.entity_view_state = state.clone();
-    egui::Panel::left("entity_mode_left_panel")
-        .default_size(def_panel_width())
-        .min_size(def_panel_width())
-        .max_size(440.0)
-        .resizable(true)
-        .frame(Frame::new().fill(t.panel))
-        .show(ui, |ui| {
-            crate::shared::ui::split_panel::lock_panel_content_width(ui, |ui| {
-                render_left_panel(app, ui, &t, &mut drag_state);
-            });
-        });
-    state = std::mem::take(&mut app.entity_view_state);
-    ui.ctx()
-        .data_mut(|d| d.insert_temp(drag_state_id, drag_state));
+    let mut layout = state.entity_dock_layout.clone();
+    let mut geometry = WorkspaceDockGeometry {
+        scope: PanelWorkspaceScope::Entities,
+        content_rect: full_rect,
+        ..Default::default()
+    };
+
+    render_entity_list_dock(
+        app,
+        ui,
+        &t,
+        &mut state,
+        &mut layout,
+        &mut geometry,
+        &mut drag_state,
+    );
 
     // Flush left-panel commands (e.g. AddEntityDefCommand) immediately so CentralPanel never flashes empty.
-    app.entity_view_state = state;
+    app.entity_view_state = state.clone();
     app.process_commands_and_events();
     state = std::mem::take(&mut app.entity_view_state);
+    state.entity_dock_layout = layout.clone();
 
     let selected_def = state
         .selected_entity_id
         .and_then(|id| app.project.defs.entity(id).cloned());
 
     if state.active_sub_tab != DOCUMENT_SUB_TAB {
-        if let Some(ref def) = selected_def {
-            render_right_preview_panel(app, ui, &t, &mut state, def);
-        }
+        render_right_dock_slots(
+            ui,
+            &t,
+            &mut layout,
+            &mut geometry,
+            "entity_preview_right_panel",
+            def_panel_width(),
+            220.0,
+            520.0,
+            |ui, _slot, panel_id| {
+                if let Some(ref def) = selected_def {
+                    if panel_id.as_str() == ENTITY_PANEL_PREVIEW {
+                        render_entity_preview_body(app, ui, &t, &mut state, def);
+                    } else if panel_id.as_str() == ENTITY_PANEL_LIST {
+                        render_entity_list_in_dock(app, ui, &t, &mut state, &mut drag_state);
+                    }
+                }
+            },
+        );
     }
+
+    render_top_dock_slot(
+        ui,
+        &t,
+        &mut layout,
+        &mut geometry,
+        "entity_mode_top_panel",
+        |ui, panel_id| match panel_id.as_str() {
+            ENTITY_PANEL_LIST => {
+                render_entity_list_in_dock(app, ui, &t, &mut state, &mut drag_state);
+            }
+            ENTITY_PANEL_PREVIEW => {
+                if let Some(ref def) = selected_def {
+                    render_entity_preview_body(app, ui, &t, &mut state, def);
+                }
+            }
+            _ => {}
+        },
+    );
+    render_bottom_dock_slot(
+        ui,
+        &t,
+        &mut layout,
+        &mut geometry,
+        "entity_mode_bottom_panel",
+        |ui, panel_id| match panel_id.as_str() {
+            ENTITY_PANEL_LIST => {
+                render_entity_list_in_dock(app, ui, &t, &mut state, &mut drag_state);
+            }
+            ENTITY_PANEL_PREVIEW => {
+                if let Some(ref def) = selected_def {
+                    render_entity_preview_body(app, ui, &t, &mut state, def);
+                }
+            }
+            _ => {}
+        },
+    );
 
     egui::CentralPanel::default()
         .frame(Frame::new().fill(t.bg).inner_margin(egui::Margin::ZERO))
@@ -105,11 +165,56 @@ pub fn render_entity_view(app: &mut ShellApp, ui: &mut Ui) {
             render_detail_area(app, ui, &t, &mut state, selected_def.as_ref(), content_rect);
         });
 
+    ui.ctx()
+        .data_mut(|d| d.insert_temp(drag_state_id, drag_state));
+    handle_scoped_drag_and_drop(ui, &mut layout, &geometry);
+
     // Tile picker modal (if open)
     render_entity_tile_picker(app, ui, &t, &mut state);
     super::collection_picker::render_collection_picker(app, ui, &t, &mut state);
 
+    state.entity_dock_layout = layout;
     app.entity_view_state = state;
+}
+
+fn render_entity_list_dock(
+    app: &mut ShellApp,
+    ui: &mut Ui,
+    t: &Tokens,
+    state: &mut EntityViewState,
+    layout: &mut crate::shared::ui::workspace_dock::WorkspaceDockLayout,
+    geometry: &mut WorkspaceDockGeometry,
+    drag_state: &mut DragListState,
+) {
+    render_left_dock_slot(
+        ui,
+        t,
+        layout,
+        geometry,
+        "entity_mode_left_panel",
+        def_panel_width(),
+        def_panel_width(),
+        440.0,
+        |ui, panel_id| {
+            if panel_id.as_str() == ENTITY_PANEL_LIST {
+                render_entity_list_in_dock(app, ui, t, state, drag_state);
+            }
+        },
+    );
+}
+
+fn render_entity_list_in_dock(
+    app: &mut ShellApp,
+    ui: &mut Ui,
+    t: &Tokens,
+    state: &mut EntityViewState,
+    drag_state: &mut DragListState,
+) {
+    let saved_layout = state.entity_dock_layout.clone();
+    app.entity_view_state = state.clone();
+    render_left_panel(app, ui, t, drag_state);
+    *state = std::mem::take(&mut app.entity_view_state);
+    state.entity_dock_layout = saved_layout;
 }
 
 fn render_detail_area(
@@ -181,7 +286,12 @@ fn render_detail_area(
             }
 
             Frame::new()
-                .inner_margin(egui::Margin::same(WORKSPACE_PADDING as i8))
+                .inner_margin(egui::Margin {
+                    left: WORKSPACE_PADDING as i8 - 1,
+                    right: WORKSPACE_PADDING as i8,
+                    top: WORKSPACE_PADDING as i8,
+                    bottom: WORKSPACE_PADDING as i8,
+                })
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     if doc_mode == mv_io::DocumentationDisplayMode::Dialog {

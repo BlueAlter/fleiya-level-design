@@ -1,7 +1,7 @@
 //! Left panel showing enum definitions list, search filtering, and quick actions.
 
 use egui::{
-    vec2, Align, CornerRadius, CursorIcon, Frame, Id, Layout, Margin, Panel, Pos2, Rect, RichText,
+    vec2, Align, CornerRadius, CursorIcon, Frame, Id, Layout, Margin, Pos2, Rect, RichText,
     ScrollArea, Sense, Stroke, StrokeKind, TextEdit, Ui,
 };
 
@@ -32,19 +32,12 @@ pub fn render_left_panel(
     dialog_manager: &std::sync::Arc<EnumFileDialogManager>,
 ) {
     let t = Tokens::get(ui.ctx());
+    ui.spacing_mut().interact_size.y = CONTROL_HEIGHT_COMPACT;
 
-    Panel::left("enum_mode_left_panel")
-        .default_size(LEFT_PANEL_WIDTH)
-        .min_size(LEFT_PANEL_WIDTH)
-        .max_size(440.0)
-        .resizable(true)
-        .frame(
-            Frame::new()
-                .fill(t.panel)
-                // Match the Settings and definition panels: the same padding on
-                // every side keeps the first row and the body aligned.
-                .inner_margin(Margin::same(WORKSPACE_PADDING as i8)),
-        )
+    Frame::new()
+        // Match the Settings and definition panels: the same padding on
+        // every side keeps the first row and the body aligned.
+        .inner_margin(Margin::same(WORKSPACE_PADDING as i8))
         .show(ui, |ui| {
             crate::shared::ui::split_panel::lock_panel_content_width(ui, |ui| {
                 ui.set_width(ui.available_width());

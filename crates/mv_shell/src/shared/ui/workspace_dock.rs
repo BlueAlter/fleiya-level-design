@@ -1,13 +1,14 @@
 //! Reusable workspace-scoped panel docking component with `can_dragable` isolation.
 //!
 //! Allows panels to be dragged or moved via context menu between dock slots
-//! (`Left`, `RightTop`, `RightBottom`, `Bottom`) strictly within their matching
+//! (`Left`, `Top`, `RightTop`, `RightBottom`, `Bottom`) strictly within their matching
 //! [`PanelWorkspaceScope`].
 
 use std::collections::BTreeMap;
 
 use egui::{
-    CornerRadius, CursorIcon, Id, LayerId, Order, Pos2, Rect, Sense, Stroke, StrokeKind, Ui,
+    CornerRadius, CursorIcon, Frame, Id, LayerId, Margin, Order, Pos2, Rect, Sense, Stroke,
+    StrokeKind, Ui,
 };
 use mv_canvas::icons::Icon;
 use mv_canvas::theme::{self, Tokens};
@@ -23,6 +24,7 @@ use crate::shared::ui::dock_tabs::{
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum WorkspaceDockSlot {
     Left,
+    Top,
     RightTop,
     RightBottom,
     Bottom,
@@ -33,6 +35,7 @@ impl WorkspaceDockSlot {
     pub fn label(self) -> &'static str {
         match self {
             Self::Left => "Left Dock",
+            Self::Top => "Top Dock",
             Self::RightTop => "Right Top Dock",
             Self::RightBottom => "Right Bottom Dock",
             Self::Bottom => "Bottom Dock",
@@ -75,10 +78,22 @@ pub struct ScopedSlotGeometry {
 }
 
 /// Captured geometry of all visible dock slots in the current workspace frame.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct WorkspaceDockGeometry {
     pub scope: PanelWorkspaceScope,
+    /// Full workspace rect used to register virtual drop zones for empty slots.
+    pub content_rect: Rect,
     pub slots: BTreeMap<WorkspaceDockSlot, ScopedSlotGeometry>,
+}
+
+impl Default for WorkspaceDockGeometry {
+    fn default() -> Self {
+        Self {
+            scope: PanelWorkspaceScope::Global,
+            content_rect: Rect::NOTHING,
+            slots: BTreeMap::new(),
+        }
+    }
 }
 
 /// Per-workspace panel dock state isolating dragging & docking to [`Self::scope`].
@@ -86,6 +101,7 @@ pub struct WorkspaceDockGeometry {
 pub struct WorkspaceDockLayout {
     pub scope: PanelWorkspaceScope,
     pub left: DockSlotState,
+    pub top: DockSlotState,
     pub right_top: DockSlotState,
     pub right_bottom: DockSlotState,
     pub bottom: BottomDockState,
@@ -103,9 +119,32 @@ impl WorkspaceDockLayout {
         right_bottom: DockSlotState,
         bottom: BottomDockState,
     ) -> Self {
+        Self::new_with_top(
+            scope,
+            specs,
+            left,
+            DockSlotState::new(Vec::new(), None),
+            right_top,
+            right_bottom,
+            bottom,
+        )
+    }
+
+    /// Creates a new workspace dock layout including an optional top slot.
+    #[allow(clippy::too_many_arguments)]
+    pub fn new_with_top(
+        scope: PanelWorkspaceScope,
+        specs: Vec<WorkspacePanelSpec>,
+        left: DockSlotState,
+        top: DockSlotState,
+        right_top: DockSlotState,
+        right_bottom: DockSlotState,
+        bottom: BottomDockState,
+    ) -> Self {
         Self {
             scope,
             left,
+            top,
             right_top,
             right_bottom,
             bottom,
@@ -150,20 +189,18 @@ impl WorkspaceDockLayout {
 
     /// Returns whether panels may be dropped or moved into `slot`.
     ///
-    /// The Auto Tile workspace only accepts the right dock. Its left dock has no
-    /// tab strip, so a panel moved there could not be moved out again.
-    pub fn accepts_slot(&self, slot: WorkspaceDockSlot) -> bool {
-        self.scope != PanelWorkspaceScope::AutoTile
-            || matches!(
-                slot,
-                WorkspaceDockSlot::RightTop | WorkspaceDockSlot::RightBottom
-            )
+    /// Every workspace exposes draggable tab headers on all dock slots, so any
+    /// panel may move between any slot inside its own workspace scope.
+    pub fn accepts_slot(&self, _slot: WorkspaceDockSlot) -> bool {
+        true
     }
 
     /// Returns which slot currently holds `id`.
     pub fn slot_of(&self, id: &PanelId) -> Option<WorkspaceDockSlot> {
         if self.left.panels.contains(id) {
             Some(WorkspaceDockSlot::Left)
+        } else if self.top.panels.contains(id) {
+            Some(WorkspaceDockSlot::Top)
         } else if self.right_top.panels.contains(id) {
             Some(WorkspaceDockSlot::RightTop)
         } else if self.right_bottom.panels.contains(id) {
@@ -189,12 +226,14 @@ impl WorkspaceDockLayout {
         let current = self.slot_of(id);
         if current != Some(target) {
             self.left.remove_panel(id);
+            self.top.remove_panel(id);
             self.right_top.remove_panel(id);
             self.right_bottom.remove_panel(id);
             self.bottom.remove_panel(id);
         }
         match target {
             WorkspaceDockSlot::Left => self.left.insert_panel(id.clone(), index),
+            WorkspaceDockSlot::Top => self.top.insert_panel(id.clone(), index),
             WorkspaceDockSlot::RightTop => self.right_top.insert_panel(id.clone(), index),
             WorkspaceDockSlot::RightBottom => self.right_bottom.insert_panel(id.clone(), index),
             WorkspaceDockSlot::Bottom => {
@@ -223,6 +262,7 @@ impl WorkspaceDockLayout {
     pub fn slot_panels(&self, slot: WorkspaceDockSlot) -> (&[PanelId], Option<&PanelId>) {
         match slot {
             WorkspaceDockSlot::Left => (&self.left.panels, self.left.active.as_ref()),
+            WorkspaceDockSlot::Top => (&self.top.panels, self.top.active.as_ref()),
             WorkspaceDockSlot::RightTop => (&self.right_top.panels, self.right_top.active.as_ref()),
             WorkspaceDockSlot::RightBottom => {
                 (&self.right_bottom.panels, self.right_bottom.active.as_ref())
@@ -235,6 +275,7 @@ impl WorkspaceDockLayout {
     pub fn set_active(&mut self, slot: WorkspaceDockSlot, id: PanelId) {
         match slot {
             WorkspaceDockSlot::Left => self.left.set_active(id),
+            WorkspaceDockSlot::Top => self.top.set_active(id),
             WorkspaceDockSlot::RightTop => self.right_top.set_active(id),
             WorkspaceDockSlot::RightBottom => self.right_bottom.set_active(id),
             WorkspaceDockSlot::Bottom => {
@@ -318,6 +359,7 @@ pub fn render_scoped_tab_strip(
                 if draggable {
                     let targets = [
                         (WorkspaceDockSlot::Left, Icon::ChevronLeft),
+                        (WorkspaceDockSlot::Top, Icon::ChevronUp),
                         (WorkspaceDockSlot::RightTop, Icon::ChevronRight),
                         (WorkspaceDockSlot::RightBottom, Icon::Layer),
                         (WorkspaceDockSlot::Bottom, Icon::ChevronDown),
@@ -427,6 +469,8 @@ pub fn handle_scoped_drag_and_drop(
     if let Some((slot, index)) = target {
         if let Some(geom) = geometry.slots.get(&slot) {
             paint_scoped_drop_indicator(ctx, &t, geom, index);
+        } else if let Some(rect) = virtual_slot_rect(geometry, slot) {
+            paint_virtual_drop_indicator(ctx, &t, slot, rect);
         }
         ctx.set_cursor_icon(CursorIcon::Grabbing);
     } else {
@@ -446,11 +490,75 @@ fn scoped_drop_target(
     geometry: &WorkspaceDockGeometry,
     pointer: Pos2,
 ) -> Option<(WorkspaceDockSlot, usize)> {
-    geometry.slots.iter().find_map(|(&slot, geom)| {
+    if let Some(hit) = geometry.slots.iter().find_map(|(&slot, geom)| {
         geom.slot_rect
             .contains(pointer)
             .then(|| (slot, scoped_insertion_index(geom, pointer)))
+    }) {
+        return Some(hit);
+    }
+    // Empty slots have no rendered chrome, so reserve screen-edge drop zones.
+    for slot in [
+        WorkspaceDockSlot::Left,
+        WorkspaceDockSlot::Top,
+        WorkspaceDockSlot::RightTop,
+        WorkspaceDockSlot::RightBottom,
+        WorkspaceDockSlot::Bottom,
+    ] {
+        if geometry.slots.contains_key(&slot) {
+            continue;
+        }
+        if let Some(rect) = virtual_slot_rect(geometry, slot) {
+            if rect.contains(pointer) {
+                return Some((slot, usize::MAX));
+            }
+        }
+    }
+    None
+}
+
+fn virtual_slot_rect(geometry: &WorkspaceDockGeometry, slot: WorkspaceDockSlot) -> Option<Rect> {
+    let r = geometry.content_rect;
+    if r == Rect::NOTHING || !r.is_positive() {
+        return None;
+    }
+    const EDGE: f32 = 44.0;
+    let half = r.height() * 0.5;
+    Some(match slot {
+        WorkspaceDockSlot::Left => Rect::from_min_max(r.min, Pos2::new(r.min.x + EDGE, r.max.y)),
+        WorkspaceDockSlot::Top => Rect::from_min_max(r.min, Pos2::new(r.center().x, r.min.y + EDGE)),
+        WorkspaceDockSlot::RightTop => Rect::from_min_max(
+            Pos2::new(r.max.x - EDGE, r.min.y),
+            Pos2::new(r.max.x, r.min.y + half),
+        ),
+        WorkspaceDockSlot::RightBottom => Rect::from_min_max(
+            Pos2::new(r.max.x - EDGE, r.min.y + half),
+            r.max,
+        ),
+        WorkspaceDockSlot::Bottom => {
+            Rect::from_min_max(Pos2::new(r.min.x, r.max.y - EDGE), r.max)
+        }
     })
+}
+
+fn paint_virtual_drop_indicator(
+    ctx: &egui::Context,
+    t: &Tokens,
+    slot: WorkspaceDockSlot,
+    rect: Rect,
+) {
+    let painter = ctx.layer_painter(LayerId::new(
+        Order::Foreground,
+        Id::new("scoped_dock_drop_indicator"),
+    ));
+    painter.rect(
+        rect.shrink(1.0),
+        CornerRadius::ZERO,
+        theme::tint(t.accent, 0.12),
+        Stroke::new(1.0, t.accent),
+        StrokeKind::Inside,
+    );
+    let _ = slot;
 }
 
 fn scoped_insertion_index(slot: &ScopedSlotGeometry, pointer: Pos2) -> usize {
@@ -498,6 +606,320 @@ fn paint_scoped_drop_indicator(
     painter.line_segment([Pos2::new(x, y0), Pos2::new(x, y1)], stroke);
     painter.line_segment([Pos2::new(x - 3.0, y0), Pos2::new(x + 3.0, y0)], stroke);
     painter.line_segment([Pos2::new(x - 3.0, y1), Pos2::new(x + 3.0, y1)], stroke);
+}
+
+/// Renders the left dock column (all visible `Left` panels) with a draggable tab header.
+///
+/// The body closure receives the remaining panel UI and the active panel ID, so callers
+/// can dispatch any workspace panel in any slot without sharing state across workspaces.
+#[allow(clippy::too_many_arguments)]
+pub fn render_left_dock_slot(
+    ui: &mut Ui,
+    t: &Tokens,
+    layout: &mut WorkspaceDockLayout,
+    geometry: &mut WorkspaceDockGeometry,
+    id_salt: &str,
+    default_width: f32,
+    min_width: f32,
+    max_width: f32,
+    body: impl FnOnce(&mut Ui, &PanelId),
+) {
+    if layout.left.panels.is_empty() {
+        return;
+    }
+    let resp = egui::Panel::left(Id::new(id_salt))
+        .default_size(default_width)
+        .min_size(min_width)
+        .max_size(max_width)
+        .resizable(true)
+        .frame(Frame::new().fill(t.panel))
+        .show_separator_line(false)
+        .show(ui, |ui| {
+            crate::shared::ui::split_panel::lock_panel_content_width(ui, |ui| {
+                let slot_rect = ui.max_rect();
+                let geom = render_scoped_tab_strip(ui, t, layout, WorkspaceDockSlot::Left, slot_rect);
+                geometry.slots.insert(WorkspaceDockSlot::Left, geom);
+                if let Some(active) = layout.left.active.clone() {
+                    body(ui, &active);
+                }
+            });
+        });
+    if let Some(geom) = geometry.slots.get_mut(&WorkspaceDockSlot::Left) {
+        geom.slot_rect = resp.response.rect;
+    }
+}
+
+/// Renders the right dock column, stacking `RightTop` and `RightBottom` panels cleanly.
+///
+/// Each visible slot gets its own draggable tab strip. The body closure is called for
+/// the active panel of each rendered slot.
+#[allow(clippy::too_many_arguments)]
+pub fn render_right_dock_slots(
+    ui: &mut Ui,
+    t: &Tokens,
+    layout: &mut WorkspaceDockLayout,
+    geometry: &mut WorkspaceDockGeometry,
+    id_salt: &str,
+    default_width: f32,
+    min_width: f32,
+    max_width: f32,
+    mut body: impl FnMut(&mut Ui, WorkspaceDockSlot, &PanelId),
+) {
+    let has_top = !layout.right_top.panels.is_empty();
+    let has_bottom = !layout.right_bottom.panels.is_empty();
+    if !has_top && !has_bottom {
+        return;
+    }
+    let resp = egui::Panel::right(Id::new(id_salt))
+        .default_size(default_width)
+        .min_size(min_width)
+        .max_size(max_width)
+        .resizable(true)
+        .frame(Frame::new().fill(t.panel))
+        .show_separator_line(false)
+        .show(ui, |ui| {
+            crate::shared::ui::split_panel::lock_panel_content_width(ui, |ui| {
+                if has_top && has_bottom {
+                    let avail_h = ui.available_height();
+                    let max_bottom_h = (avail_h - 140.0).max(140.0);
+                    let default_bottom_h = (avail_h * 0.54).clamp(140.0, max_bottom_h);
+                    let bot_resp = egui::Panel::bottom(Id::new(format!("{id_salt}_bottom")))
+                        .default_size(default_bottom_h)
+                        .min_size(140.0)
+                        .max_size(max_bottom_h)
+                        .resizable(true)
+                        .frame(Frame::new().fill(t.panel))
+                        .show_separator_line(false)
+                        .show(ui, |ui| {
+                            ui.painter().hline(
+                                ui.max_rect().x_range(),
+                                ui.max_rect().top(),
+                                Stroke::new(1.0, t.line),
+                            );
+                            let slot_rect = ui.max_rect();
+                            let geom = render_scoped_tab_strip(
+                                ui,
+                                t,
+                                layout,
+                                WorkspaceDockSlot::RightBottom,
+                                slot_rect,
+                            );
+                            geometry.slots.insert(WorkspaceDockSlot::RightBottom, geom);
+                            if let Some(active) = layout.right_bottom.active.clone() {
+                                with_right_body_frame(ui, |ui| {
+                                    body(ui, WorkspaceDockSlot::RightBottom, &active);
+                                });
+                            }
+                        });
+                    if let Some(geom) = geometry.slots.get_mut(&WorkspaceDockSlot::RightBottom) {
+                        geom.slot_rect = bot_resp.response.rect;
+                    }
+                    let top_resp = egui::CentralPanel::default()
+                        .frame(Frame::new().fill(t.panel))
+                        .show(ui, |ui| {
+                            let slot_rect = ui.max_rect();
+                            let geom = render_scoped_tab_strip(
+                                ui,
+                                t,
+                                layout,
+                                WorkspaceDockSlot::RightTop,
+                                slot_rect,
+                            );
+                            geometry.slots.insert(WorkspaceDockSlot::RightTop, geom);
+                            if let Some(active) = layout.right_top.active.clone() {
+                                with_right_body_frame(ui, |ui| {
+                                    body(ui, WorkspaceDockSlot::RightTop, &active);
+                                });
+                            }
+                        });
+                    if let Some(geom) = geometry.slots.get_mut(&WorkspaceDockSlot::RightTop) {
+                        geom.slot_rect = top_resp.response.rect;
+                    }
+                } else {
+                    let slot = if has_top {
+                        WorkspaceDockSlot::RightTop
+                    } else {
+                        WorkspaceDockSlot::RightBottom
+                    };
+                    let slot_rect = ui.max_rect();
+                    let geom = render_scoped_tab_strip(ui, t, layout, slot, slot_rect);
+                    geometry.slots.insert(slot, geom);
+                    let active = if has_top {
+                        layout.right_top.active.clone()
+                    } else {
+                        layout.right_bottom.active.clone()
+                    };
+                    if let Some(active) = active {
+                        with_right_body_frame(ui, |ui| {
+                            body(ui, slot, &active);
+                        });
+                    }
+                }
+            });
+        });
+    // Fix slot geometry to the full panel rect for single-slot renders.
+    for slot in [WorkspaceDockSlot::RightTop, WorkspaceDockSlot::RightBottom] {
+        if let Some(geom) = geometry.slots.get_mut(&slot) {
+            if geom.slot_rect == Rect::NOTHING || geom.slot_rect.height() <= 0.0 {
+                geom.slot_rect = resp.response.rect;
+            }
+        }
+    }
+}
+
+fn with_right_body_frame(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui)) {
+    // Matches the workspace standard right column: content spans
+    // x = 1114..1354 on a 1366px viewport (8px left, 12px right inset).
+    Frame::new()
+        .inner_margin(Margin {
+            left: 8,
+            right: 12,
+            top: 8,
+            bottom: 8,
+        })
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.set_max_width(ui.available_width());
+            add_contents(ui);
+        });
+}
+
+/// Renders the top dock slot with a draggable tab header when panels are present.
+#[allow(clippy::too_many_arguments)]
+pub fn render_top_dock_slot(
+    ui: &mut Ui,
+    t: &Tokens,
+    layout: &mut WorkspaceDockLayout,
+    geometry: &mut WorkspaceDockGeometry,
+    id_salt: &str,
+    body: impl FnOnce(&mut Ui, &PanelId),
+) {
+    if layout.top.panels.is_empty() {
+        return;
+    }
+    let resp = egui::Panel::top(Id::new(id_salt))
+        .default_size(180.0)
+        .min_size(100.0)
+        .max_size(420.0)
+        .resizable(true)
+        .frame(Frame::new().fill(t.panel))
+        .show_separator_line(false)
+        .show(ui, |ui| {
+            crate::shared::ui::split_panel::lock_panel_content_width(ui, |ui| {
+                let slot_rect = ui.max_rect();
+                let geom = render_scoped_tab_strip(ui, t, layout, WorkspaceDockSlot::Top, slot_rect);
+                geometry.slots.insert(WorkspaceDockSlot::Top, geom);
+                if let Some(active) = layout.top.active.clone() {
+                    Frame::new()
+                        .inner_margin(Margin::same(12))
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            body(ui, &active);
+                        });
+                }
+            });
+        });
+    if let Some(geom) = geometry.slots.get_mut(&WorkspaceDockSlot::Top) {
+        geom.slot_rect = resp.response.rect;
+    }
+}
+
+/// Renders the bottom dock slot with a draggable tab header when panels are present.
+#[allow(clippy::too_many_arguments)]
+pub fn render_bottom_dock_slot(
+    ui: &mut Ui,
+    t: &Tokens,
+    layout: &mut WorkspaceDockLayout,
+    geometry: &mut WorkspaceDockGeometry,
+    id_salt: &str,
+    body: impl FnOnce(&mut Ui, &PanelId),
+) {
+    if layout.bottom.panels.is_empty() {
+        return;
+    }
+    let collapsed = layout.bottom.collapsed;
+    let avail_h = ui.available_height();
+    let max_h = BottomDockState::max_expanded_height(avail_h);
+    let min_h = BottomDockState::MIN_EXPANDED_HEIGHT.min(max_h);
+    let desired_h = layout.bottom.desired_expanded_height(avail_h);
+    let mut toggle = false;
+    let panel = if collapsed {
+        egui::Panel::bottom(Id::new(id_salt))
+            .resizable(false)
+            .exact_size(BottomDockState::COLLAPSED_HEIGHT)
+    } else {
+        egui::Panel::bottom(Id::new(id_salt))
+            .resizable(true)
+            .default_size(desired_h)
+            .min_size(min_h)
+            .max_size(max_h)
+    };
+    let resp = panel
+        .frame(Frame::new().fill(t.panel))
+        .show_separator_line(false)
+        .show(ui, |ui| {
+            crate::shared::ui::split_panel::lock_panel_content_width(ui, |ui| {
+                ui.painter().hline(
+                    ui.max_rect().x_range(),
+                    ui.max_rect().top(),
+                    Stroke::new(1.0, t.line),
+                );
+                let panel_h = ui.max_rect().height();
+                let mut tab_geom = None;
+                ui.horizontal(|ui| {
+                    let slot_rect = ui.max_rect();
+                    let chev = ui.allocate_exact_size(
+                        egui::vec2(20.0, DOCK_TAB_HEADER_HEIGHT),
+                        Sense::click(),
+                    );
+                    if chev.1.clicked() {
+                        toggle = true;
+                    }
+                    mv_canvas::icons::paint_icon(
+                        ui.painter(),
+                        chev.0.center(),
+                        if collapsed {
+                            mv_canvas::icons::Icon::ChevronRight
+                        } else {
+                            mv_canvas::icons::Icon::ChevronDown
+                        },
+                        12.0,
+                        t.muted,
+                    );
+                    tab_geom = Some(render_scoped_tab_strip(
+                        ui,
+                        t,
+                        layout,
+                        WorkspaceDockSlot::Bottom,
+                        slot_rect,
+                    ));
+                });
+                if let Some(geom) = tab_geom {
+                    geometry.slots.insert(WorkspaceDockSlot::Bottom, geom);
+                }
+                if !collapsed {
+                    ui.set_max_height((panel_h - DOCK_TAB_HEADER_HEIGHT).max(0.0));
+                    if let Some(active) = layout.bottom.active.clone() {
+                        Frame::new()
+                            .inner_margin(Margin::same(12))
+                            .show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                body(ui, &active);
+                            });
+                    }
+                }
+            });
+        });
+    if toggle {
+        layout.bottom.toggle_collapsed();
+    }
+    let actual_rect = resp.response.rect;
+    if !collapsed {
+        layout.bottom.height = actual_rect.height().clamp(min_h, max_h);
+    }
+    if let Some(geom) = geometry.slots.get_mut(&WorkspaceDockSlot::Bottom) {
+        geom.slot_rect = actual_rect;
+    }
 }
 
 #[cfg(test)]
@@ -551,25 +973,25 @@ mod tests {
     }
 
     #[test]
-    fn auto_tile_panels_only_move_to_the_right_dock() {
+    fn auto_tile_panels_move_to_every_dock_slot() {
         let mut layout = test_layout();
         let rules = PanelId::new("auto_rules");
-        for slot in [WorkspaceDockSlot::Left, WorkspaceDockSlot::Bottom] {
-            assert!(!layout.accepts_slot(slot));
-        }
-        assert!(layout.move_panel_scoped(
-            PanelWorkspaceScope::AutoTile,
-            &rules,
-            WorkspaceDockSlot::RightTop,
-            0
-        ));
-        assert!(!layout.move_panel_scoped(
-            PanelWorkspaceScope::AutoTile,
-            &rules,
+        for slot in [
             WorkspaceDockSlot::Left,
-            0
-        ));
-        assert_eq!(layout.slot_of(&rules), Some(WorkspaceDockSlot::RightTop));
+            WorkspaceDockSlot::Top,
+            WorkspaceDockSlot::RightTop,
+            WorkspaceDockSlot::RightBottom,
+            WorkspaceDockSlot::Bottom,
+        ] {
+            assert!(layout.accepts_slot(slot));
+            assert!(layout.move_panel_scoped(
+                PanelWorkspaceScope::AutoTile,
+                &rules,
+                slot,
+                0
+            ));
+            assert_eq!(layout.slot_of(&rules), Some(slot));
+        }
     }
 
     #[test]

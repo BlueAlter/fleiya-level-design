@@ -170,8 +170,14 @@ pub fn render_left_panel(
         })
         .map(|l| {
             let color = layer_kind_color(l.kind);
+            let mut tags = l.ui_tags.clone();
+            for tag in &l.tags {
+                if !tags.iter().any(|existing| existing.eq_ignore_ascii_case(tag)) {
+                    tags.push(tag.clone());
+                }
+            }
             DefItem::new(l.id, l.name.clone())
-                .with_tags(l.ui_tags.clone())
+                .with_tags(tags)
                 .with_icon(DefItemIcon::with_svg(color, layer_kind_svg(l.kind)))
         })
         .collect();

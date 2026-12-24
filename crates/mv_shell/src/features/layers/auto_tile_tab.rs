@@ -202,7 +202,7 @@ pub fn render_auto_tile_tab(
             });
 
         let win_w = (screen_rect.width() * 0.80).max(620.0).round();
-        let win_h = (screen_rect.height() * 0.80).max(460.0).round();
+        let win_h = (screen_rect.height() * 0.94).max(460.0).round();
         let pad = crate::shared::ui::modal::DIALOG_CONTENT_PADDING;
         let content_w = (win_w - 2.0 * pad).max(200.0);
         let content_h = (win_h - mv_canvas::theme::TOP_BAR_H - 2.0 * pad).max(200.0);

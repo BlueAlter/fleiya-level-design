@@ -4,8 +4,50 @@ use egui::Pos2;
 use mv_core::id::EntityDefId;
 
 use super::collection_picker::CollectionPickerState;
+use crate::features::editor::dock_layout::{BottomDockState, DockSlotState};
 use crate::shared::ui::markdown_document::{new_document_cache, DocumentCache};
+use crate::shared::ui::workspace_dock::{WorkspaceDockLayout, WorkspacePanelSpec};
+use mv_ui_api::view::{PanelId, PanelWorkspaceScope};
 use crate::shared::ui::tile_picker::TilePicker;
+
+/// Panel ID for the entity definitions list inside `PanelWorkspaceScope::Entities`.
+pub const ENTITY_PANEL_LIST: &str = "entity_list";
+/// Panel ID for the live preview inside `PanelWorkspaceScope::Entities`.
+pub const ENTITY_PANEL_PREVIEW: &str = "entity_preview";
+/// Panel ID for the entity values list inside `PanelWorkspaceScope::Entities`.
+pub const ENTITY_PANEL_VALUES: &str = "entity_values";
+
+/// Default scoped dock layout for the Entities workspace.
+pub fn default_entity_dock_layout() -> WorkspaceDockLayout {
+    let specs = vec![
+        WorkspacePanelSpec::new(
+            ENTITY_PANEL_LIST,
+            "ENTITY DEFINITIONS",
+            PanelWorkspaceScope::Entities,
+            true,
+        ),
+        WorkspacePanelSpec::new(
+            ENTITY_PANEL_PREVIEW,
+            "LIVE PREVIEW",
+            PanelWorkspaceScope::Entities,
+            true,
+        ),
+    ];
+    WorkspaceDockLayout::new(
+        PanelWorkspaceScope::Entities,
+        specs,
+        DockSlotState::new(
+            vec![PanelId::new(ENTITY_PANEL_LIST)],
+            Some(PanelId::new(ENTITY_PANEL_LIST)),
+        ),
+        DockSlotState::new(
+            vec![PanelId::new(ENTITY_PANEL_PREVIEW)],
+            Some(PanelId::new(ENTITY_PANEL_PREVIEW)),
+        ),
+        DockSlotState::new(Vec::new(), None),
+        BottomDockState::new(Vec::new(), None),
+    )
+}
 
 /// Which tile slot on an [`EntityDef`] the `TilePicker` popup is targeting.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,6 +95,8 @@ pub struct EntityViewState {
     pub collapse_fields: bool,
     /// Selection highlight state of the right-hand Live Preview card.
     pub focused_preview: bool,
+    /// Scoped dock layout for the entity list, live preview, and values panels.
+    pub entity_dock_layout: WorkspaceDockLayout,
 }
 
 impl Default for EntityViewState {
@@ -74,6 +118,7 @@ impl Default for EntityViewState {
             collapse_settings: false,
             collapse_fields: false,
             focused_preview: false,
+            entity_dock_layout: default_entity_dock_layout(),
         }
     }
 }

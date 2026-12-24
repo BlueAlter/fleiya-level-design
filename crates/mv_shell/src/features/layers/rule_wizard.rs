@@ -284,7 +284,7 @@ fn render_assistant_left_form(
             .color(t.muted),
         );
     }
-    ui.add_space(10.0);
+    ui.add_space(8.0);
 
     // 1. INTGRID VALUES
     ui.label(
@@ -381,7 +381,7 @@ fn render_assistant_left_form(
             }
         });
 
-    ui.add_space(8.0);
+    ui.add_space(6.0);
     // 2. GROUP OF RULES NAME
     ui.horizontal(|ui| {
         ui.label(
@@ -405,7 +405,7 @@ fn render_assistant_left_form(
             .desired_width(ui.available_width()),
     );
 
-    ui.add_space(8.0);
+    ui.add_space(6.0);
     // 3. AUTO-RENDERED TILES
     ui.horizontal(|ui| {
         ui.label(
@@ -448,7 +448,7 @@ fn render_assistant_left_form(
                 ui.combo_value(&mut state.assistant.preset, p, p.label());
             }
         });
-    ui.add_space(6.0);
+    ui.add_space(4.0);
 
     let tmpl_tint = state
         .assistant
@@ -467,7 +467,7 @@ fn render_assistant_left_form(
             0,
             4,
             4,
-            26.0,
+            22.0,
             tileset,
             tileset_tex,
             card_bg.as_ref(),
@@ -481,7 +481,7 @@ fn render_assistant_left_form(
             1,
             7,
             5,
-            26.0,
+            22.0,
             tileset,
             tileset_tex,
             card_bg.as_ref(),
@@ -514,7 +514,7 @@ fn render_assistant_left_form(
         );
     });
 
-    ui.add_space(8.0);
+    ui.add_space(6.0);
     // 4. OPTIONS
     ui.label(
         RichText::new("4. OPTIONS")

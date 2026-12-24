@@ -1,6 +1,9 @@
 //! LDtk-parity toggleable `ENTITY VALUES` 2-column fixed-height layout.
 
-use egui::{vec2, Color32, CornerRadius, Frame, Id, Margin, RichText, ScrollArea, Sense, Ui};
+use egui::{
+    vec2, Align, Color32, CornerRadius, Frame, Id, Layout, Margin, Pos2, Rect, RichText, ScrollArea,
+    Sense, Stroke, StrokeKind, Ui,
+};
 use mv_canvas::icons::Icon;
 use mv_canvas::theme::{self, Tokens};
 use mv_core::defs::EntityDef;
@@ -50,7 +53,8 @@ pub(crate) fn compact_type_badge(field: &FieldDef) -> String {
     }
 }
 
-/// Renders the center `FIELD EDITOR` section (General / Display / Constraints for the selected field).
+/// Renders the center `ENTITY VALUES` section as a 2-column fixed-height layout:
+/// an outline-only left field list card and a scrollable right field configuration card.
 pub fn render_entity_fields_section(
     app: &mut ShellApp,
     ui: &mut Ui,
@@ -69,43 +73,165 @@ pub fn render_entity_fields_section(
     }
 
     let field_count = def.fields.len();
-    let header_title = if let Some(field) = state.selected_field_idx.and_then(|i| def.fields.get(i))
-    {
-        format!("FIELD EDITOR — {}", field.name)
-    } else {
-        format!("FIELD EDITOR ({field_count} DEFINED)")
-    };
+    let header_title = format!("ENTITY VALUES ({field_count} DEFINED)");
 
     let mut collapsed = state.collapse_fields;
     let container = SectionContainer::new(&header_title).use_toggle_collapse(true);
     let header = container.show_header(ui, t, &mut collapsed, |_| {});
     state.collapse_fields = collapsed;
 
+    let mut add_type: Option<FieldType> = None;
+    let mut delete_name: Option<String> = None;
+    let mut reorder_pair: Option<(usize, usize)> = None;
+
     container.show_body(ui, t, &header, |ui| {
         let total_w = ui.available_width().max(240.0);
-        let card_h = (app_height - 368.0).clamp(MIN_CARD_H, MAX_CARD_H);
+        let card_h = (app_height - 392.0).clamp(MIN_CARD_H, MAX_CARD_H);
+        let (row_rect, _) = ui.allocate_exact_size(vec2(total_w, card_h), Sense::hover());
 
-        let (right_rect, _) = ui.allocate_exact_size(vec2(total_w, card_h), Sense::hover());
-        let inner_rect = right_rect;
-        let inner_w = inner_rect.width().max(160.0);
+        let gap = 12.0;
+        let left_w = 236.0f32.min((total_w - gap - 240.0).max(160.0));
+        let left_rect = Rect::from_min_size(row_rect.min, vec2(left_w, card_h));
+        let right_rect = Rect::from_min_max(
+            Pos2::new(left_rect.right() + gap, row_rect.top()),
+            row_rect.max,
+        );
+
+        // Paint both fixed-height cards with crisp zero-radius outlines.
+        ui.painter().rect(
+            left_rect,
+            CornerRadius::ZERO,
+            t.bg,
+            Stroke::new(1.0, t.hairline().color),
+            StrokeKind::Inside,
+        );
+        ui.painter().rect(
+            right_rect,
+            CornerRadius::ZERO,
+            t.panel,
+            Stroke::new(1.0, t.hairline().color),
+            StrokeKind::Inside,
+        );
+
+        // Left column: outline-only field list card with "+ SINGLE VALUE" / "+ ARRAY" footer.
+        let left_header_rect = Rect::from_min_size(
+            left_rect.min + vec2(1.0, 1.0),
+            vec2((left_rect.width() - 2.0).max(1.0), 28.0),
+        );
+        let footer_h = 44.0;
+        let left_footer_rect = Rect::from_min_max(
+            Pos2::new(left_rect.left() + 1.0, left_rect.bottom() - 1.0 - footer_h),
+            Pos2::new(left_rect.right() - 1.0, left_rect.bottom() - 1.0),
+        );
+        let left_list_rect = Rect::from_min_max(
+            Pos2::new(left_rect.left() + 1.0, left_header_rect.bottom()),
+            Pos2::new(left_rect.right() - 1.0, left_footer_rect.top()),
+        );
+
+        ui.painter().hline(
+            left_footer_rect.x_range(),
+            left_footer_rect.top(),
+            Stroke::new(1.0, t.hairline().color),
+        );
         ui.scope_builder(
             egui::UiBuilder::new()
-                .max_rect(inner_rect)
-                .layout(egui::Layout::top_down(egui::Align::Min)),
+                .max_rect(left_header_rect.shrink2(vec2(10.0, 0.0)))
+                .layout(Layout::left_to_right(Align::Center)),
             |ui| {
-                ui.set_clip_rect(inner_rect.intersect(ui.clip_rect()));
-                ui.set_width(inner_w);
-                ui.set_max_width(inner_w);
+                ui.set_clip_rect(left_header_rect.intersect(ui.clip_rect()));
+                ui.label(
+                    RichText::new("FIELD SAMPLES")
+                        .size(10.5)
+                        .strong()
+                        .color(t.accent_ink),
+                );
+            },
+        );
 
-                let content_w = (inner_w - 8.0).max(150.0);
+        if !def.fields.is_empty() {
+            let list_area = left_list_rect.shrink2(vec2(10.0, 6.0));
+            ui.scope_builder(
+                egui::UiBuilder::new()
+                    .max_rect(list_area)
+                    .layout(Layout::top_down(Align::Min)),
+                |ui| {
+                    ui.set_clip_rect(list_area.intersect(ui.clip_rect()));
+                    ui.set_width(list_area.width());
+                    ui.set_max_width(list_area.width());
+                    ScrollArea::vertical()
+                        .id_salt(("entity_field_list_scroll", def.id))
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| {
+                            let scroll_w = (ui.available_width() - 8.0).max(100.0);
+                            ui.set_width(scroll_w);
+                            ui.set_max_width(scroll_w);
+                            render_field_list(
+                                ui,
+                                t,
+                                state,
+                                def,
+                                &mut delete_name,
+                                &mut reorder_pair,
+                            );
+                        });
+                },
+            );
+        } else {
+            let empty_area = left_list_rect.shrink2(vec2(10.0, 8.0));
+            ui.scope_builder(
+                egui::UiBuilder::new()
+                    .max_rect(empty_area)
+                    .layout(Layout::top_down(Align::Min)),
+                |ui| {
+                    ui.label(
+                        RichText::new("No fields yet.\nUse + SINGLE VALUE or + ARRAY below.")
+                            .size(11.0)
+                            .color(t.muted),
+                    );
+                },
+            );
+        }
+
+        let footer_area = left_footer_rect.shrink2(vec2(10.0, 8.0));
+        ui.scope_builder(
+            egui::UiBuilder::new()
+                .max_rect(footer_area)
+                .layout(Layout::top_down(Align::Min)),
+            |ui| {
+                ui.set_clip_rect(footer_area.intersect(ui.clip_rect()));
+                ui.set_width(footer_area.width());
+                let footer_w = ui.available_width().max(120.0);
+                if let Some(ft) = render_add_field_buttons(ui, app, t, footer_w, def.id) {
+                    add_type = Some(ft);
+                }
+            },
+        );
+
+        // Right column: fixed-height scrollable configuration card for the selected field.
+        let inner_rect = right_rect.shrink(1.0);
+        let content_rect = Rect::from_min_max(
+            Pos2::new(inner_rect.left() + 8.0, inner_rect.top()),
+            Pos2::new(inner_rect.right() - 8.0, inner_rect.bottom()),
+        );
+        let content_w = content_rect.width().max(150.0);
+        ui.scope_builder(
+            egui::UiBuilder::new()
+                .max_rect(content_rect)
+                .layout(Layout::top_down(Align::Min)),
+            |ui| {
+                ui.set_clip_rect(content_rect.intersect(ui.clip_rect()));
+                ui.set_width(content_w);
+                ui.set_max_width(content_w);
+
                 ScrollArea::vertical()
                     .id_salt(("entity_field_config_scroll", def.id))
-                    .max_width(inner_w)
-                    .max_height(inner_rect.height().max(80.0))
+                    .max_width(content_w)
+                    .max_height(content_rect.height().max(80.0))
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
                         ui.set_width(content_w);
                         ui.set_max_width(content_w);
+                        ui.add_space(6.0);
                         if let Some(sel_idx) = state.selected_field_idx {
                             if let Some(field) = def.fields.get(sel_idx) {
                                 render_selected_field_config(
@@ -113,10 +239,9 @@ pub fn render_entity_fields_section(
                                 );
                             }
                         } else {
-                            ui.add_space(12.0);
                             ui.label(
                                 RichText::new(
-                                    "Select or add a field in the right panel to configure it.",
+                                    "Select or add a field in the left panel to configure it.",
                                 )
                                 .size(12.0)
                                 .color(t.muted),
@@ -126,6 +251,35 @@ pub fn render_entity_fields_section(
             },
         );
     });
+
+    if let Some(ty) = add_type {
+        let mut idx = def.fields.len() + 1;
+        let mut candidate = format!("field_{idx}");
+        while def.field_def(&candidate).is_some() {
+            idx += 1;
+            candidate = format!("field_{idx}");
+        }
+        app.execute_command(Box::new(AddEntityFieldCommand::new(
+            def.id,
+            FieldDef::new(candidate, ty),
+        )));
+        state.selected_field_idx = Some(def.fields.len());
+    }
+
+    if let Some(name) = delete_name.clone() {
+        app.execute_command(Box::new(RemoveEntityFieldCommand::new(def.id, name)));
+        state.selected_field_idx = None;
+        state.field_context_menu = None;
+        state.field_context_convert = false;
+    }
+
+    if let Some((from, to)) = reorder_pair {
+        app.execute_command(Box::new(ReorderEntityFieldCommand::new(def.id, from, to)));
+        state.selected_field_idx = Some(to);
+        state.field_context_menu = None;
+    }
+
+    render_field_context_menu(app, ui, t, state, def);
 }
 
 /// Renders the `ENTITY VALUES` list panel (header, scrollable field items, and `+ SINGLE VALUE` / `+ ARRAY` footer)

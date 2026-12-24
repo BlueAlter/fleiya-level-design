@@ -2,6 +2,10 @@
 
 use mv_canvas::icons::Icon;
 use mv_io::ShortcutAction;
+use mv_ui_api::view::{PanelId, PanelWorkspaceScope};
+
+use crate::features::editor::dock_layout::{BottomDockState, DockSlotState};
+use crate::shared::ui::workspace_dock::{WorkspaceDockLayout, WorkspacePanelSpec};
 
 /// Top-level category pages inside the Settings workspace.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -180,8 +184,29 @@ impl SettingsCategory {
     }
 }
 
+/// Panel ID for the settings category list inside `PanelWorkspaceScope::Settings`.
+pub const SETTINGS_PANEL_CATEGORIES: &str = "settings_categories";
+
+/// Default scoped dock layout for the Settings workspace (category list in Left).
+pub fn default_settings_dock_layout() -> WorkspaceDockLayout {
+    let id = PanelId::new(SETTINGS_PANEL_CATEGORIES);
+    WorkspaceDockLayout::new(
+        PanelWorkspaceScope::Settings,
+        vec![WorkspacePanelSpec::new(
+            SETTINGS_PANEL_CATEGORIES,
+            "Categories",
+            PanelWorkspaceScope::Settings,
+            true,
+        )],
+        DockSlotState::new(vec![id.clone()], Some(id)),
+        DockSlotState::new(Vec::new(), None),
+        DockSlotState::new(Vec::new(), None),
+        BottomDockState::new(Vec::new(), None),
+    )
+}
+
 /// Ephemeral UI state for the Settings workspace.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct SettingsViewState {
     /// Currently selected category in the left sidebar.
     pub selected_category: SettingsCategory,
@@ -195,6 +220,22 @@ pub struct SettingsViewState {
     pub project_name_draft: String,
     /// Snapshot of `Project.name` that `project_name_draft` was synced from.
     pub synced_project_name: Option<String>,
+    /// Scoped dock layout for the settings category sidebar.
+    pub settings_dock_layout: WorkspaceDockLayout,
+}
+
+impl Default for SettingsViewState {
+    fn default() -> Self {
+        Self {
+            selected_category: SettingsCategory::default(),
+            search_query: String::new(),
+            capturing_shortcut: None,
+            notice: None,
+            project_name_draft: String::new(),
+            synced_project_name: None,
+            settings_dock_layout: default_settings_dock_layout(),
+        }
+    }
 }
 
 impl SettingsViewState {

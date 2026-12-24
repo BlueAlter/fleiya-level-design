@@ -20,6 +20,30 @@ pub use crate::shared::ui::markdown_document::DocumentCache;
 pub use crate::shared::ui::reorder::{drop_index, reorder_item};
 use crate::shared::ui::tile_picker::TilePicker;
 use crate::shared::ui::workspace_metrics::form_label;
+use crate::shared::ui::workspace_dock::{WorkspaceDockLayout, WorkspacePanelSpec};
+use crate::features::editor::dock_layout::{BottomDockState, DockSlotState};
+use mv_ui_api::view::{PanelId, PanelWorkspaceScope};
+
+/// Panel ID for the enum definitions list inside `PanelWorkspaceScope::Enums`.
+pub const ENUM_PANEL_LIST: &str = "enum_list";
+
+/// Default scoped dock layout for the Enums workspace (list panel in Left).
+pub fn default_enum_dock_layout() -> WorkspaceDockLayout {
+    let id = PanelId::new(ENUM_PANEL_LIST);
+    WorkspaceDockLayout::new(
+        PanelWorkspaceScope::Enums,
+        vec![WorkspacePanelSpec::new(
+            ENUM_PANEL_LIST,
+            "Enum Definitions",
+            PanelWorkspaceScope::Enums,
+            true,
+        )],
+        DockSlotState::new(vec![id.clone()], Some(id)),
+        DockSlotState::new(Vec::new(), None),
+        DockSlotState::new(Vec::new(), None),
+        BottomDockState::new(Vec::new(), None),
+    )
+}
 
 /// State for the conflict resolution modal during import.
 #[derive(Clone, Debug)]
@@ -181,6 +205,8 @@ pub struct EnumViewState {
     pub doc_scroll: f32,
     pub card_rects: Vec<egui::Rect>,
     pub delete_btn_rects: Vec<egui::Rect>,
+    /// Scoped dock layout for the enum list panel.
+    pub enum_dock_layout: WorkspaceDockLayout,
 }
 
 impl EnumViewState {
@@ -226,6 +252,7 @@ impl Default for EnumViewState {
             doc_scroll: 0.0,
             card_rects: Vec::new(),
             delete_btn_rects: Vec::new(),
+            enum_dock_layout: default_enum_dock_layout(),
         }
     }
 }
