@@ -51,7 +51,6 @@ pub(crate) fn render_compact_rule_card(
     let mut draft = rule.clone();
     let mut changed = false;
     let can_edit = interactive && !group_locked;
-    let mut rule_ctx_resps: Vec<Response> = Vec::new();
 
     let card_resp = Frame::new()
         .fill(row_bg)
@@ -126,7 +125,6 @@ pub(crate) fn render_compact_rule_card(
                     } else if preview_resp.clicked() && interactive {
                         select_rule(state, grp.id, rule.id, group_locked);
                     }
-                    rule_ctx_resps.push(preview_resp);
 
                     // 4. Concise summary label (all detailed properties live in Properties panel)
                     let summary = format_rule_summary(rule);
@@ -154,7 +152,6 @@ pub(crate) fn render_compact_rule_card(
                     } else if summary_resp.clicked() && interactive {
                         select_rule(state, grp.id, rule.id, group_locked);
                     }
-                    rule_ctx_resps.push(summary_resp);
 
                     // 5. Right controls: Eye toggle + `⋮` context menu
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -197,23 +194,6 @@ pub(crate) fn render_compact_rule_card(
         )));
     }
 
-    if can_edit {
-        for r in &rule_ctx_resps {
-            show_rule_context_menu(
-                app,
-                ui,
-                MenuAnchor::context_menu_with_id(
-                    r,
-                    ui.make_persistent_id(("rule_row_ctx_menu", def.id, grp.id, rule.id)),
-                ),
-                state,
-                def,
-                grp,
-                rule,
-            );
-        }
-    }
-
     if card_resp.hovered() && !group_locked {
         state.hovered_rule_id = Some(rule.id);
     }
@@ -232,12 +212,15 @@ fn select_rule(
 ) {
     state.selected_group_id = Some(gid);
     if group_locked {
+        // Locked groups have no editable rules. Select only the group and keep
+        // the Rules Assistant closed unless the user explicitly opens it from
+        // the group's context menu; auto-opening it puts a modal backdrop over
+        // the whole workspace and blocks the other panels.
         state.selected_rule_id = None;
-        state.center_auto_mode = CenterAutoMode::RulesAssistant;
     } else {
         state.selected_rule_id = Some(rid);
-        state.center_auto_mode = CenterAutoMode::RuleEditor;
     }
+    state.center_auto_mode = CenterAutoMode::RuleEditor;
 }
 
 fn format_rule_summary(rule: &AutoLayerRuleDef) -> String {
@@ -265,7 +248,7 @@ fn format_rule_summary(rule: &AutoLayerRuleDef) -> String {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum RuleMenuAction {
+pub(super) enum RuleMenuAction {
     EditPattern,
     PickTile,
     Copy,
@@ -273,6 +256,42 @@ enum RuleMenuAction {
     Paste,
     Duplicate,
     Delete,
+}
+
+pub(super) fn rule_menu_items(state: &LayerViewState) -> Vec<MenuItem<RuleMenuAction>> {
+    let mut items = vec![
+        MenuItem::action(
+            RuleMenuAction::EditPattern,
+            "Edit Rule Pattern",
+            Icon::Pencil,
+        ),
+        MenuItem::action(
+            RuleMenuAction::PickTile,
+            "Pick Output Tile...",
+            Icon::Tileset,
+        ),
+        MenuItem::separator(),
+        MenuItem::action(RuleMenuAction::Copy, "Copy Rule", Icon::Copy),
+        MenuItem::action(RuleMenuAction::Cut, "Cut Rule", Icon::Clear),
+    ];
+    items.push(MenuItem::action_enabled(
+        state.copied_rule.is_some(),
+        RuleMenuAction::Paste,
+        "Paste Rule",
+        Icon::Paste,
+    ));
+    items.push(MenuItem::action(
+        RuleMenuAction::Duplicate,
+        "Duplicate Rule",
+        Icon::Duplicate,
+    ));
+    items.push(MenuItem::separator());
+    items.push(MenuItem::destructive(
+        RuleMenuAction::Delete,
+        "Delete Rule",
+        Icon::Delete,
+    ));
+    items
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -311,42 +330,21 @@ fn show_rule_context_menu(
     grp: &AutoLayerRuleGroup,
     rule: &AutoLayerRuleDef,
 ) {
-    let mut items = vec![
-        MenuItem::action(
-            RuleMenuAction::EditPattern,
-            "Edit Rule Pattern",
-            Icon::Pencil,
-        ),
-        MenuItem::action(
-            RuleMenuAction::PickTile,
-            "Pick Output Tile...",
-            Icon::Tileset,
-        ),
-        MenuItem::separator(),
-        MenuItem::action(RuleMenuAction::Copy, "Copy Rule", Icon::Copy),
-        MenuItem::action(RuleMenuAction::Cut, "Cut Rule", Icon::Clear),
-    ];
-    items.push(MenuItem::action_enabled(
-        state.copied_rule.is_some(),
-        RuleMenuAction::Paste,
-        "Paste Rule",
-        Icon::Paste,
-    ));
-    items.push(MenuItem::action(
-        RuleMenuAction::Duplicate,
-        "Duplicate Rule",
-        Icon::Duplicate,
-    ));
-    items.push(MenuItem::separator());
-    items.push(MenuItem::destructive(
-        RuleMenuAction::Delete,
-        "Delete Rule",
-        Icon::Delete,
-    ));
-
+    let items = rule_menu_items(state);
     let Some(action) = show_context_menu(ui, anchor, &items) else {
         return;
     };
+    execute_rule_menu_action(app, state, def, grp, rule, action);
+}
+
+pub(super) fn execute_rule_menu_action(
+    app: &mut ShellApp,
+    state: &mut LayerViewState,
+    def: &LayerDef,
+    grp: &AutoLayerRuleGroup,
+    rule: &AutoLayerRuleDef,
+    action: RuleMenuAction,
+) {
     match action {
         RuleMenuAction::EditPattern => {
             state.selected_group_id = Some(grp.id);
@@ -367,14 +365,22 @@ fn show_rule_context_menu(
         }
         RuleMenuAction::Paste => {
             if let Some(mut pasted) = state.copied_rule.clone() {
-                pasted.id = next_rule_id(def);
+                let rid = next_rule_id(def);
+                pasted.id = rid;
                 app.execute_command(Box::new(AddAutoRuleCommand::new(def.id, grp.id, pasted)));
+                state.selected_group_id = Some(grp.id);
+                state.selected_rule_id = Some(rid);
+                state.center_auto_mode = CenterAutoMode::RuleEditor;
             }
         }
         RuleMenuAction::Duplicate => {
             let mut dup = rule.clone();
-            dup.id = next_rule_id(def);
+            let rid = next_rule_id(def);
+            dup.id = rid;
             app.execute_command(Box::new(AddAutoRuleCommand::new(def.id, grp.id, dup)));
+            state.selected_group_id = Some(grp.id);
+            state.selected_rule_id = Some(rid);
+            state.center_auto_mode = CenterAutoMode::RuleEditor;
         }
         RuleMenuAction::Delete => {
             app.execute_command(Box::new(RemoveAutoRuleCommand::new(
@@ -572,7 +578,7 @@ pub(crate) fn open_rule_tile_picker_at(
     }
 }
 
-pub(crate) fn next_rule_id(def: &LayerDef) -> AutoRuleId {
+pub(super) fn next_rule_id(def: &LayerDef) -> AutoRuleId {
     AutoRuleId(
         def.auto_rule_groups
             .iter()

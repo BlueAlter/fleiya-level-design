@@ -15,6 +15,9 @@ use mv_feature_layers::{
     ReorderAutoRulesCommand, RerollAutoSeedCommand, UpdateAutoRuleGroupCommand,
 };
 
+use super::auto_tile_context_menu::{
+    request_pointer_menu, secondary_click_pos, AutoTileContextTarget,
+};
 use super::auto_tile_rule_card::render_compact_rule_card;
 use super::group_context_menu::show_group_context_menu;
 use super::rule_pattern_widget::{
@@ -38,6 +41,53 @@ enum AddGroupAction {
     Empty,
 }
 
+struct GroupBlockRender {
+    rect: Rect,
+    handle: Option<Response>,
+    rule_rects: Vec<(Rect, AutoRuleId)>,
+    native_menu_rects: Vec<Rect>,
+}
+
+fn request_rules_pointer_menu(
+    ui: &Ui,
+    def: &LayerDef,
+    panel_rect: Rect,
+    group_hits: &[(Rect, AutoRuleGroupId)],
+    rule_hits: &[(Rect, AutoRuleGroupId, AutoRuleId)],
+    native_menu_rects: &[Rect],
+) {
+    let Some(pos) = secondary_click_pos(ui) else {
+        return;
+    };
+    if !panel_rect.contains(pos) || native_menu_rects.iter().any(|rect| rect.contains(pos)) {
+        return;
+    }
+    let target = if let Some((_, gid, rid)) = rule_hits
+        .iter()
+        .rev()
+        .find(|(rect, _, _)| rect.contains(pos))
+    {
+        let locked = def
+            .rule_group(*gid)
+            .is_some_and(|grp| grp.uses_wizard || grp.terrain_locked);
+        if locked {
+            // Locked groups do not expose editable rule actions; right-clicking
+            // one of their rows opens the group menu instead.
+            AutoTileContextTarget::Group(*gid)
+        } else {
+            AutoTileContextTarget::Rule {
+                group: *gid,
+                rule: *rid,
+            }
+        }
+    } else if let Some((_, gid)) = group_hits.iter().rev().find(|(rect, _)| rect.contains(pos)) {
+        AutoTileContextTarget::Group(*gid)
+    } else {
+        AutoTileContextTarget::RulesPanel
+    };
+    request_pointer_menu(ui.ctx(), def.id, target, pos);
+}
+
 /// Renders the left `RULES` stack (`+ GROUP` Assistant/Terrain/Preset/Empty menu, `RANDOMIZE`, `Render`, colored groups).
 #[allow(clippy::too_many_arguments)]
 pub fn render_groups_and_rules_col(
@@ -53,6 +103,7 @@ pub fn render_groups_and_rules_col(
     interactive: bool,
 ) {
     state.hovered_rule_id = None;
+    let panel_rect = ui.max_rect();
     let full_w = ui.available_width().max(140.0);
     let icon_w = CONTROL_HEIGHT_COMPACT;
     let show_randomize = def.layer_has_auto_rules();
@@ -262,7 +313,7 @@ pub fn render_groups_and_rules_col(
     ui.add_space(6.0);
 
     if def.auto_rule_groups.is_empty() {
-        let empty_resp = Frame::new()
+        Frame::new()
             .fill(t.panel)
             .stroke(t.hairline())
             .corner_radius(CornerRadius::ZERO)
@@ -276,48 +327,9 @@ pub fn render_groups_and_rules_col(
                     .size(11.5)
                     .color(t.muted),
                 );
-            })
-            .response;
+            });
         if interactive {
-            // Sense::click so the empty panel itself can receive a right-click.
-            let panel_resp = ui.interact(
-                empty_resp.rect,
-                ui.make_persistent_id(("auto_rules_empty_panel", def.id)),
-                Sense::click(),
-            );
-            match show_context_menu(
-                ui,
-                MenuAnchor::context_menu(&panel_resp),
-                &[
-                    MenuItem::action_enabled(
-                        state.copied_rule_group.is_some(),
-                        "paste_group",
-                        "Paste Group",
-                        Icon::Paste,
-                    ),
-                    MenuItem::action("empty_group", "Create Empty Group", Icon::Folder),
-                ],
-            ) {
-                Some("paste_group") => {
-                    if let Some(clip) = state.copied_rule_group.clone() {
-                        let cloned = clone_group_with_new_ids(def, &clip, false);
-                        let new_gid = cloned.id;
-                        app.execute_command(Box::new(AddAutoRuleGroupCommand::new(
-                            def.id, cloned,
-                        )));
-                        state.selected_group_id = Some(new_gid);
-                    }
-                }
-                Some("empty_group") => {
-                    let gid = next_group_id(def);
-                    let grp = AutoLayerRuleGroup::new(gid, format!("Group_{}", gid.0));
-                    app.execute_command(Box::new(AddAutoRuleGroupCommand::new(def.id, grp)));
-                    state.selected_group_id = Some(gid);
-                    state.selected_rule_id = None;
-                    state.center_auto_mode = CenterAutoMode::RuleEditor;
-                }
-                _ => {}
-            }
+            request_rules_pointer_menu(ui, def, panel_rect, &[], &[], &[]);
         }
         return;
     }
@@ -327,6 +339,9 @@ pub fn render_groups_and_rules_col(
     ui.style_mut().spacing.scroll = scroll;
 
     let max_h = ui.available_height().max(120.0);
+    let mut group_hits: Vec<(Rect, AutoRuleGroupId)> = Vec::new();
+    let mut rule_hits: Vec<(Rect, AutoRuleGroupId, AutoRuleId)> = Vec::new();
+    let mut native_menu_rects: Vec<Rect> = Vec::new();
     ScrollArea::vertical()
         .id_salt(("auto_rules_stack_scroll", def.id))
         .max_height(max_h)
@@ -357,7 +372,7 @@ pub fn render_groups_and_rules_col(
                         let Some(grp) = def.auto_rule_groups.get(g_idx) else {
                             continue;
                         };
-                        let (blk_rect, handle_resp) = render_colored_group_block(
+                        let rendered = render_colored_group_block(
                             app,
                             ui,
                             t,
@@ -371,8 +386,14 @@ pub fn render_groups_and_rules_col(
                             tileset_tex,
                             interactive,
                         );
+                        let blk_rect = rendered.rect;
+                        group_hits.push((blk_rect, grp.id));
+                        for (rule_rect, rule_id) in rendered.rule_rects {
+                            rule_hits.push((rule_rect, grp.id, rule_id));
+                        }
+                        native_menu_rects.extend(rendered.native_menu_rects);
                         group_slot_rects.push(blk_rect);
-                        if let Some(hr) = handle_resp {
+                        if let Some(hr) = rendered.handle {
                             if hr.drag_started_by(egui::PointerButton::Primary) {
                                 group_drag_start = Some((g_idx, blk_rect));
                             }
@@ -380,32 +401,6 @@ pub fn render_groups_and_rules_col(
                     }
                 }
                 ui.add_space(6.0);
-            }
-
-            if interactive {
-                // Empty strip below the groups: right-click target for Paste Group
-                // (e.g. pasting into another layer) when no group row is under the cursor.
-                let (_strip_rect, strip_resp) =
-                    ui.allocate_exact_size(vec2(list_w, 36.0), Sense::click());
-                if let Some("paste_group") = show_context_menu(
-                    ui,
-                    MenuAnchor::context_menu(&strip_resp),
-                    &[MenuItem::action_enabled(
-                        state.copied_rule_group.is_some(),
-                        "paste_group",
-                        "Paste Group",
-                        Icon::Paste,
-                    )],
-                ) {
-                    if let Some(clip) = state.copied_rule_group.clone() {
-                        let cloned = clone_group_with_new_ids(def, &clip, false);
-                        let new_gid = cloned.id;
-                        app.execute_command(Box::new(AddAutoRuleGroupCommand::new(
-                            def.id, cloned,
-                        )));
-                        state.selected_group_id = Some(new_gid);
-                    }
-                }
             }
 
             if interactive {
@@ -423,6 +418,17 @@ pub fn render_groups_and_rules_col(
             ui.ctx()
                 .data_mut(|d| d.insert_temp(group_drag_id, group_drag));
         });
+
+    if interactive {
+        request_rules_pointer_menu(
+            ui,
+            def,
+            panel_rect,
+            &group_hits,
+            &rule_hits,
+            &native_menu_rects,
+        );
+    }
 
     if app.session.selected_auto_rule_group != state.selected_group_id
         || app.session.selected_auto_rule != state.selected_rule_id
@@ -446,7 +452,7 @@ fn render_colored_group_block(
     tileset: Option<&TilesetDef>,
     tileset_tex: Option<&TextureHandle>,
     interactive: bool,
-) -> (Rect, Option<Response>) {
+) -> GroupBlockRender {
     let is_grp_sel = state.selected_group_id == Some(grp.id);
     let is_collapsed = state.collapsed_rule_groups.contains(&grp.id);
     let grp_col = resolve_group_header_color(t, grp, source_values, source_groups);
@@ -456,7 +462,8 @@ fn render_colored_group_block(
     } else {
         Stroke::new(1.0, t.line)
     };
-    let mut header_ctx_resp: Option<Response> = None;
+    let mut rule_rects: Vec<(Rect, AutoRuleId)> = Vec::new();
+    let mut native_menu_rects: Vec<Rect> = Vec::new();
     let blk_resp = Frame::new()
         .fill(t.panel)
         .corner_radius(CornerRadius::same(4))
@@ -582,6 +589,7 @@ fn render_colored_group_block(
                                 ui.add(te)
                             })
                             .inner;
+                        native_menu_rects.push(edit_resp.rect);
                         if !edit_resp.has_focus() {
                             edit_resp.request_focus();
                         }
@@ -636,7 +644,6 @@ fn render_colored_group_block(
                             // double-click, hiding the field the user is about to edit.
                             state.selected_group_id = Some(grp.id);
                         }
-                        header_ctx_resp = Some(name_resp);
                     }
 
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -726,6 +733,7 @@ fn render_colored_group_block(
                                     let Some(rule) = grp.rules.get(r_idx) else {
                                         continue;
                                     };
+                                    let group_locked = grp.uses_wizard || grp.terrain_locked;
                                     let (card_rect, handle_resp) = render_compact_rule_card(
                                         app,
                                         ui,
@@ -735,11 +743,12 @@ fn render_colored_group_block(
                                         grp,
                                         rule,
                                         inner_w,
-                                        grp.uses_wizard,
+                                        group_locked,
                                         tileset,
                                         tileset_tex,
                                         interactive,
                                     );
+                                    rule_rects.push((card_rect, rule.id));
                                     rule_slot_rects.push(card_rect);
                                     if let Some(hr) = handle_resp {
                                         if hr.drag_started_by(egui::PointerButton::Primary) {
@@ -781,44 +790,6 @@ fn render_colored_group_block(
         card_stroke,
         StrokeKind::Inside,
     );
-    if interactive {
-        if let Some(ref hdr_resp) = header_ctx_resp {
-            show_group_context_menu(
-                app,
-                ui,
-                MenuAnchor::context_menu(hdr_resp),
-                state,
-                def,
-                grp,
-                source_values,
-            );
-        }
-        // Right-click anywhere else on the card (meta row / empty rules area) opens the
-        // group menu too, so Paste Rule works without aiming at a rule row. Skipped over
-        // the name (its own menu above) and over a rule row (the rule's own menu).
-        let over_name = header_ctx_resp.as_ref().is_some_and(|r| {
-            ui.input(|i| i.pointer.hover_pos().is_some_and(|p| r.rect.contains(p)))
-        });
-        let menu_id = ui.make_persistent_id(("group_block_ctx", def.id, grp.id));
-        if !over_name
-            && state.hovered_rule_id.is_none()
-            && state.renaming_group_id != Some(grp.id)
-            && blk_resp.response.hovered()
-            && ui.input(|i| i.pointer.secondary_clicked())
-        {
-            egui::Popup::open_id(ui.ctx(), menu_id);
-        }
-        show_group_context_menu(
-            app,
-            ui,
-            MenuAnchor::context_menu_with_id(&blk_resp.response, menu_id),
-            state,
-            def,
-            grp,
-            source_values,
-        );
-    }
-
     // Left-center drag handle centered vertically across the full group card rail
     let rail_rect = Rect::from_min_max(
         pos2(blk_rect.min.x + 3.0, blk_rect.min.y + 4.0),
@@ -846,7 +817,12 @@ fn render_colored_group_block(
         ui.ctx().set_cursor_icon(CursorIcon::Grab);
     }
 
-    (blk_rect, interactive.then_some(handle_resp))
+    GroupBlockRender {
+        rect: blk_rect,
+        handle: interactive.then_some(handle_resp),
+        rule_rects,
+        native_menu_rects,
+    }
 }
 
 pub(crate) fn render_switch_pill(ui: &mut Ui, t: &Tokens, active: bool, interactive: bool) -> bool {

@@ -158,6 +158,10 @@ pub struct TilePicker {
     pub selected_tile_ids: std::collections::HashSet<u32>,
     /// When `true`, right-clicking a tile emits [`TilePickerEvent::SecondaryClicked`] without closing.
     pub allow_right_click_unselect: bool,
+    /// When `true`, clicking outside the popup closes the picker (`TilePickerEvent::Closed`).
+    pub close_on_backdrop_click: bool,
+    /// When `true`, selecting/dragging a tile or pressing Enter closes the picker.
+    pub close_on_pick: bool,
 }
 
 impl Default for TilePicker {
@@ -187,6 +191,8 @@ impl Default for TilePicker {
             anim_tiles: std::collections::HashSet::new(),
             selected_tile_ids: std::collections::HashSet::new(),
             allow_right_click_unselect: false,
+            close_on_backdrop_click: true,
+            close_on_pick: true,
         }
     }
 }
@@ -328,7 +334,9 @@ impl TilePicker {
         let enter_pressed = ctx.input_mut(|i| i.consume_key(Modifiers::NONE, egui::Key::Enter));
         if enter_pressed {
             return if let Some(rect) = self.selected_tile_rect {
-                self.is_open = false;
+                if self.close_on_pick {
+                    self.is_open = false;
+                }
                 TilePickerEvent::Selected(rect)
             } else {
                 self.close();
@@ -361,21 +369,17 @@ impl TilePicker {
             });
 
         // Detect click outside popup to close (only when not actively dragging or popup open)
-        let mut closed_by_backdrop = false;
-        if !self.is_right_dragging
+        if self.close_on_backdrop_click
+            && !self.is_right_dragging
             && !egui::Popup::is_any_open(ctx)
             && ctx.input(|i| i.pointer.button_clicked(egui::PointerButton::Primary))
         {
             if let Some(pos) = ctx.input(|i| i.pointer.interact_pos()) {
                 if !popup_rect.contains(pos) {
-                    closed_by_backdrop = true;
+                    self.close();
+                    return TilePickerEvent::Closed;
                 }
             }
-        }
-
-        if closed_by_backdrop {
-            self.close();
-            return TilePickerEvent::Closed;
         }
 
         let mut event = TilePickerEvent::None;
@@ -412,7 +416,7 @@ impl TilePicker {
 
         self.render_floating_tileset_combo(ctx, &t, content_rect);
 
-        if event != TilePickerEvent::None && event != TilePickerEvent::Closed {
+        if self.close_on_pick && event != TilePickerEvent::None && event != TilePickerEvent::Closed {
             self.is_open = false;
         }
 
@@ -625,7 +629,9 @@ impl TilePicker {
             match ev {
                 AtlasEvent::DragRectEnd(sel) => {
                     self.selected_tile_rect = Some(sel);
-                    self.is_open = false;
+                    if self.close_on_pick {
+                        self.is_open = false;
+                    }
                     *event = TilePickerEvent::Selected(sel);
                 }
                 AtlasEvent::Clicked {
@@ -635,7 +641,9 @@ impl TilePicker {
                 } => {
                     let sel = TileRect::single(cell.0, cell.1);
                     self.selected_tile_rect = Some(sel);
-                    self.is_open = false;
+                    if self.close_on_pick {
+                        self.is_open = false;
+                    }
                     *event = TilePickerEvent::Selected(sel);
                 }
                 AtlasEvent::Clicked {

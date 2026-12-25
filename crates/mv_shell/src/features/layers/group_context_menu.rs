@@ -262,6 +262,28 @@ pub fn build_group_menu_items(
     items
 }
 
+/// Builds the full group context menu for the current clipboard and biome state.
+pub(super) fn group_menu_items(
+    app: &ShellApp,
+    ctx: &Context,
+    state: &LayerViewState,
+    def: &LayerDef,
+    grp: &AutoLayerRuleGroup,
+) -> Vec<MenuItem<GroupMenuAction>> {
+    let biome_enum = super::auto_tile_modifiers::resolve_layer_biome_enum(app, def);
+    let value_icons: Vec<MenuCheckIcon> = biome_enum
+        .as_ref()
+        .map(|enum_def| resolve_biome_value_icons(app, ctx, enum_def))
+        .unwrap_or_default();
+    build_group_menu_items(
+        grp,
+        state.copied_rule_group.is_some(),
+        state.copied_rule.is_some(),
+        biome_enum.as_ref(),
+        &value_icons,
+    )
+}
+
 /// Shows the Fleiya group context menu anchored at `anchor` and applies the chosen action.
 #[allow(clippy::too_many_arguments)]
 pub fn show_group_context_menu(
@@ -273,18 +295,7 @@ pub fn show_group_context_menu(
     grp: &AutoLayerRuleGroup,
     source_values: &[IntGridValueDef],
 ) {
-    let biome_enum = super::auto_tile_modifiers::resolve_layer_biome_enum(app, def);
-    let value_icons: Vec<MenuCheckIcon> = biome_enum
-        .as_ref()
-        .map(|enum_def| resolve_biome_value_icons(app, ui.ctx(), enum_def))
-        .unwrap_or_default();
-    let items = build_group_menu_items(
-        grp,
-        state.copied_rule_group.is_some(),
-        state.copied_rule.is_some(),
-        biome_enum.as_ref(),
-        &value_icons,
-    );
+    let items = group_menu_items(app, ui.ctx(), state, def, grp);
     let Some(action) = show_context_menu(ui, anchor, &items) else {
         return;
     };
@@ -414,6 +425,7 @@ pub fn execute_group_menu_action(
                 app.execute_command(Box::new(AddAutoRuleCommand::new(def.id, grp.id, pasted)));
                 state.selected_group_id = Some(grp.id);
                 state.selected_rule_id = Some(rid);
+                state.center_auto_mode = super::state::CenterAutoMode::RuleEditor;
             }
         }
         GroupMenuAction::Rename => {

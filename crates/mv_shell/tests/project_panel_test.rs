@@ -456,3 +456,213 @@ fn test_project_panel_right_click_world_opens_themed_context_menu_repeatedly() {
         "context menu must reopen on repeated right-click"
     );
 }
+
+fn project_panel_find_all_text_rects(
+    shapes: &[egui::epaint::ClippedShape],
+    needle: &str,
+) -> Vec<Rect> {
+    fn walk(shape: &egui::Shape, needle: &str, out: &mut Vec<Rect>) {
+        match shape {
+            egui::Shape::Text(t) if t.galley.text() == needle => {
+                out.push(t.galley.rect.translate(t.pos.to_vec2()));
+            }
+            egui::Shape::Vec(v) => {
+                for s in v {
+                    walk(s, needle, out);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for cs in shapes {
+        walk(&cs.shape, needle, &mut out);
+    }
+    out
+}
+
+fn project_panel_rects(shapes: &[egui::epaint::ClippedShape]) -> Vec<Rect> {
+    fn walk(shape: &egui::Shape, out: &mut Vec<Rect>) {
+        match shape {
+            egui::Shape::Rect(r) => out.push(r.rect),
+            egui::Shape::Vec(v) => {
+                for s in v {
+                    walk(s, out);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for cs in shapes {
+        walk(&cs.shape, &mut out);
+    }
+    out
+}
+
+#[test]
+fn project_world_rename_field_matches_row_control_height_and_center() {
+    use egui::{Event, Modifiers};
+    use mv_canvas::icons::Icon;
+
+    let mut panel = ProjectPanel::new();
+    let mut project = Project::new("TestProject");
+    let mut world = World::new(WorldId(1), "MainWorld");
+    world
+        .levels
+        .push(Level::new(LevelId(1), "Start", UVec2::new(16, 16)));
+    project.worlds.push(world);
+
+    let undo_stack = mv_core::command::UndoStack::new();
+    let session = mv_ui_api::session::SessionState::default();
+    let assets = mv_ui_api::assets::NoopAssetService;
+    let mut events = Vec::new();
+    let mut pending_commands = Vec::new();
+
+    let egui_ctx = Context::default();
+    mv_canvas::theme::install_fonts(&egui_ctx);
+    mv_canvas::theme::apply(&egui_ctx, mv_canvas::theme::ThemeChoice::Dark);
+    let full = Rect::from_min_size(Pos2::ZERO, egui::vec2(360.0, 480.0));
+
+    let mut run_panel = |ctx: &Context,
+                         events: Vec<Event>,
+                         events_out: &mut Vec<EditorEvent>,
+                         commands_out: &mut Vec<Box<dyn mv_core::command::Command>>|
+     -> egui::FullOutput {
+        let mut output = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(full),
+                events,
+                ..Default::default()
+            },
+            |ui| {
+                let mut cx = EditorCtx::new(
+                    &project,
+                    &undo_stack,
+                    &session,
+                    events_out,
+                    commands_out,
+                    &assets,
+                );
+                panel.ui(ui, &mut cx);
+            },
+        );
+        output.textures_delta.clear();
+        output
+    };
+
+    let out0 = run_panel(&egui_ctx, Vec::new(), &mut events, &mut pending_commands);
+    let label = find_text_rect_in(&out0.shapes, "MainWorld")
+        .expect("world label must render before rename");
+    let kebab = project_panel_find_all_text_rects(&out0.shapes, Icon::DotsThreeVertical.glyph())
+        .into_iter()
+        .min_by(|a, b| {
+            (a.center().y - label.center().y)
+                .abs()
+                .partial_cmp(&(b.center().y - label.center().y).abs())
+                .unwrap()
+        })
+        .expect("world row kebab must render");
+    assert!(
+        (label.center().y - kebab.center().y).abs() <= 1.0,
+        "world label must be vertically centered with row actions: label={label:?} kebab={kebab:?}"
+    );
+
+    let pos = label.center();
+    let right_click = |button: PointerButton| {
+        vec![
+            Event::PointerMoved(pos),
+            Event::PointerButton {
+                pos,
+                button,
+                pressed: true,
+                modifiers: Modifiers::NONE,
+            },
+            Event::PointerButton {
+                pos,
+                button,
+                pressed: false,
+                modifiers: Modifiers::NONE,
+            },
+        ]
+    };
+    let _ = run_panel(
+        &egui_ctx,
+        right_click(PointerButton::Secondary),
+        &mut events,
+        &mut pending_commands,
+    );
+    let menu = run_panel(&egui_ctx, Vec::new(), &mut events, &mut pending_commands);
+    let rename = find_text_rect_in(&menu.shapes, "Rename World").expect("Rename World menu item");
+    let rename_pos = rename.center();
+    let click_rename = vec![
+        Event::PointerMoved(rename_pos),
+        Event::PointerButton {
+            pos: rename_pos,
+            button: PointerButton::Primary,
+            pressed: true,
+            modifiers: Modifiers::NONE,
+        },
+        Event::PointerButton {
+            pos: rename_pos,
+            button: PointerButton::Primary,
+            pressed: false,
+            modifiers: Modifiers::NONE,
+        },
+    ];
+    let _ = run_panel(&egui_ctx, click_rename, &mut events, &mut pending_commands);
+    let rename_frame = run_panel(&egui_ctx, Vec::new(), &mut events, &mut pending_commands);
+
+    let input_text = find_text_rect_in(&rename_frame.shapes, "MainWorld")
+        .expect("rename TextEdit text must render");
+    let field_rect = project_panel_rects(&rename_frame.shapes)
+        .into_iter()
+        .filter(|r| {
+            r.contains(input_text.center())
+                && r.width() >= 100.0
+                && r.width() <= 140.0
+                && r.height() >= 18.0
+                && r.height() <= 26.0
+        })
+        .min_by(|a, b| {
+            (a.width() * a.height())
+                .partial_cmp(&(b.width() * b.height()))
+                .unwrap()
+        })
+        .expect("rename TextEdit field frame must render");
+    let row_kebab =
+        project_panel_find_all_text_rects(&rename_frame.shapes, Icon::DotsThreeVertical.glyph())
+            .into_iter()
+            .min_by(|a, b| {
+                (a.center().y - field_rect.center().y)
+                    .abs()
+                    .partial_cmp(&(b.center().y - field_rect.center().y).abs())
+                    .unwrap()
+            })
+            .expect("world row kebab must render during rename");
+    let check = project_panel_find_all_text_rects(&rename_frame.shapes, Icon::Check.glyph())
+        .into_iter()
+        .min_by(|a, b| {
+            (a.center().y - field_rect.center().y)
+                .abs()
+                .partial_cmp(&(b.center().y - field_rect.center().y).abs())
+                .unwrap()
+        })
+        .expect("rename confirm button must render");
+
+    let expected_h = mv_shell::shared::ui::reorder_row::ROW_LAYOUT_CARD.height
+        - 2.0 * mv_shell::shared::ui::reorder_row::ROW_LAYOUT_CARD.padding_y;
+    assert!(
+        (field_rect.height() - expected_h).abs() <= 1.0,
+        "world rename field height must match row control height {expected_h}, got {:?}",
+        field_rect
+    );
+    assert!(
+        (field_rect.center().y - row_kebab.center().y).abs() <= 1.0,
+        "world rename field must be centered with row actions: field={field_rect:?} kebab={row_kebab:?}"
+    );
+    assert!(
+        (check.center().y - field_rect.center().y).abs() <= 1.0,
+        "world rename confirm button must share the field center: check={check:?} field={field_rect:?}"
+    );
+}

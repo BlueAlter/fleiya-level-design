@@ -25,11 +25,14 @@ use mv_ui_api::{EditorCtx, EditorEvent, PanelId, PanelView};
 
 use crate::shared::ui::context_menu::{show_context_menu_contents, ContextMenuTheme, MenuItem};
 use crate::shared::ui::drag_list::DragListState;
+use crate::shared::ui::icon_button::{icon_button, IconButtonStyle};
 use crate::shared::ui::reorder_list::{reorder_list, ListItem};
 use crate::shared::ui::reorder_row::{GhostPreview, Slot as RowSlot, Trailing, ROW_LAYOUT_CARD};
 
 const WORLD_ICON_SIZE: f32 = 14.0;
-const WORLD_ROW_ICON_BOX: f32 = 22.0;
+/// Inner height of a `ROW_LAYOUT_CARD` row, shared by every row control.
+const WORLD_ROW_CONTROL_H: f32 = ROW_LAYOUT_CARD.height - 2.0 * ROW_LAYOUT_CARD.padding_y;
+const WORLD_ROW_ICON_BOX: f32 = WORLD_ROW_CONTROL_H;
 const WORLD_ROW_ICON_SIZE: f32 = 16.0;
 
 fn world_icon_source() -> ImageSource<'static> {
@@ -288,23 +291,44 @@ impl ProjectPanel {
                 });
 
                 body.slot(ui, 1, |ui| {
+                    let row_w = ui.available_width();
                     if is_renaming {
                         if let Some((_, name_buf)) = self_renaming.as_mut() {
-                            ui.horizontal(|ui| {
-                                let resp =
-                                    ui.add(TextEdit::singleline(name_buf).desired_width(120.0));
-                                if resp.lost_focus()
-                                    || ui.input(|i| i.key_pressed(egui::Key::Enter))
-                                {
-                                    rename_finished = true;
-                                }
-                                if ui.small_button("✔").clicked() {
-                                    rename_finished = true;
-                                }
-                            });
+                            ui.allocate_ui_with_layout(
+                                vec2(row_w, WORLD_ROW_CONTROL_H),
+                                egui::Layout::left_to_right(egui::Align::Center),
+                                |ui| {
+                                    ui.spacing_mut().item_spacing.x = 4.0;
+                                    let edit_w = 120.0_f32
+                                        .min((row_w - WORLD_ROW_CONTROL_H - 4.0).max(32.0));
+                                    let resp = ui.add(
+                                        TextEdit::singleline(name_buf)
+                                            .desired_width(edit_w)
+                                            .min_size(vec2(edit_w, WORLD_ROW_CONTROL_H))
+                                            .vertical_align(egui::Align::Center)
+                                            .margin(egui::Margin::symmetric(4, 2))
+                                            .clip_text(true),
+                                    );
+                                    if resp.lost_focus()
+                                        || ui.input(|i| i.key_pressed(egui::Key::Enter))
+                                    {
+                                        rename_finished = true;
+                                    }
+                                    let confirm = icon_button(
+                                        ui,
+                                        Icon::Check,
+                                        WORLD_ROW_CONTROL_H,
+                                        IconButtonStyle::ghost(),
+                                    )
+                                    .on_hover_text("Confirm rename");
+                                    if confirm.clicked() {
+                                        rename_finished = true;
+                                    }
+                                },
+                            );
                         }
                     } else {
-                        let max_width = ui.available_width();
+                        let max_width = row_w;
                         let job = world_row_text_job(
                             ui,
                             &world.name,
@@ -312,7 +336,13 @@ impl ProjectPanel {
                             is_selected,
                             max_width,
                         );
-                        ui.add(egui::Label::new(job).selectable(false));
+                        ui.allocate_ui_with_layout(
+                            vec2(row_w, WORLD_ROW_CONTROL_H),
+                            egui::Layout::left_to_right(egui::Align::Center),
+                            |ui| {
+                                ui.add(egui::Label::new(job).selectable(false));
+                            },
+                        );
                     }
                 });
             },

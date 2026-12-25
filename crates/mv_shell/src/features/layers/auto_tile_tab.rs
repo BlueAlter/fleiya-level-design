@@ -92,7 +92,7 @@ pub(super) fn prepare_auto_tile_context(
         }
         if let Some(gid) = state.selected_group_id {
             if let Some(grp) = def.rule_group(gid) {
-                if grp.uses_wizard {
+                if grp.uses_wizard || grp.terrain_locked {
                     state.selected_rule_id = None;
                 } else {
                     let rule_valid = state

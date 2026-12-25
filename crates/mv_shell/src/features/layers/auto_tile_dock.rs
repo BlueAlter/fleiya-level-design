@@ -309,6 +309,15 @@ pub(super) fn render_auto_tile_workspace_docks(
         }
     }
 
+    super::auto_tile_context_menu::render_auto_tile_context_menu(
+        app,
+        ui.ctx(),
+        t,
+        state,
+        def,
+        &ctx,
+    );
+
     geometry
 }
 

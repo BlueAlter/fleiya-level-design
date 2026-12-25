@@ -368,6 +368,10 @@ impl LayerViewState {
             self.selected_exclude_uid = None;
             self.exclude_color_modal = None;
             self.exclude_tile_picker = None;
+            self.renaming_exclude_uid = None;
+            self.exclude_rename_buf.clear();
+            self.renaming_group_id = None;
+            self.group_rename_buf.clear();
             self.center_auto_mode = CenterAutoMode::RuleEditor;
         }
     }

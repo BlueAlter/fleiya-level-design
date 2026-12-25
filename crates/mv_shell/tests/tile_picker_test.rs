@@ -166,6 +166,109 @@ fn test_tile_picker_keyboard_shortcuts() {
 }
 
 #[test]
+fn test_tile_picker_esc_only_flags_do_not_close_on_pick_or_backdrop() {
+    let ctx = Context::default();
+    let mut picker = TilePicker::new();
+    picker.close_on_backdrop_click = false;
+    picker.close_on_pick = false;
+    let selected = TileRect::single(2, 1);
+    picker.open(Some("Val".to_string()), None, Some(selected));
+    let empty_data = TilesetData::empty();
+    let screen = Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 800.0));
+
+    // Initial render
+    let mut out0 = ctx.run_ui(
+        RawInput {
+            screen_rect: Some(screen),
+            ..Default::default()
+        },
+        |ctx| {
+            assert_eq!(picker.show(ctx, &empty_data, None), TilePickerEvent::None);
+        },
+    );
+    out0.textures_delta.clear();
+    assert!(picker.is_open());
+
+    // Enter confirms the selection but `close_on_pick = false` keeps it open.
+    let mut out1 = ctx.run_ui(
+        RawInput {
+            screen_rect: Some(screen),
+            events: vec![egui::Event::Key {
+                key: Key::Enter,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            }],
+            ..Default::default()
+        },
+        |ctx| {
+            assert_eq!(
+                picker.show(ctx, &empty_data, None),
+                TilePickerEvent::Selected(selected)
+            );
+        },
+    );
+    out1.textures_delta.clear();
+    assert!(
+        picker.is_open(),
+        "close_on_pick = false must keep the picker open after Enter selection"
+    );
+
+    // Backdrop click outside the popup must neither close nor emit Closed.
+    let outside = Pos2::new(10.0, 10.0);
+    let mut out2 = ctx.run_ui(
+        RawInput {
+            screen_rect: Some(screen),
+            events: vec![
+                egui::Event::PointerMoved(outside),
+                egui::Event::PointerButton {
+                    pos: outside,
+                    button: PointerButton::Primary,
+                    pressed: true,
+                    modifiers: Modifiers::NONE,
+                },
+                egui::Event::PointerButton {
+                    pos: outside,
+                    button: PointerButton::Primary,
+                    pressed: false,
+                    modifiers: Modifiers::NONE,
+                },
+            ],
+            ..Default::default()
+        },
+        |ctx| {
+            assert_eq!(picker.show(ctx, &empty_data, None), TilePickerEvent::None);
+        },
+    );
+    out2.textures_delta.clear();
+    assert!(
+        picker.is_open(),
+        "close_on_backdrop_click = false must keep the picker open on backdrop click"
+    );
+
+    // Escape remains the way to close.
+    let mut out3 = ctx.run_ui(
+        RawInput {
+            screen_rect: Some(screen),
+            events: vec![egui::Event::Key {
+                key: Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            }],
+            ..Default::default()
+        },
+        |ctx| {
+            assert_eq!(picker.show(ctx, &empty_data, None), TilePickerEvent::Closed);
+        },
+    );
+    out3.textures_delta.clear();
+    assert!(!picker.is_open(), "Escape must close the picker");
+}
+
+#[test]
 fn test_tile_picker_texture_caching_and_registration() {
     let ctx = Context::default();
     let mut picker = TilePicker::new();
